@@ -553,7 +553,7 @@
         <img src="icon-192.png?v=6" alt="لوگوی گالری پرشین" style="width:64px;height:64px;border-radius:14px;background:#000;object-fit:cover">
         <div><div style="font-weight:700;font-size:1.05rem">حسابداری گالری پرشین</div><div class="text-muted">مدیریت فروشگاه پوشاک زنانه</div></div>
       </div>
-      <div class="list-item"><span>آخرین نسخه</span><strong id="appVersionLabel">نسخه ۱۹</strong></div>
+      <div class="list-item"><span>آخرین نسخه</span><strong id="appVersionLabel">نسخه ۲۰</strong></div>
       <p class="text-muted" style="margin-top:12px">در هر به‌روزرسانی برنامه، شماره نسخه در همین بخش تغییر می‌کند.</p><button class="btn btn-outline btn-block mt-2" onclick="changePrivacyPin()">تغییر رمز محرمانگی قیمت خرید</button>
     </div>
   </div>
@@ -1110,6 +1110,7 @@
       `).join('');
       const subtotal = saleCart.reduce((s, c) => s + c.qty * c.price, 0);
       const total = subtotal;
+      salePaidManual = false;
       showModal(`
         <h3>ثبت فاکتور فروش</h3>
         <div class="form-row"><label>مشتری (اختیاری)</label><select id="sale-party"><option value="">بدون طرف‌حساب</option>${parties.filter(p=>p.type==='customer'||!p.type).map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}</select></div>
@@ -1117,7 +1118,7 @@
         <div style="margin:16px 0;font-weight:700">جمع کالاها: <span id="sale-subtotal">${formatMoney(subtotal)}</span></div>
         <div class="form-row"><label>تخفیف کل فاکتور (تومان)</label><input id="sale-discount" type="number" min="0" max="${subtotal}" value="0" oninput="updateSaleDiscountTotal()" placeholder="۰" /></div>
         <div style="margin:10px 0;font-weight:800;font-size:1.1rem">مبلغ نهایی: <span id="sale-final-total">${formatMoney(total)}</span></div>
-        <div class="form-row"><label>مبلغ دریافتی</label><input id="sale-paid-amount" type="number" value="${total}" /></div><div class="form-row"><label>شماره فاکتور</label><input id="sale-invoice-number" placeholder="شماره فاکتور" /></div><div class="form-row"><label>تاریخ فاکتور (شمسی)</label><input id="sale-date" value="${jalaliToday()}" placeholder="۱۴۰۵/۰۸/۲۱" /></div>
+        <div class="form-row"><label>مبلغ دریافتی</label><input id="sale-paid-amount" type="number" min="0" max="${total}" value="${total}" oninput="salePaidManual=true" /></div><div class="form-row"><label>شماره فاکتور</label><input id="sale-invoice-number" placeholder="شماره فاکتور" /></div><div class="form-row"><label>تاریخ فاکتور (شمسی)</label><input id="sale-date" value="${jalaliToday()}" placeholder="۱۴۰۵/۰۸/۲۱" /></div>
         <div class="form-row">
           <label>روش دریافت</label>
           <select id="sale-pay-method" onchange="toggleSalePayDetails()">
@@ -1125,8 +1126,7 @@
             <option value="card">کارت</option>
             <option value="card2card">کارت به کارت</option>
             <option value="transfer">حواله</option>
-            <option value="check">چک</option>
-            <option value="credit">نسیه / بدهکار</option><option value="mixed">ترکیبی (نقد + چک)</option>
+            <option value="credit">نسیه / بدهکار</option>
           </select>
         </div>
         <div id="sale-pay-details"></div>
@@ -1139,6 +1139,7 @@
       toggleSalePayDetails();
     }
 
+    let salePaidManual = false;
     function updateSaleDiscountTotal() {
       const subtotal = saleCart.reduce((s, c) => s + c.qty * c.price, 0);
       const discountInput = document.getElementById('sale-discount');
@@ -1147,25 +1148,17 @@
       const totalEl = document.getElementById('sale-final-total');
       if (totalEl) totalEl.textContent = formatMoney(total);
       const paidEl = document.getElementById('sale-paid-amount');
-      if (paidEl && Number(paidEl.value || 0) === subtotal) paidEl.value = total;
+      if (paidEl && !salePaidManual && document.getElementById('sale-pay-method')?.value !== 'credit') { paidEl.value = total; paidEl.max = total; } else if (paidEl) paidEl.max = total;
+      else if (paidEl) paidEl.max = total;
     }
 
     function toggleSalePayDetails() {
       const method = document.getElementById('sale-pay-method')?.value;
       const box = document.getElementById('sale-pay-details');
+      const paid = document.getElementById('sale-paid-amount');
       if (!box) return;
-      if (method === 'mixed') {
-        box.innerHTML = `<div class="form-row"><label>مبلغ نقدی</label><input id="sale-mixed-cash" type="number" value="0"></div><div class="form-row"><label>مبلغ چک</label><input id="sale-mixed-check" type="number" value="0"></div><div class="form-row"><label>شماره چک</label><input id="sale-check-num"></div><div class="form-row"><label>سررسید چک</label><input type="date" id="sale-check-due"></div>`;
-      } else if (method === 'check') {
-        box.innerHTML = `
-          <div class="form-row"><label>شماره چک</label><input id="sale-check-num" /></div>
-          <div class="form-row"><label>تاریخ سررسید</label><input type="date" id="sale-check-due" /></div>
-        `;
-      } else if (method === 'card' || method === 'card2card' || method === 'transfer') {
-        box.innerHTML = `<div class="form-row"><label>توضیح پرداخت (شماره کارت / حساب)</label><input id="sale-pay-info" placeholder="..." /></div>`;
-      } else {
-        box.innerHTML = '';
-      }
+      if (method === 'credit') { salePaidManual=false; if (paid) paid.value = 0; box.innerHTML = '<div class="text-muted text-sm">فاکتور تا زمان تسویه کامل در حالت انتظار باقی می‌ماند.</div>'; }
+      else { if (paid && !salePaidManual) { const subtotal=saleCart.reduce((s,c)=>s+c.qty*c.price,0); const discount=Number(document.getElementById('sale-discount')?.value||0); paid.value=Math.max(0,subtotal-discount); paid.max=Math.max(0,subtotal-discount); } if (method === 'card' || method === 'card2card' || method === 'transfer') box.innerHTML = `<div class="form-row"><label>توضیح پرداخت (شماره کارت / حساب)</label><input id="sale-pay-info" placeholder="..." /></div>`; else box.innerHTML=''; }
     }
 
     function changeSaleQty(idx, delta) {
@@ -1184,14 +1177,9 @@
       const dateStr = parseJalaliDate(document.getElementById('sale-date')?.value) || null;
       const payMethod = document.getElementById('sale-pay-method')?.value || 'cash';
       if(!dateStr) return toast('تاریخ شمسی معتبر وارد کنید (مثلاً ۱۴۰۵/۰۸/۲۱)');
-      if(payMethod==='mixed') {
-        const cash=Number(document.getElementById('sale-mixed-cash')?.value||0);
-        const chk=Number(document.getElementById('sale-mixed-check')?.value||0);
-        if(!Number.isFinite(cash)||!Number.isFinite(chk)||cash<0||chk<0) return toast('مبالغ نقد و چک باید صفر یا بیشتر باشند');
-      }
-      if(payMethod!=='credit' && payMethod!=='mixed') {
+      if(payMethod!=='credit') {
         const paid=Number(document.getElementById('sale-paid-amount')?.value||0);
-        if(!Number.isFinite(paid)||paid<0) return toast('مبلغ پرداختی معتبر نیست');
+        if(!Number.isFinite(paid)||paid<0||paid>total) return toast('مبلغ دریافتی باید بین صفر و مبلغ نهایی فاکتور باشد');
       }
       const inv = {
         type: 'sale',
@@ -1203,7 +1191,7 @@
         subtotal,
         discountAmount,
         total,
-        paidAmount: payMethod==='credit' ? 0 : payMethod==='mixed' ? Math.max(0,Number(document.getElementById('sale-mixed-cash')?.value||0))+Math.max(0,Number(document.getElementById('sale-mixed-check')?.value||0)) : Math.max(0,Number(document.getElementById('sale-paid-amount')?.value||0)),
+        paidAmount: payMethod==='credit' ? 0 : Math.max(0,Number(document.getElementById('sale-paid-amount')?.value||0)),
         payMethod,
         payInfo: document.getElementById('sale-pay-info')?.value || '',
         checkNum: document.getElementById('sale-check-num')?.value || '',
@@ -1308,8 +1296,7 @@
             <option value="card">کارت</option>
             <option value="card2card">کارت به کارت</option>
             <option value="transfer">حواله</option>
-            <option value="check">چک</option>
-            <option value="credit">نسیه / بدهکار</option><option value="mixed">ترکیبی (نقد + چک)</option>
+            <option value="credit">نسیه / بدهکار</option>
           </select>
         </div>
         <div id="purchase-pay-details"></div>
@@ -1330,7 +1317,8 @@
       const totalEl = document.getElementById('purchase-final-total');
       if (totalEl) totalEl.textContent = formatMoney(total);
       const paidEl = document.getElementById('purchase-paid-amount');
-      if (paidEl && Number(paidEl.value || 0) === subtotal) paidEl.value = total;
+      if (paidEl && !salePaidManual && document.getElementById('sale-pay-method')?.value !== 'credit') { paidEl.value = total; paidEl.max = total; } else if (paidEl) paidEl.max = total;
+      else if (paidEl) paidEl.max = total;
     }
 
     function togglePurchasePayDetails() {
@@ -1378,7 +1366,7 @@
         return;
       }
       const paid=Number(inv.paidAmount||0);
-      if(paid>0) await add('paymentDocuments',ensurePaymentForInvoice(inv));
+      if(paid>0) await add('paymentDocuments',{...ensurePaymentForInvoice(inv),pendingSettlement:inv.type==='sale' && paid < Number(inv.total||0)});
       else { inv.paidAmount=0; await put('invoices',inv); }
     }
 
@@ -1398,7 +1386,7 @@
       }
       if(payMethod!=='credit' && payMethod!=='mixed') {
         const paid=Number(document.getElementById('purchase-paid-amount')?.value||0);
-        if(!Number.isFinite(paid)||paid<0) return toast('مبلغ پرداختی معتبر نیست');
+        if(!Number.isFinite(paid)||paid<0||paid>total) return toast('مبلغ دریافتی باید بین صفر و مبلغ نهایی فاکتور باشد');
       }
       const inv = {
         type: 'purchase',
@@ -1788,8 +1776,9 @@
       const itemProfit=(inv.items||[]).reduce((sum,it) => sum + (Number(it.price||0)-Number(it.costPrice ?? products.find(p=>p.id===it.productId)?.buyPrice ?? 0))*Number(it.qty||0),0);
       return itemProfit - Number(inv.discountAmount||0);
     }
+    function saleIsSettled(i) { return i.type !== 'sale' || Number(i.paidAmount||0) >= Number(i.total||0) - 0.0001; }
     function periodTotals(start, end) {
-      const relevant = invoices.filter(i => i.date >= start && i.date < end);
+      const relevant = invoices.filter(i => i.date >= start && i.date < end && (i.type!=='sale' || saleIsSettled(i)) && (i.type!=='saleReturn' || saleIsSettled(invoices.find(x=>x.id===i.originalInvoiceId)||{type:'sale',paidAmount:0,total:1}))); 
       const sales = relevant.filter(i => i.type === 'sale').reduce((s,i)=>s+(i.total||0),0) - relevant.filter(i=>i.type==='saleReturn').reduce((s,i)=>s+(i.total||0),0);
       const profit = relevant.filter(i=>i.type==='sale').reduce((s,i)=>s+invoiceProfit(i),0) - relevant.filter(i=>i.type==='saleReturn').reduce((s,i)=>s+(i.profitAmount ?? invoiceProfit({...i,type:'sale'})),0);
       return {sales,profit};
@@ -1993,7 +1982,7 @@
       let arr=invoices.filter(i=>isSale?['sale','saleReturn'].includes(i.type):['purchase','purchaseReturn'].includes(i.type));
       if(q)arr=arr.filter(i=>String(i.id).includes(q)||String(i.invoiceNumber||'').toLowerCase().includes(q)||invoicePartyName(i).toLowerCase().includes(q)||invoiceKindLabel(i.type).toLowerCase().includes(q));
       arr.sort((a,b)=>sort==='old'?a.date-b.date:sort==='high'?(b.total||0)-(a.total||0):sort==='low'?(a.total||0)-(b.total||0):b.date-a.date);
-      const render=items=>items.length?items.map(i=>`<div class="list-item" style="cursor:pointer" onclick="viewInvoice(${i.id})"><div><div><b>${invoiceKindLabel(i.type)}${i.invoiceNumber ? ' · شماره ' + i.invoiceNumber : ''}</b> · ${jalaliParts(i.date)}</div><div class="text-muted text-sm">${invoicePartyName(i)||'بدون طرف‌حساب'} · ${(i.items||[]).length} قلم</div></div><div style="font-weight:600">${formatMoney(i.total)}</div></div>`).join(''):'<div class="text-muted">فاکتوری یافت نشد</div>';
+      const render=items=>items.length?items.map(i=>`<div class="list-item" style="cursor:pointer" onclick="viewInvoice(${i.id})"><div><div><b>${invoiceKindLabel(i.type)}${i.invoiceNumber ? ' · شماره ' + i.invoiceNumber : ''}</b> · ${jalaliParts(i.date)}</div><div class="text-muted text-sm">${invoicePartyName(i)||'بدون طرف‌حساب'} · ${(i.items||[]).length} قلم${i.type==='sale'&&!saleIsSettled(i)?' · <span style=\"color:var(--warning)\">در انتظار تسویه</span>':''}</div></div><div style="font-weight:600">${formatMoney(i.total)}</div></div>`).join(''):'<div class="text-muted">فاکتوری یافت نشد</div>';
       document.getElementById(targetId).innerHTML=render(arr);
     }
 
@@ -2007,7 +1996,7 @@
 
     function renderPayments() {
       const el=document.getElementById('paymentsList'), q=(document.getElementById('paymentSearch')?.value||'').trim().toLowerCase();
-      let docs=[...paymentDocuments].sort((a,b)=>(b.date||0)-(a.date||0));
+      let docs=[...paymentDocuments].filter(d=>!d.pendingSettlement).sort((a,b)=>(b.date||0)-(a.date||0));
       if(q) docs=docs.filter(d=>String(d.invoiceId).includes(q)||(d.partyName||'').toLowerCase().includes(q)||paymentMethodLabel(d.method).toLowerCase().includes(q)||(d.checkNum||'').toLowerCase().includes(q));
       el.innerHTML=docs.length?docs.map(d=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${d.kind==='partyPayment'?(d.direction==='receive'?'دریافت مستقل':'پرداخت مستقل'):(d.invoiceType==='sale'?'دریافت':'پرداخت')}</b><b>${formatMoney(d.amount)}</b></div><div class="text-muted text-sm">${d.partyName||'بدون طرف‌حساب'} · ${paymentMethodLabel(d.method)} · ${d.jalaliDate||jalaliParts(d.date)}</div>${d.checkNum?`<div class="text-sm">شماره چک: ${d.checkNum} ${d.checkDue?'· سررسید: '+d.checkDue:''}</div>`:''}${d.info?`<div class="text-muted text-sm">${d.info}</div>`:''}${d.balance!==undefined?`<div class="text-sm">${d.balance>0?'بدهکار فاکتور':d.balance<0?'بستانکار':'تسویه'}: ${formatMoney(Math.abs(d.balance))}</div>`:''}${d.kind==='partyPayment'?'<div class="text-sm">سند مستقل از فاکتور</div>':`<button class="btn btn-outline btn-sm mt-2" onclick="editPayment(${d.id})">ویرایش سند</button>`}</div>`).join(''):'<div class="empty-state">سند پرداختی ثبت نشده است</div>';
     }
@@ -2021,7 +2010,7 @@
       if(!amount||amount<0)return toast('مبلغ معتبر وارد کنید'); if(!date)return toast('تاریخ شمسی را به شکل ۱۴۰۵/۰۸/۲۱ وارد کنید');
       d.amount=amount; d.method=document.getElementById('pd-method').value; d.date=date; d.jalaliDate=jalali; const paymentInfo=document.getElementById('pd-info').value; d.checkNum=d.method==='check'?paymentInfo:''; d.info=d.method!=='check'?paymentInfo:''; d.note=document.getElementById('pd-note').value;
       await put('paymentDocuments',d);
-      const inv=invoices.find(x=>x.id===d.invoiceId); if(inv){inv.payMethod=d.method;inv.paidAmount=amount;inv.balance=(inv.total||0)-amount;inv.checkNum=d.method==='check'?d.checkNum:'';inv.payInfo=d.method!=='check'?d.info:'';await put('invoices',inv);}
+      const inv=invoices.find(x=>x.id===d.invoiceId); if(inv){inv.payMethod=d.method;inv.paidAmount=paymentDocuments.filter(x=>x.invoiceId===inv.id).reduce((sum,x)=>sum+Number(x.amount||0),0);inv.balance=Math.max(0,(inv.total||0)-inv.paidAmount);inv.checkNum=d.method==='check'?d.checkNum:'';inv.payInfo=d.method!=='check'?d.info:'';for(const pd of paymentDocuments.filter(x=>x.invoiceId===inv.id)){pd.pendingSettlement=inv.type==='sale'&&inv.paidAmount<Number(inv.total||0);await put('paymentDocuments',pd);}await put('invoices',inv);}
       if(d.checkId){const linkedCheck=checks.find(c=>Number(c.id)===Number(d.checkId));if(linkedCheck){linkedCheck.amount=amount;linkedCheck.number=d.checkNum||d.info||linkedCheck.number;linkedCheck.issueDate=d.jalaliDate||dateValueToJalali(d.date);linkedCheck.date=d.date;await put('checks',linkedCheck);}}
       await loadAll();closeModal();renderPayments();toast('سند پرداختی ویرایش شد');
     }
@@ -2046,6 +2035,7 @@
         ${itemsHtml}
         ${Number(inv.discountAmount||0)>0 ? `<div class="text-muted text-sm">جمع کالاها: ${formatMoney(inv.subtotal ?? (inv.items||[]).reduce((s,it)=>s+it.qty*it.price,0))}</div><div class="text-muted text-sm">تخفیف: − ${formatMoney(inv.discountAmount)}</div>` : ''}
         <div style="margin:14px 0;font-weight:700;font-size:1.1rem">مبلغ نهایی: ${formatMoney(inv.total)}</div>
+        ${inv.type==='sale'?`<div class="text-sm">دریافتی تا الان: ${formatMoney(inv.paidAmount||0)} · باقی‌مانده: ${formatMoney(Math.max(0,(inv.total||0)-(inv.paidAmount||0)))}</div><div style="margin:6px 0;font-weight:700;color:${saleIsSettled(inv)?'var(--success)':'var(--warning)'}">${saleIsSettled(inv)?'تسویه کامل و وارد محاسبات مالی':'در انتظار تسویه — فعلاً در گزارش مالی اصلی محاسبه نمی‌شود'}</div>${!saleIsSettled(inv)?`<button class="btn btn-outline btn-block mt-2" onclick="openSalePaymentModal(${inv.id})">ثبت دریافت بعدی</button>`:''}`:''}
         ${inv.note ? `<div class="text-muted text-sm mb-2">توضیحات: ${inv.note}</div>` : ''}
         <div class="flex mt-2" style="flex-wrap:wrap">
           ${['sale','purchase'].includes(inv.type) ? `<button class="btn btn-primary flex-1" onclick="editInvoice(${inv.id})">ویرایش فاکتور</button><button class="btn btn-outline flex-1" onclick="openReturnModal(${inv.id})">ثبت برگشت</button>` : ''}
@@ -2053,6 +2043,23 @@
           <button class="btn btn-outline" onclick="closeModal()">بستن</button>
         </div>
       `);
+    }
+
+    function openSalePaymentModal(id) {
+      const inv=invoices.find(x=>x.id===id); if(!inv||inv.type!=='sale'||saleIsSettled(inv))return;
+      const remaining=Math.max(0,Number(inv.total||0)-Number(inv.paidAmount||0));
+      showModal(`<h3>ثبت دریافت بابت فاکتور فروش</h3><div class="text-sm">مبلغ نهایی: ${formatMoney(inv.total)} · دریافتی قبلی: ${formatMoney(inv.paidAmount||0)} · مانده: ${formatMoney(remaining)}</div><label>مبلغ دریافتی جدید</label><input type="number" id="sp-amount" min="1" max="${remaining}" value="${remaining}"><label>روش دریافت</label><select id="sp-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option></select><label>تاریخ شمسی</label><input id="sp-date" value="${jalaliToday()}"><label>توضیح</label><input id="sp-info"><div class="flex"><button class="btn btn-primary flex-1" onclick="saveSalePayment(${id})">ثبت دریافت</button><button class="btn btn-outline" onclick="viewInvoice(${id})">انصراف</button></div>`);
+    }
+    async function saveSalePayment(id) {
+      const inv=invoices.find(x=>x.id===id); if(!inv||inv.type!=='sale')return;
+      const amount=Number(document.getElementById('sp-amount').value), method=document.getElementById('sp-method').value, jalali=document.getElementById('sp-date').value.trim(), date=parseJalaliDate(jalali), info=document.getElementById('sp-info').value.trim();
+      const remaining=Math.max(0,Number(inv.total||0)-Number(inv.paidAmount||0));
+      if(!Number.isFinite(amount)||amount<=0||amount>remaining)return toast('مبلغ باید بیشتر از صفر و حداکثر برابر مانده فاکتور باشد');
+      if(!date)return toast('تاریخ شمسی معتبر وارد کنید');
+      const newPaid=Number(inv.paidAmount||0)+amount; inv.paidAmount=newPaid; inv.balance=Math.max(0,Number(inv.total||0)-newPaid); inv.payMethod=method; await put('invoices',inv);
+      await add('paymentDocuments',{...ensurePaymentForInvoice({...inv,paidAmount:amount,payMethod:method,date}),amount,method,info,note:'دریافت تکمیلی',pendingSettlement:newPaid<Number(inv.total||0),date,jalaliDate:jalali,invoiceId:inv.id,invoiceType:'sale'});
+      for(const d of paymentDocuments.filter(x=>x.invoiceId===id)) { d.pendingSettlement=newPaid<Number(inv.total||0); await put('paymentDocuments',d); }
+      await loadAll(); viewInvoice(id); toast(newPaid>=Number(inv.total||0)?'فاکتور تسویه شد و وارد محاسبات مالی شد':'دریافت ثبت شد؛ فاکتور همچنان در انتظار تسویه است');
     }
 
     function editInvoice(id) {
