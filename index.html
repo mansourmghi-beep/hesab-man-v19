@@ -506,6 +506,7 @@
       <button class="btn btn-outline flex-1" id="reportTab-sales" onclick="setReportTab('sales')">فاکتورهای فروش</button>
       <button class="btn btn-outline flex-1" id="reportTab-purchases" onclick="setReportTab('purchases')">فاکتورهای خرید</button>
       <button class="btn btn-outline flex-1" id="reportTab-inventory" onclick="setReportTab('inventory')">ارزش انبار</button>
+      <button class="btn btn-outline flex-1" id="reportTab-balance" onclick="setReportTab('balance')">بیلان دخل‌وخرج</button>
     </div>
     <div id="reportInventoryPanel" class="hidden">
       <div class="card">
@@ -533,6 +534,18 @@
         <div id="reportSales"></div>
       </div>
     </div>
+    <div id="reportBalancePanel" class="hidden">
+      <div class="card">
+        <div class="section-title" style="margin-top:0">بیلان دخل‌وخرج مغازه</div>
+        <p class="text-muted text-sm">فروش فاکتورهای جدید جدا از وصول طلب‌های قبلی نمایش داده می‌شود. دریافتی‌ها و پرداخت‌های واقعی بر اساس تاریخ ثبت وجه محاسبه می‌شوند.</p>
+        <div class="flex" style="flex-wrap:wrap;gap:8px;margin-bottom:10px">
+          <button class="btn btn-outline flex-1" onclick="renderStoreBalance('day')">امروز</button><button class="btn btn-outline flex-1" onclick="renderStoreBalance('week')">این هفته</button><button class="btn btn-outline flex-1" onclick="renderStoreBalance('month')">این ماه</button><button class="btn btn-outline flex-1" onclick="renderStoreBalance('year')">این سال</button>
+        </div>
+        <div id="storeBalanceSummary"></div>
+        <button class="btn btn-primary btn-block mt-2" onclick="openStoreExpenseModal()">+ ثبت هزینه مغازه</button>
+      </div>
+      <div class="card"><div class="section-title" style="margin-top:0">هزینه‌های ثبت‌شده</div><div id="storeExpensesList"></div></div>
+    </div>
     <div id="reportPurchasesPanel" class="hidden">
       <div id="purchaseReportLock" class="card"><p class="text-muted">فاکتورهای خرید محرمانه هستند و برای مشاهده رمز چهاررقمی لازم است.</p><button class="btn btn-primary btn-block" onclick="unlockPurchaseReports()">نمایش فاکتورهای خرید</button></div>
       <div id="purchaseReportUnlocked" class="hidden"><div class="card" style="padding:10px"><button class="btn btn-outline btn-block" onclick="lockPurchaseReports()">مخفی کردن فاکتورهای خرید</button></div>
@@ -553,7 +566,7 @@
         <img src="icon-192.png?v=6" alt="لوگوی گالری پرشین" style="width:64px;height:64px;border-radius:14px;background:#000;object-fit:cover">
         <div><div style="font-weight:700;font-size:1.05rem">حسابداری گالری پرشین</div><div class="text-muted">مدیریت فروشگاه پوشاک زنانه</div></div>
       </div>
-      <div class="list-item"><span>آخرین نسخه</span><strong id="appVersionLabel">نسخه ۲۰</strong></div>
+      <div class="list-item"><span>آخرین نسخه</span><strong id="appVersionLabel">نسخه ۲۱</strong></div>
       <p class="text-muted" style="margin-top:12px">در هر به‌روزرسانی برنامه، شماره نسخه در همین بخش تغییر می‌کند.</p><button class="btn btn-outline btn-block mt-2" onclick="changePrivacyPin()">تغییر رمز محرمانگی قیمت خرید</button>
     </div>
   </div>
@@ -688,7 +701,7 @@
 
     // ========== Database (IndexedDB) ==========
     const DB_NAME = 'HesabManDB';
-    const DB_VERSION = 3;
+    const DB_VERSION = 4;
     let db;
 
     function openDB() {
@@ -716,6 +729,9 @@
           }
           if (!database.objectStoreNames.contains('staffPersonalExpenses')) {
             database.createObjectStore('staffPersonalExpenses', { keyPath: 'id', autoIncrement: true });
+          }
+          if (!database.objectStoreNames.contains('storeExpenses')) {
+            database.createObjectStore('storeExpenses', { keyPath: 'id', autoIncrement: true });
           }
         };
         req.onsuccess = (e) => { db = e.target.result; resolve(db); };
@@ -766,6 +782,7 @@
     let checks = [];
     let staffNotes = [];
     let staffPersonalExpenses = [];
+    let storeExpenses = [];
     let paymentDocuments = [];
     let saleCart = [];
     let purchaseCart = [];
@@ -916,6 +933,7 @@
       checks = await getAll('checks');
       staffNotes = await getAll('staffNotes');
       staffPersonalExpenses = await getAll('staffPersonalExpenses');
+      storeExpenses = await getAll('storeExpenses');
       paymentDocuments = await getAll('paymentDocuments');
       for (const c of checks) { if(!c.paymentDocumentId && !paymentDocuments.some(d=>Number(d.checkId)===Number(c.id))) { const supplier=parties.find(p=>Number(p.id)===Number(c.partyId)&&p.type==='supplier'); if(supplier){ await syncCheckPaymentDocument(c); paymentDocuments=await getAll('paymentDocuments'); checks=await getAll('checks'); } } }
       for (const inv of invoices) { if (['sale','purchase'].includes(inv.type) && !paymentDocuments.some(d => d.invoiceId === inv.id)) { const doc=ensurePaymentForInvoice(inv); doc.id=await add('paymentDocuments',doc); paymentDocuments.push(doc); } }
@@ -1777,8 +1795,16 @@
       return itemProfit - Number(inv.discountAmount||0);
     }
     function saleIsSettled(i) { return i.type !== 'sale' || Number(i.paidAmount||0) >= Number(i.total||0) - 0.0001; }
+    function saleSettlementTimestamp(i) {
+      if(!i || !saleIsSettled(i)) return Number(i?.date||0);
+      const docs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(i.id)&&Number(d.amount||0)>0);
+      return docs.length?Math.max(...docs.map(d=>Number(d.date||i.date||0))):Number(i.date||0);
+    }
     function periodTotals(start, end) {
-      const relevant = invoices.filter(i => i.date >= start && i.date < end && (i.type!=='sale' || saleIsSettled(i)) && (i.type!=='saleReturn' || saleIsSettled(invoices.find(x=>x.id===i.originalInvoiceId)||{type:'sale',paidAmount:0,total:1}))); 
+      const relevant = invoices.filter(i => {
+        const reportDate=i.type==='sale'?saleSettlementTimestamp(i):Number(i.date||0);
+        return reportDate>=start&&reportDate<end&&(i.type!=='sale'||saleIsSettled(i))&&(i.type!=='saleReturn'||saleIsSettled(invoices.find(x=>x.id===i.originalInvoiceId)||{type:'sale',paidAmount:0,total:1}));
+      });
       const sales = relevant.filter(i => i.type === 'sale').reduce((s,i)=>s+(i.total||0),0) - relevant.filter(i=>i.type==='saleReturn').reduce((s,i)=>s+(i.total||0),0);
       const profit = relevant.filter(i=>i.type==='sale').reduce((s,i)=>s+invoiceProfit(i),0) - relevant.filter(i=>i.type==='saleReturn').reduce((s,i)=>s+(i.profitAmount ?? invoiceProfit({...i,type:'sale'})),0);
       return {sales,profit};
@@ -1789,9 +1815,9 @@
       if(tab==='purchases'&&!purchaseReportsUnlocked){requirePrivacyPin('برای مشاهده فاکتورهای خرید رمز چهاررقمی را وارد کنید.',()=>{purchaseReportsUnlocked=true;syncPurchaseReportUI();setReportTab('purchases');});return;}
       if(tab!=='purchases'&&purchaseReportsUnlocked)lockPurchaseReports();
       activeReportTab = tab;
-      const panels = {ledger:'reportLedgerPanel', sales:'reportSalesPanel', purchases:'reportPurchasesPanel', inventory:'reportInventoryPanel'};
+      const panels = {ledger:'reportLedgerPanel', sales:'reportSalesPanel', purchases:'reportPurchasesPanel', inventory:'reportInventoryPanel', balance:'reportBalancePanel'};
       Object.entries(panels).forEach(([key,id]) => document.getElementById(id).classList.toggle('hidden', key !== tab));
-      Object.entries({ledger:'reportTab-ledger',sales:'reportTab-sales',purchases:'reportTab-purchases',inventory:'reportTab-inventory'}).forEach(([key,id]) => {
+      Object.entries({ledger:'reportTab-ledger',sales:'reportTab-sales',purchases:'reportTab-purchases',inventory:'reportTab-inventory',balance:'reportTab-balance'}).forEach(([key,id]) => {
         const btn=document.getElementById(id);
         btn.classList.toggle('btn-primary', key===tab);
         btn.classList.toggle('btn-outline', key!==tab);
@@ -1800,6 +1826,7 @@
       if(tab==='sales') renderInvoiceReport('sale');
       if(tab==='purchases') renderInvoiceReport('purchase');
       if(tab==='inventory') lockInventoryValues();
+      if(tab==='balance') renderStoreBalance(activeBalancePeriod);
     }
 
     function partyAccountData(party) {
@@ -1986,12 +2013,54 @@
       document.getElementById(targetId).innerHTML=render(arr);
     }
 
+    let activeBalancePeriod='day';
+    function storePeriodBounds(period){
+      const now=new Date(); let start,end;
+      if(period==='day'){start=new Date(now.getFullYear(),now.getMonth(),now.getDate());end=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);}
+      else if(period==='week'){const d=new Date(now.getFullYear(),now.getMonth(),now.getDate());const dow=(d.getDay()+1)%7;start=new Date(d.getFullYear(),d.getMonth(),d.getDate()-dow);end=new Date(start.getFullYear(),start.getMonth(),start.getDate()+7);}
+      else if(period==='month'){start=new Date(now.getFullYear(),now.getMonth(),1);end=new Date(now.getFullYear(),now.getMonth()+1,1);}
+      else {start=new Date(now.getFullYear(),0,1);end=new Date(now.getFullYear()+1,0,1);}
+      return {start:start.getTime(),end:end.getTime()};
+    }
+    function dateInPeriod(ts,b){return Number(ts||0)>=b.start&&Number(ts||0)<b.end;}
+    function renderStoreBalance(period='day'){
+      activeBalancePeriod=period; const b=storePeriodBounds(period);
+      // Actual cash received in period includes partial receipts and deposits, even while the invoice remains unsettled.
+      const receipts=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||d.invoiceType==='sale')).reduce((a,d)=>a+Number(d.amount||0),0);
+      const supplierPayments=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='pay')||d.invoiceType==='purchase')).reduce((a,d)=>a+Number(d.amount||0),0);
+      const expenses=storeExpenses.filter(x=>dateInPeriod(x.date,b)).reduce((a,x)=>a+Number(x.amount||0),0);
+      const salesInvoices=invoices.filter(i=>i.type==='sale'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
+      const collectionFromOld=paymentDocuments.filter(d=>d.invoiceType==='sale'&&dateInPeriod(d.date,b)&&invoices.some(i=>i.id===d.invoiceId&&i.date<b.start)).reduce((a,d)=>a+Number(d.amount||0),0);
+      const net=receipts-supplierPayments-expenses;
+      const label={day:'امروز',week:'این هفته',month:'این ماه',year:'این سال'}[period];
+      const summary=document.getElementById('storeBalanceSummary');
+      if(summary)summary.innerHTML=`<div class="stats"><div class="stat-card"><div class="num">${formatMoney(salesInvoices)}</div><div class="label">فروش فاکتورهای این بازه</div></div><div class="stat-card"><div class="num">${formatMoney(receipts)}</div><div class="label">کل دریافتی واقعی</div></div><div class="stat-card"><div class="num">${formatMoney(collectionFromOld)}</div><div class="label">وصول طلب‌های قبلی</div></div><div class="stat-card"><div class="num">${formatMoney(supplierPayments)}</div><div class="label">پرداخت بابت خریدها</div></div><div class="stat-card"><div class="num">${formatMoney(expenses)}</div><div class="label">هزینه مغازه</div></div><div class="stat-card"><div class="num" style="color:${net>=0?'var(--success)':'var(--danger)'}">${formatMoney(net)}</div><div class="label">خالص گردش پول ${label}</div></div></div>`;
+      const list=document.getElementById('storeExpensesList'); if(!list)return;
+      const items=storeExpenses.filter(x=>dateInPeriod(x.date,b)).sort((a,c)=>c.date-a.date);
+      list.innerHTML=items.length?items.map(x=>`<div class="list-item"><div><b>${escapeCategoryHtml(x.title||'هزینه')}</b><div class="text-muted text-sm">${escapeCategoryHtml(x.category||'—')} · ${x.jalaliDate||jalaliParts(x.date)} · ${paymentMethodLabel(x.method||'cash')}</div>${x.note?`<div class="text-muted text-sm">${escapeCategoryHtml(x.note)}</div>`:''}</div><div style="text-align:left"><b>${formatMoney(x.amount)}</b><div class="flex mt-1"><button class="btn btn-outline btn-sm" onclick="editStoreExpense(${x.id})">ویرایش</button><button class="btn btn-danger btn-sm" onclick="deleteStoreExpense(${x.id})">حذف</button></div></div></div>`).join(''):'<div class="empty-state">در این بازه هزینه‌ای ثبت نشده است</div>';
+    }
+    function openStoreExpenseModal(id=null){
+      const old=id?storeExpenses.find(x=>x.id===id):null;
+      showModal(`<h3>${old?'ویرایش هزینه':'ثبت هزینه مغازه'}</h3><label>عنوان هزینه</label><input id="se-title" placeholder="مثلاً اجاره، برق، خرید ملزومات" value="${escapeCategoryHtml(old?.title||'')}"><label>دسته‌بندی</label><input id="se-category" placeholder="اجاره، قبض، متفرقه..." value="${escapeCategoryHtml(old?.category||'')}"><label>مبلغ</label><input id="se-amount" type="number" min="1" value="${old?.amount||''}"><label>روش پرداخت</label><select id="se-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option></select><label>تاریخ شمسی</label><input id="se-date" value="${old?.jalaliDate||jalaliToday()}" placeholder="۱۴۰۵/۰۹/۱۰"><label>توضیحات (اختیاری)</label><input id="se-note" value="${escapeCategoryHtml(old?.note||'')}"><div class="flex mt-2"><button class="btn btn-primary flex-1" onclick="saveStoreExpense(${id||'null'})">ذخیره</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
+      if(old)document.getElementById('se-method').value=old.method||'cash';
+    }
+    function editStoreExpense(id){openStoreExpenseModal(id);}
+    async function saveStoreExpense(id){
+      const title=document.getElementById('se-title').value.trim(), category=document.getElementById('se-category').value.trim(), amount=Number(document.getElementById('se-amount').value), jalaliDate=document.getElementById('se-date').value.trim(), date=parseJalaliDate(jalaliDate);
+      if(!title)return toast('عنوان هزینه را وارد کنید');if(!Number.isFinite(amount)||amount<=0)return toast('مبلغ معتبر وارد کنید');if(!date)return toast('تاریخ شمسی معتبر وارد کنید');
+      const data={title,category,amount,method:document.getElementById('se-method').value,jalaliDate,date,note:document.getElementById('se-note').value.trim()};
+      if(id){const old=storeExpenses.find(x=>x.id===id);await put('storeExpenses',{...old,...data});}else await add('storeExpenses',data);
+      await loadAll();closeModal();renderStoreBalance(activeBalancePeriod);toast('هزینه ذخیره شد');
+    }
+    async function deleteStoreExpense(id){if(!confirm('این هزینه حذف شود؟'))return;await remove('storeExpenses',id);await loadAll();renderStoreBalance(activeBalancePeriod);toast('هزینه حذف شد');}
+
     function renderReports() {
       const now = new Date(), dayStart = new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
       const monthStart = new Date(now.getFullYear(),now.getMonth(),1).getTime(), yearStart = new Date(now.getFullYear(),0,1).getTime();
       const day = periodTotals(dayStart,dayStart+86400000), month=periodTotals(monthStart,new Date(now.getFullYear(),now.getMonth()+1,1).getTime()), year=periodTotals(yearStart,new Date(now.getFullYear()+1,0,1).getTime());
       for (const [id,val] of [['day-sales',day.sales],['day-net',day.profit],['month-sales',month.sales],['month-net',month.profit],['year-sales',year.sales],['year-net',year.profit]]) document.getElementById('profit-'+id).textContent = Number(val).toLocaleString('fa-IR');
       setReportTab(activeReportTab);
+      if(activeReportTab==='balance') renderStoreBalance('day');
     }
 
     function renderPayments() {
@@ -2140,6 +2209,7 @@
         checks,
         staffNotes,
         staffPersonalExpenses,
+        storeExpenses,
         paymentDocuments
       };
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -2160,7 +2230,7 @@
         const data = JSON.parse(text);
         if (!data.products) throw new Error('فایل نامعتبر');
         // clear and re-import
-        for (const storeName of ['products', 'parties', 'invoices', 'checks', 'staffNotes', 'staffPersonalExpenses', 'paymentDocuments']) {
+        for (const storeName of ['products', 'parties', 'invoices', 'checks', 'staffNotes', 'staffPersonalExpenses', 'storeExpenses', 'paymentDocuments']) {
           const all = await getAll(storeName);
           for (const item of all) await remove(storeName, item.id);
         }
@@ -2170,6 +2240,7 @@
         for (const c of (data.checks || [])) await add('checks', c);
         for (const s of (data.staffNotes || [])) await add('staffNotes', s);
         for (const x of (data.staffPersonalExpenses || [])) await add('staffPersonalExpenses', x);
+        for (const x of (data.storeExpenses || [])) await add('storeExpenses', x);
         for (const d of (data.paymentDocuments || [])) await add('paymentDocuments', d);
         await loadAll();
         toast('بازیابی با موفقیت انجام شد');
