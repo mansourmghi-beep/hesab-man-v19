@@ -13,6 +13,8 @@ function openDb(name) {
       request.result.createObjectStore('invoices', { keyPath: 'id', autoIncrement: true });
       request.result.createObjectStore('movements', { keyPath: 'id', autoIncrement: true });
       request.result.createObjectStore('receipts', { keyPath: 'operationId' });
+      request.result.createObjectStore('paymentDocuments', { keyPath: 'id', autoIncrement: true });
+      request.result.createObjectStore('checks', { keyPath: 'id', autoIncrement: true });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -389,5 +391,71 @@ test('voiding an invoice twice is rejected and does not reverse stock twice', as
   await voidInvoicePrototype(db, 1, 'op-void-first');
   await assert.rejects(voidInvoicePrototype(db, 1, 'op-void-second'));
   assert.equal((await get(db, 'products', 'p1')).stock, 10);
+  db.close();
+});
+
+
+const { setCheckStatusAtomic, editPaymentAtomic, voidPaymentAtomic } = require('../src/core/financial-ledger-prototype.js');
+
+test('pending check is not counted; passing it settles invoice atomically', async () => {
+  const db = await openDb('financial-check-pass');
+  await seed(db, 'invoices', { id: 1, total: 100, paidAmount: 0 });
+  await seed(db, 'paymentDocuments', { id: 1, invoiceId: 1, amount: 100, checkId: 1, checkStatus: 'pending' });
+  await seed(db, 'checks', { id: 1, paymentDocumentId: 1, status: 'pending' });
+
+  await setCheckStatusAtomic(db, 1, 'passed', '1405/09/29', 'op-check-pass');
+  assert.equal((await get(db, 'paymentDocuments', 1)).checkStatus, 'passed');
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 100);
+  assert.equal((await get(db, 'invoices', 1)).settled, true);
+  db.close();
+});
+
+test('returning a passed check reverses invoice settlement exactly once', async () => {
+  const db = await openDb('financial-check-return');
+  await seed(db, 'invoices', { id: 1, total: 100, paidAmount: 100, settled: true });
+  await seed(db, 'paymentDocuments', { id: 1, invoiceId: 1, amount: 100, checkId: 1, checkStatus: 'passed' });
+  await seed(db, 'checks', { id: 1, paymentDocumentId: 1, status: 'passed' });
+
+  await setCheckStatusAtomic(db, 1, 'returned', '1405/09/29', 'op-check-return');
+  await setCheckStatusAtomic(db, 1, 'returned', '1405/09/29', 'op-check-return');
+  assert.equal((await get(db, 'paymentDocuments', 1)).checkStatus, 'returned');
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 0);
+  assert.equal((await get(db, 'invoices', 1)).settled, false);
+  db.close();
+});
+
+test('editing a payment above invoice total rolls back document and invoice', async () => {
+  const db = await openDb('financial-payment-overpay');
+  await seed(db, 'invoices', { id: 1, total: 100, paidAmount: 40 });
+  await seed(db, 'paymentDocuments', { id: 1, invoiceId: 1, amount: 40 });
+
+  await assert.rejects(editPaymentAtomic(db, 1, { amount: 120 }, 'op-payment-overpay'));
+  assert.equal((await get(db, 'paymentDocuments', 1)).amount, 40);
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 40);
+  db.close();
+});
+
+test('editing payment recomputes invoice while preserving other cash payment', async () => {
+  const db = await openDb('financial-payment-edit');
+  await seed(db, 'invoices', { id: 1, total: 100, paidAmount: 70 });
+  await seed(db, 'paymentDocuments', { id: 1, invoiceId: 1, amount: 40, method: 'cash' });
+  await seed(db, 'paymentDocuments', { id: 2, invoiceId: 1, amount: 30, method: 'check', checkId: 2, checkStatus: 'passed' });
+
+  await editPaymentAtomic(db, 1, { amount: 50 }, 'op-payment-edit');
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 80);
+  assert.equal((await get(db, 'invoices', 1)).balance, 20);
+  db.close();
+});
+
+test('voiding payment preserves document history and reopens invoice balance', async () => {
+  const db = await openDb('financial-payment-void');
+  await seed(db, 'invoices', { id: 1, total: 100, paidAmount: 60 });
+  await seed(db, 'paymentDocuments', { id: 1, invoiceId: 1, amount: 60 });
+
+  await voidPaymentAtomic(db, 1, 'op-payment-void');
+  const doc = await get(db, 'paymentDocuments', 1);
+  assert.equal(doc.voided, true);
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 0);
+  assert.equal((await get(db, 'invoices', 1)).balance, 100);
   db.close();
 });
