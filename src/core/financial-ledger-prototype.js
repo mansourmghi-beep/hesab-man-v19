@@ -86,6 +86,12 @@ function editPaymentAtomic(db, paymentId, patch, operationId) {
         try { amount = validAmount(patch.amount ?? old.amount); }
         catch (_) { stores.paymentDocuments.transaction.abort(); return; }
         const updatedDoc = { ...old, ...patch, amount, operationId };
+        // Moving a payment between invoices needs a dedicated two-invoice transfer operation.
+        // Reject it here so the original invoice cannot retain a stale paid/balance total.
+        if (updatedDoc.invoiceId !== old.invoiceId) {
+          stores.paymentDocuments.transaction.abort();
+          return;
+        }
         if (updatedDoc.invoiceId == null) {
           stores.paymentDocuments.put(updatedDoc);
           stores.receipts.put({ operationId, paymentId, invoiceId: null });
