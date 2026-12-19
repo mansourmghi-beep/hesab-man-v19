@@ -1558,7 +1558,7 @@
       if(payMethod==='mixed') {
         const cash=Number(document.getElementById('purchase-mixed-cash')?.value||0);
         const chk=Number(document.getElementById('purchase-mixed-check')?.value||0);
-        if(!Number.isFinite(cash)||!Number.isFinite(chk)||cash<0||chk<0) return toast('مبالغ نقد و چک باید صفر یا بیشتر باشند');
+        if(!Number.isFinite(cash)||!Number.isFinite(chk)||cash<0||chk<0||cash+chk>total) return toast('مبالغ نقد و چک باید معتبر باشند و از مبلغ فاکتور بیشتر نشوند');
       }
       if(payMethod!=='credit' && payMethod!=='mixed') {
         const paid=Number(document.getElementById('purchase-paid-amount')?.value||0);
