@@ -7,7 +7,7 @@ const vm = require('node:vm');
 
 test('inline application JavaScript parses after integration', () => {
   const html = fs.readFileSync('index.html', 'utf8');
-  const inlineScripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+  const inlineScripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\\/script>/gi)]
     .map(match => match[1])
     .filter(source => source.trim());
   assert.ok(inlineScripts.length > 0, 'expected the main inline application script');
