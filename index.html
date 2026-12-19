@@ -731,6 +731,7 @@
 
 
   </div>
+  <script src="src/core/stock-ledger-migration.js"></script>
   <script>
     // ========== Local app access password ==========
     // Password verifier only; business records remain in the existing IndexedDB format.
@@ -834,7 +835,7 @@
 
     // ========== Database (IndexedDB) ==========
     const DB_NAME = 'HesabManDB';
-    const DB_VERSION = 4;
+    const DB_VERSION = 5;
     let db;
 
     function openDB() {
@@ -866,6 +867,10 @@
           if (!database.objectStoreNames.contains('storeExpenses')) {
             database.createObjectStore('storeExpenses', { keyPath: 'id', autoIncrement: true });
           }
+          if (!window.HesabManStockLedgerMigration) {
+            throw new Error('Stock ledger migration module failed to load; database upgrade cancelled safely.');
+          }
+          window.HesabManStockLedgerMigration.upgradeStockLedgerV5(database, e.target.transaction, e.oldVersion);
         };
         req.onsuccess = (e) => { db = e.target.result; resolve(db); };
         req.onerror = (e) => reject(e.target.error);
