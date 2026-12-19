@@ -37,38 +37,33 @@ function setCheckStatusAtomic(db, checkId, status, statusDate, operationId) {
       const checkReq = stores.checks.get(checkId);
       checkReq.onsuccess = () => {
         const check = checkReq.result;
-        if (!check) { db.transaction; stores.checks.transaction.abort(); return; }
+        if (!check) { stores.checks.transaction.abort(); return; }
         const docReq = stores.paymentDocuments.get(check.paymentDocumentId);
         docReq.onsuccess = () => {
-          const doc = docReq.result;
-          const save = updatedDoc => {
-            const nextCheck = { ...check, status, statusDate, operationId };
-            const checkPut = stores.checks.put(nextCheck);
-            const finish = invoice => {
-              const receiptPut = stores.receipts.put({ operationId, checkId, invoiceId: invoice?.id ?? null });
-              receiptPut.onsuccess = () => { result = { checkId, invoiceId: invoice?.id ?? null, status }; };
-            };
-            if (updatedDoc) {
-              stores.paymentDocuments.put(updatedDoc);
-              if (updatedDoc.invoiceId != null) {
-                const invoiceReq = stores.invoices.get(updatedDoc.invoiceId);
-                invoiceReq.onsuccess = () => {
-                  const invoice = invoiceReq.result;
-                  if (!invoice) { stores.checks.transaction.abort(); return; }
-                  const allReq = stores.paymentDocuments.getAll();
-                  allReq.onsuccess = () => {
-                    try {
-                      const updated = recomputeInvoice(invoice, allReq.result.map(x => x.id === updatedDoc.id ? updatedDoc : x));
-                      stores.invoices.put(updated);
-                      checkPut.onsuccess = () => finish(updated);
-                    } catch (_) { stores.invoices.transaction.abort(); }
-                  };
-                };
-              } else checkPut.onsuccess = () => finish(null);
-            } else checkPut.onsuccess = () => finish(null);
+          const updatedDoc = docReq.result
+            ? { ...docReq.result, checkStatus: status, checkStatusDate: statusDate }
+            : null;
+          stores.checks.put({ ...check, status, statusDate, operationId });
+          const commitReceipt = invoiceId => {
+            stores.receipts.put({ operationId, checkId, invoiceId: invoiceId ?? null });
+            result = { checkId, invoiceId: invoiceId ?? null, status };
           };
-          if (doc) save({ ...doc, checkStatus: status, checkStatusDate: statusDate });
-          else save(null);
+          if (!updatedDoc) { commitReceipt(null); return; }
+          stores.paymentDocuments.put(updatedDoc);
+          if (updatedDoc.invoiceId == null) { commitReceipt(null); return; }
+          const invoiceReq = stores.invoices.get(updatedDoc.invoiceId);
+          invoiceReq.onsuccess = () => {
+            if (!invoiceReq.result) { stores.invoices.transaction.abort(); return; }
+            const allReq = stores.paymentDocuments.getAll();
+            allReq.onsuccess = () => {
+              try {
+                const docs = allReq.result.map(d => d.id === updatedDoc.id ? updatedDoc : d);
+                const updatedInvoice = recomputeInvoice(invoiceReq.result, docs);
+                stores.invoices.put(updatedInvoice);
+                commitReceipt(updatedInvoice.id);
+              } catch (_) { stores.invoices.transaction.abort(); }
+            };
+          };
         };
       };
     };
