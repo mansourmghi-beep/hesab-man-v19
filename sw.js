@@ -1,7 +1,8 @@
-const CACHE = 'hesab-man-v21';
+const CACHE = 'hesab-man-v22';
 const ASSETS = [
   './',
   './index.html',
+  './src/core/stock-ledger-migration.js',
   './manifest.json',
   './apple-touch-icon.png',
   './icon.svg',
