@@ -731,7 +731,9 @@
 
 
   </div>
+  <script src="src/core/atomic-indexeddb.js"></script>
   <script src="src/core/stock-ledger-migration.js"></script>
+  <script src="src/core/purchase-commit-v21.js"></script>
   <script>
     // ========== Local app access password ==========
     // Password verifier only; business records remain in the existing IndexedDB format.
@@ -924,6 +926,7 @@
     let paymentDocuments = [];
     let saleCart = [];
     let purchaseCart = [];
+    let purchaseSaveInProgress = false;
 
     // ========== Helpers ==========
     function formatMoney(n) {
@@ -1543,6 +1546,7 @@
     }
 
     async function savePurchaseInvoice() {
+      if (purchaseSaveInProgress) return toast('فاکتور در حال ثبت است');
       const partyId = document.getElementById('purchase-party')?.value;
       const subtotal = purchaseCart.reduce((s, c) => s + c.qty * c.price, 0);
       const discountAmount = Math.max(0, Number(document.getElementById('purchase-discount')?.value || 0));
@@ -1575,23 +1579,47 @@
         checkDue: document.getElementById('purchase-check-due')?.value || '',
         note: document.getElementById('purchase-note')?.value || ''
       };
-      for (const item of inv.items) {
-        const p = products.find(x => x.id === item.productId);
-        if (p) {
-          p.stock = (p.stock || 0) + item.qty;
-          await put('products', p);
-        }
-      }
       inv.partyName = parties.find(p => p.id === inv.partyId)?.name || '';
-      inv.id = await add('invoices', inv);
-      await addInvoicePaymentDocs(inv,'purchase');
-      purchaseCart = [];
-      await loadAll();
-      closeModal();
-      updatePurchaseCartBar();
-      renderPurchaseProducts();
-      toast('فاکتور خرید ثبت شد');
-      showPage('dashboard');
+
+      const paymentTemplates = [];
+      if (payMethod === 'mixed') {
+        const cash = Math.max(0, Number(document.getElementById('purchase-mixed-cash')?.value || 0));
+        const chk = Math.max(0, Number(document.getElementById('purchase-mixed-check')?.value || 0));
+        if (cash > 0) paymentTemplates.push({ amount: cash, method: 'cash', info: inv.payInfo, date: inv.date, jalaliDate: jalaliParts(inv.date), note: inv.note });
+        if (chk > 0) paymentTemplates.push({ amount: chk, method: 'check', info: inv.payInfo, checkNum: document.getElementById('purchase-check-num')?.value || '', checkDue: document.getElementById('purchase-check-due')?.value || '', date: inv.date, jalaliDate: jalaliParts(inv.date), note: inv.note });
+      } else if (Number(inv.paidAmount || 0) > 0) {
+        paymentTemplates.push({
+          amount: Number(inv.paidAmount),
+          method: payMethod,
+          info: inv.payInfo,
+          checkNum: inv.checkNum,
+          checkDue: inv.checkDue,
+          date: inv.date,
+          jalaliDate: jalaliParts(inv.date),
+          note: inv.note
+        });
+      }
+
+      purchaseSaveInProgress = true;
+      try {
+        if (!window.HesabManPurchaseCommit || !window.HesabManPurchaseCommit.commitPurchaseV21) {
+          throw new Error('موتور ثبت اتمیک خرید بارگذاری نشده است');
+        }
+        const operationId = 'purchase-' + (window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+        await window.HesabManPurchaseCommit.commitPurchaseV21(db, inv, paymentTemplates, operationId);
+        purchaseCart = [];
+        await loadAll();
+        closeModal();
+        updatePurchaseCartBar();
+        renderPurchaseProducts();
+        toast('فاکتور خرید ثبت شد');
+        showPage('dashboard');
+      } catch (error) {
+        console.error('Atomic purchase commit failed:', error);
+        toast('ثبت فاکتور انجام نشد؛ اطلاعات قبلی حفظ شد');
+      } finally {
+        purchaseSaveInProgress = false;
+      }
     }
 
     // ========== Parties ==========
