@@ -61,3 +61,36 @@ test('rejects async work rather than risking auto-commit races', async () => {
   assert.equal(await get(db, 'products', 'p1'), undefined);
   db.close();
 });
+
+test('a synchronous application exception aborts all queued writes', async () => {
+  const db = await openDb('atomic-sync-throw');
+  await assert.rejects(runAtomic(db, ['products', 'invoices'], stores => {
+    stores.products.put({ id: 'p1', stock: 9 });
+    throw new Error('validation failed');
+  }), /validation failed/);
+  assert.equal(await get(db, 'products', 'p1'), undefined);
+  assert.equal(await get(db, 'invoices', 'anything'), undefined);
+  db.close();
+});
+
+test('dependent read-modify-write queued from request success commits atomically', async () => {
+  const db = await openDb('atomic-read-modify-write');
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction('products', 'readwrite');
+    tx.objectStore('products').put({ id: 'p1', stock: 10 });
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error || new Error('seed aborted'));
+  });
+
+  await runAtomic(db, ['products'], stores => {
+    const request = stores.products.get('p1');
+    request.onsuccess = () => {
+      const product = request.result;
+      product.stock -= 3;
+      stores.products.put(product);
+    };
+  });
+
+  assert.equal((await get(db, 'products', 'p1')).stock, 7);
+  db.close();
+});
