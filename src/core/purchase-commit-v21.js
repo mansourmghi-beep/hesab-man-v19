@@ -39,10 +39,6 @@
         const productIds = [...grouped.keys()];
         const found = new Map();
         let pending = productIds.length;
-        const fail = message => {
-          try { throw new Error(message); } catch (error) { try { stores.products.transaction.abort(); } catch (_) {} }
-        };
-
         const commitAfterReads = () => {
           for (const [productId, qty] of grouped) {
             const product = found.get(productId);
