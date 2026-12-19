@@ -1,0 +1,122 @@
+(function (root, factory) {
+  let atomicApi = root && root.HesabManAtomicIndexedDB;
+  if (typeof module === 'object' && module.exports) atomicApi = require('./atomic-indexeddb.js');
+  const api = factory(atomicApi);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.HesabManPurchaseCommit = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi) {
+  'use strict';
+
+  const { runAtomic } = atomicApi || {};
+
+  function commitPurchaseV21(db, invoice, paymentTemplates, operationId) {
+    if (typeof runAtomic !== 'function') return Promise.reject(new Error('Atomic IndexedDB helper is unavailable'));
+    if (!invoice || invoice.type !== 'purchase') return Promise.reject(new TypeError('A purchase invoice is required'));
+    if (!Array.isArray(invoice.items) || invoice.items.length === 0) return Promise.reject(new Error('Purchase invoice has no items'));
+    if (!operationId) return Promise.reject(new TypeError('A stable operation ID is required'));
+
+    const grouped = new Map();
+    for (const line of invoice.items) {
+      const productId = line && line.productId;
+      const qty = Number(line && line.qty);
+      if (productId === undefined || productId === null || !Number.isFinite(qty) || qty <= 0) {
+        return Promise.reject(new Error('Purchase invoice contains an invalid product or quantity'));
+      }
+      grouped.set(productId, (grouped.get(productId) || 0) + qty);
+    }
+
+    const names = ['products', 'invoices', 'stockMovements', 'operationReceipts', 'paymentDocuments'];
+    const result = { invoiceId: null, duplicate: false };
+    return runAtomic(db, names, stores => {
+      const receiptRequest = stores.operationReceipts.get(operationId);
+      receiptRequest.onsuccess = () => {
+        if (receiptRequest.result) {
+          result.invoiceId = receiptRequest.result.invoiceId;
+          result.duplicate = true;
+          return;
+        }
+
+        const productIds = [...grouped.keys()];
+        const found = new Map();
+        let pending = productIds.length;
+        const fail = message => {
+          try { throw new Error(message); } catch (error) { try { stores.products.transaction.abort(); } catch (_) {} }
+        };
+
+        const commitAfterReads = () => {
+          for (const [productId, qty] of grouped) {
+            const product = found.get(productId);
+            if (!product) {
+              // Abort the enclosing transaction through the request's transaction.
+              receiptRequest.transaction.abort();
+              return;
+            }
+            const oldStock = Number(product.stock || 0);
+            if (!Number.isFinite(oldStock)) {
+              receiptRequest.transaction.abort();
+              return;
+            }
+            product.stock = oldStock + qty;
+            stores.products.put(product);
+          }
+
+          const invoiceToSave = { ...invoice };
+          const invoiceRequest = stores.invoices.add(invoiceToSave);
+          invoiceRequest.onsuccess = () => {
+            const invoiceId = invoiceRequest.result;
+            result.invoiceId = invoiceId;
+            for (const [productId, qty] of grouped) {
+              stores.stockMovements.add({
+                productId,
+                delta: qty,
+                movementType: 'purchase',
+                source: 'invoice',
+                sourceId: String(invoiceId),
+                operationId,
+                createdAt: new Date().toISOString(),
+                note: 'Purchase invoice stock-in'
+              });
+            }
+            for (const template of (paymentTemplates || [])) {
+              stores.paymentDocuments.add({
+                ...template,
+                invoiceId,
+                invoiceType: 'purchase',
+                partyId: invoice.partyId || null,
+                partyName: invoice.partyName || '',
+                date: template.date || invoice.date,
+                balance: Number(invoice.total || 0) - Number(invoice.paidAmount || 0)
+              });
+            }
+            stores.operationReceipts.add({
+              operationId,
+              operationType: 'purchase',
+              invoiceId,
+              createdAt: new Date().toISOString()
+            });
+          };
+        };
+
+        for (const productId of productIds) {
+          const request = stores.products.get(productId);
+          request.onsuccess = () => {
+            if (request.result) found.set(productId, request.result);
+            pending -= 1;
+            if (pending === 0) {
+              for (const id of productIds) {
+                if (!found.has(id)) {
+                  receiptRequest.transaction.abort();
+                  return;
+                }
+              }
+              commitAfterReads();
+            }
+          };
+        }
+      };
+      return result;
+    });
+  }
+
+  return { commitPurchaseV21 };
+});
