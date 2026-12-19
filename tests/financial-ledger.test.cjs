@@ -138,3 +138,35 @@ test('reassigning a payment to another invoice is rejected without stale totals'
   assert.equal((await get(db, 'invoices', 2)).paidAmount, 0);
   db.close();
 });
+
+test('editing an independent party payment leaves invoice balances untouched', async () => {
+  const db = await setup('fin-independent-edit');
+  await seed(db, 'paymentDocuments', { id: 30, partyId: 7, invoiceId: null, amount: 45, method: 'cash' });
+  await editPaymentAtomic(db, 30, { amount: 60 }, 'edit-independent-payment');
+  assert.equal((await get(db, 'paymentDocuments', 30)).amount, 60);
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 0);
+  assert.equal((await get(db, 'invoices', 1)).balance, 100);
+  db.close();
+});
+
+test('voiding an independent party payment preserves its audit record', async () => {
+  const db = await setup('fin-independent-void');
+  await seed(db, 'paymentDocuments', { id: 31, partyId: 8, invoiceId: null, amount: 75, method: 'cash' });
+  await voidPaymentAtomic(db, 31, 'void-independent-payment');
+  const doc = await get(db, 'paymentDocuments', 31);
+  assert.equal(doc.voided, true);
+  assert.equal(doc.amount, 75);
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 0);
+  db.close();
+});
+
+test('check status on an independent party payment updates check and document without touching invoices', async () => {
+  const db = await setup('fin-independent-check');
+  await seed(db, 'paymentDocuments', { id: 32, partyId: 9, invoiceId: null, amount: 90, method: 'check', checkId: 33, checkStatus: 'pending' });
+  await seed(db, 'checks', { id: 33, paymentDocumentId: 32, status: 'pending' });
+  await setCheckStatusAtomic(db, 33, 'returned', '1405/09/29', 'independent-check-return');
+  assert.equal((await get(db, 'checks', 33)).status, 'returned');
+  assert.equal((await get(db, 'paymentDocuments', 32)).checkStatus, 'returned');
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 0);
+  db.close();
+});
