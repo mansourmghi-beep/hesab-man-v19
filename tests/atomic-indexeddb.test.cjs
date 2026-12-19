@@ -12,6 +12,7 @@ function openDb(name) {
       request.result.createObjectStore('products', { keyPath: 'id' });
       request.result.createObjectStore('invoices', { keyPath: 'id' });
       request.result.createObjectStore('movements', { keyPath: 'id' });
+      request.result.createObjectStore('receipts', { keyPath: 'operationId' });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
