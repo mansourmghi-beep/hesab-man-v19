@@ -5,6 +5,8 @@ on:
     branches:
       - hesab-man-21-inventory-audit-testplan
     paths:
+      - 'index.html'
+      - 'sw.js'
       - 'src/core/**'
       - 'tests/**'
       - 'package.json'
