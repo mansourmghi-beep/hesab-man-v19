@@ -171,3 +171,43 @@ test('same sale operation ID is idempotent', async () => {
   assert.equal(invoiceCount, 1);
   db.close();
 });
+
+
+test('sale prototype aggregates duplicate product lines before stock validation', async () => {
+  const db = await openDb('sale-prototype-duplicate-lines');
+  await seed(db, 'products', { id: 'p1', stock: 5 });
+
+  await commitSalePrototype(db, {
+    items: [{ productId: 'p1', qty: 2 }, { productId: 'p1', qty: 3 }]
+  }, 'op-sale-duplicate-lines');
+
+  assert.equal((await get(db, 'products', 'p1')).stock, 0);
+  const movementCount = await new Promise((resolve, reject) => {
+    const tx = db.transaction('movements', 'readonly');
+    const req = tx.objectStore('movements').count();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  assert.equal(movementCount, 1);
+  db.close();
+});
+
+test('sale prototype rejects a missing product without partial writes', async () => {
+  const db = await openDb('sale-prototype-missing-product');
+  await seed(db, 'products', { id: 'p1', stock: 10 });
+
+  await assert.rejects(commitSalePrototype(db, {
+    items: [{ productId: 'p1', qty: 2 }, { productId: 'missing', qty: 1 }]
+  }, 'op-sale-missing-product'));
+
+  assert.equal((await get(db, 'products', 'p1')).stock, 10);
+  assert.equal(await get(db, 'invoices', 1), undefined);
+  const movementCount = await new Promise((resolve, reject) => {
+    const tx = db.transaction('movements', 'readonly');
+    const req = tx.objectStore('movements').count();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  assert.equal(movementCount, 0);
+  db.close();
+});
