@@ -1,12 +1,12 @@
-name: Atomic IndexedDB tests
+name: Atomic IndexedDB and financial ledger tests
 
 on:
   push:
     branches:
       - hesab-man-21-inventory-audit-testplan
     paths:
-      - 'src/core/atomic-indexeddb.js'
-      - 'tests/atomic-indexeddb.test.cjs'
+      - 'src/core/**'
+      - 'tests/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/atomic-indexeddb-tests.yml'
@@ -14,8 +14,8 @@ on:
     branches:
       - hesab-man-21-inventory-audit-testplan
     paths:
-      - 'src/core/atomic-indexeddb.js'
-      - 'tests/atomic-indexeddb.test.cjs'
+      - 'src/core/**'
+      - 'tests/**'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/atomic-indexeddb-tests.yml'
@@ -30,3 +30,4 @@ jobs:
           node-version: 22
       - run: npm install --ignore-scripts
       - run: npm run test:atomic
+      - run: node --test tests/financial-ledger.test.cjs
