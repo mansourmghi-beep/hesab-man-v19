@@ -10,8 +10,8 @@ function openDb(name) {
     const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => {
       request.result.createObjectStore('products', { keyPath: 'id' });
-      request.result.createObjectStore('invoices', { keyPath: 'id' });
-      request.result.createObjectStore('movements', { keyPath: 'id' });
+      request.result.createObjectStore('invoices', { keyPath: 'id', autoIncrement: true });
+      request.result.createObjectStore('movements', { keyPath: 'id', autoIncrement: true });
       request.result.createObjectStore('receipts', { keyPath: 'operationId' });
     };
     request.onsuccess = () => resolve(request.result);
@@ -93,5 +93,81 @@ test('dependent read-modify-write queued from request success commits atomically
   });
 
   assert.equal((await get(db, 'products', 'p1')).stock, 7);
+  db.close();
+});
+
+const { commitSalePrototype } = require('../src/core/commit-sale-prototype.js');
+
+function seed(db, store, value) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).put(value);
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error || new Error('seed aborted'));
+  });
+}
+
+test('sale prototype commits invoice, stock and movements together', async () => {
+  const db = await openDb('sale-prototype-commit');
+  await seed(db, 'products', { id: 'p1', stock: 10 });
+  await seed(db, 'products', { id: 'p2', stock: 8 });
+
+  const result = await commitSalePrototype(db, {
+    items: [{ productId: 'p1', qty: 2 }, { productId: 'p2', qty: 3 }]
+  }, 'op-sale-1');
+
+  assert.ok(result.invoiceId);
+  assert.equal((await get(db, 'products', 'p1')).stock, 8);
+  assert.equal((await get(db, 'products', 'p2')).stock, 5);
+  assert.equal((await get(db, 'invoices', result.invoiceId)).operationId, 'op-sale-1');
+  const movementCount = await new Promise((resolve, reject) => {
+    const tx = db.transaction('movements', 'readonly');
+    const req = tx.objectStore('movements').count();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  assert.equal(movementCount, 2);
+  db.close();
+});
+
+test('sale prototype rejects insufficient stock without partial invoice or movement', async () => {
+  const db = await openDb('sale-prototype-no-stock');
+  await seed(db, 'products', { id: 'p1', stock: 1 });
+  await seed(db, 'products', { id: 'p2', stock: 8 });
+
+  await assert.rejects(commitSalePrototype(db, {
+    items: [{ productId: 'p1', qty: 2 }, { productId: 'p2', qty: 3 }]
+  }, 'op-sale-no-stock'));
+
+  assert.equal((await get(db, 'products', 'p1')).stock, 1);
+  assert.equal((await get(db, 'products', 'p2')).stock, 8);
+  assert.equal(await get(db, 'invoices', 1), undefined);
+  const movementCount = await new Promise((resolve, reject) => {
+    const tx = db.transaction('movements', 'readonly');
+    const req = tx.objectStore('movements').count();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  assert.equal(movementCount, 0);
+  db.close();
+});
+
+test('same sale operation ID is idempotent', async () => {
+  const db = await openDb('sale-prototype-idempotent');
+  await seed(db, 'products', { id: 'p1', stock: 10 });
+  const invoice = { items: [{ productId: 'p1', qty: 2 }] };
+
+  const first = await commitSalePrototype(db, invoice, 'op-sale-duplicate');
+  const second = await commitSalePrototype(db, invoice, 'op-sale-duplicate');
+
+  assert.equal(second.invoiceId, first.invoiceId);
+  assert.equal((await get(db, 'products', 'p1')).stock, 8);
+  const invoiceCount = await new Promise((resolve, reject) => {
+    const tx = db.transaction('invoices', 'readonly');
+    const req = tx.objectStore('invoices').count();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  assert.equal(invoiceCount, 1);
   db.close();
 });
