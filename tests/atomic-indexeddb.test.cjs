@@ -339,3 +339,55 @@ test('purchase return rejects insufficient current stock without partial writes'
   assert.equal(await get(db, 'invoices', 2), undefined);
   db.close();
 });
+
+
+const { editInvoicePrototype, voidInvoicePrototype } = require('../src/core/invoice-lifecycle-prototype.js');
+
+test('editing a sale applies only the quantity difference atomically', async () => {
+  const db = await openDb('invoice-edit-sale');
+  await seed(db, 'products', { id: 'p1', stock: 8 });
+  await seed(db, 'invoices', { id: 1, type: 'sale', items: [{ productId: 'p1', qty: 2 }] });
+
+  await editInvoicePrototype(db, 1, { items: [{ productId: 'p1', qty: 5 }] }, 'op-edit-sale');
+  assert.equal((await get(db, 'products', 'p1')).stock, 5);
+  assert.equal((await get(db, 'invoices', 1)).items[0].qty, 5);
+  db.close();
+});
+
+test('failed invoice edit leaves invoice and stock unchanged', async () => {
+  const db = await openDb('invoice-edit-rollback');
+  await seed(db, 'products', { id: 'p1', stock: 1 });
+  await seed(db, 'invoices', { id: 1, type: 'sale', items: [{ productId: 'p1', qty: 1 }] });
+
+  await assert.rejects(editInvoicePrototype(db, 1, {
+    items: [{ productId: 'p1', qty: 3 }]
+  }, 'op-edit-fail'));
+
+  assert.equal((await get(db, 'products', 'p1')).stock, 1);
+  assert.equal((await get(db, 'invoices', 1)).items[0].qty, 1);
+  db.close();
+});
+
+test('voiding a purchase preserves invoice history and writes reversing movement', async () => {
+  const db = await openDb('invoice-void-purchase');
+  await seed(db, 'products', { id: 'p1', stock: 7 });
+  await seed(db, 'invoices', { id: 1, type: 'purchase', items: [{ productId: 'p1', qty: 4 }] });
+
+  await voidInvoicePrototype(db, 1, 'op-void-purchase');
+  assert.equal((await get(db, 'products', 'p1')).stock, 3);
+  assert.equal((await get(db, 'invoices', 1)).voided, true);
+  const movement = await get(db, 'movements', 1);
+  assert.equal(movement.delta, -4);
+  db.close();
+});
+
+test('voiding an invoice twice is rejected and does not reverse stock twice', async () => {
+  const db = await openDb('invoice-void-twice');
+  await seed(db, 'products', { id: 'p1', stock: 8 });
+  await seed(db, 'invoices', { id: 1, type: 'sale', items: [{ productId: 'p1', qty: 2 }] });
+
+  await voidInvoicePrototype(db, 1, 'op-void-first');
+  await assert.rejects(voidInvoicePrototype(db, 1, 'op-void-second'));
+  assert.equal((await get(db, 'products', 'p1')).stock, 10);
+  db.close();
+});
