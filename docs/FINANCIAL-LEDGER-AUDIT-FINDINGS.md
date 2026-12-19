@@ -35,3 +35,23 @@ After validation, `saveInvoiceEdit` writes the invoice and each linked payment d
 
 ## Evidence boundary
 Findings are from static source inspection of the named branch snapshot. The audit does not establish that a specific user's live data is wrong. No browser, real iOS/Windows device, or Supabase integration test has been performed. The inventory/lifecycle prototypes remain separate from the live application UI and persistence flow.
+
+
+### FIN-008 — Party ledger counts voided and non-cleared check payments (Critical)
+The inspected `partyAccountData` adds every linked payment document as a negative party-ledger entry after checking only party and invoice type. It does not exclude `doc.voided`, and it does not inspect a linked check's state. Consequently, a voided payment document or a pending/returned check can still reduce the supplier/customer balance in the party ledger even though the financial prototype's invoice recomputation recognizes only non-voided documents and, for checks, only `checkStatus === 'passed'`. The invoice balance and party running balance can therefore disagree.
+
+Required tests before integration:
+- linked cash/card payment is reflected once in both invoice and party ledgers;
+- pending check recognition follows an explicitly approved policy and is consistent in both ledgers;
+- returned check reverses a previously recognized payment in both ledgers;
+- voided payment document is excluded from both ledgers while its audit record remains visible as voided;
+- an independent party payment affects party balance but never an invoice balance;
+- purchase return and sale return signs are correct for supplier/customer accounts;
+- advance payment with no invoice remains visible and produces the correct credit/debit balance;
+- payment retry/idempotency does not duplicate a party-ledger entry.
+
+### FIN-009 — Current party-ledger sign convention needs a controlled regression matrix (High)
+The current source uses positive balances for amounts owed to a supplier / owed by a customer, and negative balances for amounts owed by a supplier / owed to a customer. Its invoice and independent-payment sign rules differ by party type. This convention can be retained, but it must be covered by a matrix of supplier/customer × purchase/sale/return × pay/receive × linked/independent payment before the ledger is refactored. Do not silently change the displayed meaning of existing balances.
+
+### Integration gate — check recognition policy
+The financial prototype currently counts a check as payment only when its status is `passed`; the legacy party ledger currently counts linked check payment documents regardless of check status. This discrepancy must be resolved as one shared policy before connecting the prototype to either UI. No policy change has been applied to the live app.
