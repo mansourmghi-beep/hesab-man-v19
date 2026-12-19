@@ -277,3 +277,65 @@ test('same purchase operation ID does not increase stock twice', async () => {
   assert.equal(invoiceCount, 1);
   db.close();
 });
+
+
+const { commitReturnPrototype } = require('../src/core/commit-return-prototype.js');
+
+test('sale return links to original sale and increases stock atomically', async () => {
+  const db = await openDb('return-sale-commit');
+  await seed(db, 'products', { id: 'p1', stock: 3 });
+  await seed(db, 'invoices', { id: 1, type: 'sale', items: [{ productId: 'p1', qty: 5 }] });
+
+  const result = await commitReturnPrototype(db, {
+    originalInvoiceId: 1, items: [{ productId: 'p1', qty: 2 }]
+  }, 'op-sale-return-1', 'sale');
+
+  assert.ok(result.invoiceId);
+  assert.equal((await get(db, 'products', 'p1')).stock, 5);
+  assert.equal((await get(db, 'invoices', result.invoiceId)).originalInvoiceId, 1);
+  db.close();
+});
+
+test('purchase return links to original purchase and decreases stock atomically', async () => {
+  const db = await openDb('return-purchase-commit');
+  await seed(db, 'products', { id: 'p1', stock: 9 });
+  await seed(db, 'invoices', { id: 1, type: 'purchase', items: [{ productId: 'p1', qty: 5 }] });
+
+  await commitReturnPrototype(db, {
+    originalInvoiceId: 1, items: [{ productId: 'p1', qty: 2 }]
+  }, 'op-purchase-return-1', 'purchase');
+
+  assert.equal((await get(db, 'products', 'p1')).stock, 7);
+  db.close();
+});
+
+test('return prototype prevents cumulative returns above original quantity', async () => {
+  const db = await openDb('return-over-original');
+  await seed(db, 'products', { id: 'p1', stock: 7 });
+  await seed(db, 'invoices', { id: 1, type: 'sale', items: [{ productId: 'p1', qty: 5 }] });
+  await commitReturnPrototype(db, {
+    originalInvoiceId: 1, items: [{ productId: 'p1', qty: 3 }]
+  }, 'op-return-first', 'sale');
+
+  await assert.rejects(commitReturnPrototype(db, {
+    originalInvoiceId: 1, items: [{ productId: 'p1', qty: 3 }]
+  }, 'op-return-over', 'sale'));
+
+  assert.equal((await get(db, 'products', 'p1')).stock, 10);
+  assert.equal(await get(db, 'invoices', 3), undefined);
+  db.close();
+});
+
+test('purchase return rejects insufficient current stock without partial writes', async () => {
+  const db = await openDb('return-purchase-insufficient-stock');
+  await seed(db, 'products', { id: 'p1', stock: 1 });
+  await seed(db, 'invoices', { id: 1, type: 'purchase', items: [{ productId: 'p1', qty: 4 }] });
+
+  await assert.rejects(commitReturnPrototype(db, {
+    originalInvoiceId: 1, items: [{ productId: 'p1', qty: 2 }]
+  }, 'op-purchase-return-no-stock', 'purchase'));
+
+  assert.equal((await get(db, 'products', 'p1')).stock, 1);
+  assert.equal(await get(db, 'invoices', 2), undefined);
+  db.close();
+});
