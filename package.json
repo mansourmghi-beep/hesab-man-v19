@@ -1,0 +1,10 @@
+{
+  "name": "hesab-man-21-atomic-storage-tests",
+  "private": true,
+  "scripts": {
+    "test:atomic": "node --test tests/atomic-indexeddb.test.cjs"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.0.0"
+  }
+}
