@@ -1,0 +1,129 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+require('fake-indexeddb/auto');
+
+const { setCheckStatusAtomic, editPaymentAtomic, voidPaymentAtomic } =
+  require('../src/core/financial-ledger-prototype.js');
+
+function openDb(name) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore('checks', { keyPath: 'id' });
+      req.result.createObjectStore('paymentDocuments', { keyPath: 'id' });
+      req.result.createObjectStore('invoices', { keyPath: 'id' });
+      req.result.createObjectStore('receipts', { keyPath: 'operationId' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function seed(db, store, value) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).put(value);
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error || new Error('seed aborted'));
+  });
+}
+
+function get(db, store, id) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).get(id);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function setup(name, invoiceTotal = 100) {
+  const db = await openDb(name);
+  await seed(db, 'invoices', { id: 1, type: 'sale', total: invoiceTotal, paidAmount: 0, balance: invoiceTotal, settled: false });
+  await seed(db, 'paymentDocuments', { id: 10, invoiceId: 1, amount: 30, method: 'cash' });
+  await seed(db, 'paymentDocuments', { id: 11, invoiceId: 1, amount: 70, method: 'check', checkId: 20, checkStatus: 'pending' });
+  await seed(db, 'checks', { id: 20, paymentDocumentId: 11, status: 'pending' });
+  return db;
+}
+
+test('pending check is not recognized; passing it settles mixed cash/check invoice', async () => {
+  const db = await setup('fin-check-pass');
+  await setCheckStatusAtomic(db, 20, 'passed', '1405/09/28', 'check-pass-1');
+  const invoice = await get(db, 'invoices', 1);
+  assert.equal(invoice.paidAmount, 100);
+  assert.equal(invoice.balance, 0);
+  assert.equal(invoice.settled, true);
+  assert.equal((await get(db, 'checks', 20)).status, 'passed');
+  db.close();
+});
+
+test('returning a passed check reverses its payment effect exactly once', async () => {
+  const db = await setup('fin-check-return');
+  await setCheckStatusAtomic(db, 20, 'passed', '1405/09/27', 'check-pass');
+  await setCheckStatusAtomic(db, 20, 'returned', '1405/09/28', 'check-return');
+  const invoice = await get(db, 'invoices', 1);
+  assert.equal(invoice.paidAmount, 30);
+  assert.equal(invoice.balance, 70);
+  assert.equal(invoice.settled, false);
+  assert.equal((await get(db, 'paymentDocuments', 11)).amount, 70);
+  assert.equal((await get(db, 'paymentDocuments', 11)).checkStatus, 'returned');
+  db.close();
+});
+
+test('same check-status operation ID is idempotent', async () => {
+  const db = await setup('fin-check-idempotent');
+  await setCheckStatusAtomic(db, 20, 'passed', '1405/09/28', 'same-check-op');
+  await setCheckStatusAtomic(db, 20, 'returned', '1405/09/29', 'same-check-op');
+  assert.equal((await get(db, 'checks', 20)).status, 'passed');
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 100);
+  db.close();
+});
+
+test('editing a payment updates invoice totals atomically', async () => {
+  const db = await setup('fin-payment-edit');
+  await editPaymentAtomic(db, 10, { amount: 20 }, 'edit-cash');
+  const invoice = await get(db, 'invoices', 1);
+  assert.equal(invoice.paidAmount, 20);
+  assert.equal(invoice.balance, 80);
+  db.close();
+});
+
+test('editing a payment above invoice total is rejected without partial writes', async () => {
+  const db = await setup('fin-payment-overpay');
+  await setCheckStatusAtomic(db, 20, 'passed', '1405/09/28', 'pass-before-overpay');
+  await assert.rejects(editPaymentAtomic(db, 10, { amount: 40 }, 'overpay-attempt'));
+  assert.equal((await get(db, 'paymentDocuments', 10)).amount, 30);
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 100);
+  db.close();
+});
+
+test('voiding a payment preserves its record and recalculates invoice balance', async () => {
+  const db = await setup('fin-payment-void');
+  await setCheckStatusAtomic(db, 20, 'passed', '1405/09/28', 'pass-before-void');
+  await voidPaymentAtomic(db, 10, 'void-cash');
+  const invoice = await get(db, 'invoices', 1);
+  assert.equal((await get(db, 'paymentDocuments', 10)).voided, true);
+  assert.equal(invoice.paidAmount, 70);
+  assert.equal(invoice.balance, 30);
+  assert.equal(invoice.settled, false);
+  db.close();
+});
+
+test('voiding a payment twice is rejected and cannot change balance twice', async () => {
+  const db = await setup('fin-payment-void-twice');
+  await voidPaymentAtomic(db, 10, 'void-once');
+  await assert.rejects(voidPaymentAtomic(db, 10, 'void-twice'));
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 0);
+  assert.equal((await get(db, 'paymentDocuments', 10)).voided, true);
+  db.close();
+});
+
+test('missing invoice aborts payment edit without changing payment document', async () => {
+  const db = await openDb('fin-missing-invoice');
+  await seed(db, 'paymentDocuments', { id: 1, invoiceId: 999, amount: 25 });
+  await assert.rejects(editPaymentAtomic(db, 1, { amount: 40 }, 'missing-invoice-edit'));
+  assert.equal((await get(db, 'paymentDocuments', 1)).amount, 25);
+  db.close();
+});
