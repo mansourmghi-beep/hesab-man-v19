@@ -211,3 +211,69 @@ test('sale prototype rejects a missing product without partial writes', async ()
   assert.equal(movementCount, 0);
   db.close();
 });
+
+
+const { commitPurchasePrototype } = require('../src/core/commit-purchase-prototype.js');
+
+test('purchase prototype commits invoice, stock increases and movements together', async () => {
+  const db = await openDb('purchase-prototype-commit');
+  await seed(db, 'products', { id: 'p1', stock: 10 });
+  await seed(db, 'products', { id: 'p2', stock: 8 });
+
+  const result = await commitPurchasePrototype(db, {
+    items: [{ productId: 'p1', qty: 2 }, { productId: 'p2', qty: 3 }]
+  }, 'op-purchase-1');
+
+  assert.ok(result.invoiceId);
+  assert.equal((await get(db, 'products', 'p1')).stock, 12);
+  assert.equal((await get(db, 'products', 'p2')).stock, 11);
+  assert.equal((await get(db, 'invoices', result.invoiceId)).type, 'purchase');
+  const movementCount = await new Promise((resolve, reject) => {
+    const tx = db.transaction('movements', 'readonly');
+    const req = tx.objectStore('movements').count();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  assert.equal(movementCount, 2);
+  db.close();
+});
+
+test('purchase prototype rejects missing product without partial writes', async () => {
+  const db = await openDb('purchase-prototype-missing-product');
+  await seed(db, 'products', { id: 'p1', stock: 10 });
+
+  await assert.rejects(commitPurchasePrototype(db, {
+    items: [{ productId: 'p1', qty: 2 }, { productId: 'missing', qty: 1 }]
+  }, 'op-purchase-missing'));
+
+  assert.equal((await get(db, 'products', 'p1')).stock, 10);
+  assert.equal(await get(db, 'invoices', 1), undefined);
+  const movementCount = await new Promise((resolve, reject) => {
+    const tx = db.transaction('movements', 'readonly');
+    const req = tx.objectStore('movements').count();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  assert.equal(movementCount, 0);
+  db.close();
+});
+
+test('same purchase operation ID does not increase stock twice', async () => {
+  const db = await openDb('purchase-prototype-idempotent');
+  await seed(db, 'products', { id: 'p1', stock: 10 });
+  const invoice = { items: [{ productId: 'p1', qty: 4 }] };
+
+  const first = await commitPurchasePrototype(db, invoice, 'op-purchase-duplicate');
+  const second = await commitPurchasePrototype(db, invoice, 'op-purchase-duplicate');
+
+  assert.equal(second.invoiceId, first.invoiceId);
+  assert.equal((await get(db, 'products', 'p1')).stock, 14);
+  const invoiceCount = await new Promise((resolve, reject) => {
+    const tx = db.transaction('invoices', 'readonly');
+    const req = tx.objectStore('invoices').count();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  assert.equal(invoiceCount, 1);
+  db.close();
+});
