@@ -1,0 +1,88 @@
+# Hesab-Man 21 — Unified Integration Map
+
+Date: 2026-12-20
+Target application baseline: `hesab-man-21`
+Implementation branch: `hesab-man-21-inventory-audit-testplan`
+
+## 1. Existing application contract (verified in v21 source)
+
+### IndexedDB v4 stores
+- `products` — keyPath `id`, autoIncrement
+- `parties` — keyPath `id`, autoIncrement
+- `invoices` — keyPath `id`, autoIncrement
+- `checks` — keyPath `id`, autoIncrement
+- `staffNotes` — keyPath `id`, autoIncrement
+- `paymentDocuments` — keyPath `id`, autoIncrement
+- `staffPersonalExpenses` — keyPath `id`, autoIncrement
+- `storeExpenses` — keyPath `id`, autoIncrement
+
+The v21 app uses the existing `products.stock` field as its current stock balance. There is no live `stockMovements`, `syncQueue`, or operation receipt store in v4.
+
+### Live business operations
+- `saveSaleInvoice()`: adjusts each product in separate transactions, adds invoice, then adds payment documents.
+- `savePurchaseInvoice()`: adjusts each product in separate transactions, adds invoice, then adds payment documents.
+- `saveReturn(id)`: checks prior returns from in-memory invoices, adjusts stock, then adds return invoice in separate operations.
+- `saveInvoiceEdit(id)`: changes stock before checking whether the new invoice total is below linked payments; then writes invoice and payment documents separately.
+- `deleteInvoice(id)`: reverses stock, physically deletes invoice, then separately deletes linked payment documents.
+- `importBackup(e)`: clears stores and re-adds records sequentially; no all-store transaction.
+- Existing UI state is loaded into arrays such as `products`, `invoices`, `paymentDocuments`, and `checks`.
+
+## 2. Existing prototype contract and integration gaps
+
+| Prototype | Current assumptions | Required adaptation before integration |
+|---|---|---|
+| `runAtomic` | Multi-store IndexedDB transaction helper | Retain only after browser-native IndexedDB tests; define error/abort semantics and transaction lifecycle tests |
+| Sale | Stores named `products`, `invoices`, `movements`, `receipts`; items use `productId`, `qty` | Adapt to agreed store names and live invoice shape; include payment documents/checks when created with invoice; operation receipt uniqueness |
+| Purchase | Same simplified stores and item shape | Adapt payment/credit/mixed cash+check behavior and actual purchase validation |
+| Return | Uses `originalInvoiceId`; aggregates by product ID | Enforce returnable quantity per original invoice line identity, not only product ID; preserve original app return types and party/payment semantics |
+| Edit/void | Only sale/purchase stock and invoice fields | Include linked payments/checks, validation before any write, preserve financial history, handle return dependencies and void policy |
+| Financial prototype | Separate financial ledger model | Reconcile legacy invoice/payment/check/party shapes and approved check-clearing policy before integration |
+
+Important naming mismatch: the data-design proposal specifies `stockMovements` and `operationReceipts`; current prototypes use `movements` and `receipts`. Choose one canonical schema before writing the v5 migration. Do not ship both parallel names.
+
+## 3. Safe integration direction
+
+### Canonical local schema proposal
+- Keep all eight v4 stores and their existing key paths.
+- Add `stockMovements` as the immutable stock ledger.
+- Add `operationReceipts` with a unique `operationId` key.
+- Add `syncQueue` only when the sync protocol is ready to persist durable operations; it must not be a placeholder queue with no consumer.
+- Continue to retain `products.stock` temporarily as a cached balance for compatibility, but reconcile it against the ledger before switching stock display to ledger-derived values.
+- Migration must create one opening movement per existing product based on its verified v4 stock snapshot. Do not fabricate historical movements from old invoices.
+
+### Shared domain operations
+Implement one domain service layer and make both interfaces call it:
+- `createSale`
+- `createPurchase`
+- `createReturn`
+- `editInvoice`
+- `voidInvoice`
+- `savePayment` / `editPayment` / `voidPayment`
+- `saveCheck` / `changeCheckStatus`
+- `adjustOpeningOrManualStock`
+
+The mobile UI must continue to behave as before unless a replacement workflow has passed regression and device tests. The Windows UI must call these same services rather than maintain its own accounting calculations.
+
+## 4. First user-visible vertical slice
+
+Recommended first slice:
+1. Open the v21 application with its current mobile flow intact.
+2. Add the v5 migration in a staging-only branch, preserving every v4 store and record.
+3. Add a stock movement ledger and one safe opening-stock migration.
+4. Implement one atomic purchase workflow that updates invoice, product cached balance, stock movements, and operation receipt together.
+5. Connect the existing purchase UI to that service.
+6. Publish staging and have the user create a test product, enter opening stock, record a purchase, reload, and verify stock plus movement history.
+7. Only after this passes, implement sale using the same domain/service contract.
+
+Why purchase first: it exercises product identity, invoice lines, stock-in movements, duplicate-submit protection, persistence after reload, and the real UI connection while avoiding the more complicated sale settlement path in the first slice.
+
+## 5. Known blockers and explicit non-claims
+- The 38 recorded automated tests cover isolated prototypes, not the live application UI.
+- Prototype schemas do not yet match the live v4 database or the proposed canonical v5 schema.
+- Prototype returns aggregate by product ID and need line-level return enforcement.
+- Financial integration needs one consistent check policy (pending/passed/returned) across invoice recomputation and party ledger.
+- Browser-native IndexedDB behavior, iOS Safari, Windows Chrome/PWA, printers, barcode scanner, and Supabase sync have not been proven by the Node/fake-indexeddb prototype suite.
+- The desktop preview is a static mockup, not an operational Windows app.
+
+## 6. Next implementation task
+Implement and test the canonical v5 schema migration and safe opening-stock reconciliation in the isolated branch. Do not yet refactor all invoice operations in one large change. Then connect the purchase UI as the first vertical slice.
