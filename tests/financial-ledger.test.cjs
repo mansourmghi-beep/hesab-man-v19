@@ -127,3 +127,14 @@ test('missing invoice aborts payment edit without changing payment document', as
   assert.equal((await get(db, 'paymentDocuments', 1)).amount, 25);
   db.close();
 });
+
+test('reassigning a payment to another invoice is rejected without stale totals', async () => {
+  const db = await setup('fin-payment-reassign');
+  await seed(db, 'invoices', { id: 2, type: 'sale', total: 200, paidAmount: 0, balance: 200, settled: false });
+  await assert.rejects(editPaymentAtomic(db, 10, { amount: 40, invoiceId: 2 }, 'move-payment'));
+  assert.equal((await get(db, 'paymentDocuments', 10)).invoiceId, 1);
+  assert.equal((await get(db, 'paymentDocuments', 10)).amount, 30);
+  assert.equal((await get(db, 'invoices', 1)).paidAmount, 0);
+  assert.equal((await get(db, 'invoices', 2)).paidAmount, 0);
+  db.close();
+});
