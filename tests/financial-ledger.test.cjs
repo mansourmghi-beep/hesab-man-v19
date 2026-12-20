@@ -15,6 +15,7 @@ function openDb(name) {
       req.result.createObjectStore('paymentDocuments', { keyPath: 'id' });
       req.result.createObjectStore('invoices', { keyPath: 'id' });
       req.result.createObjectStore('operationReceipts', { keyPath: 'operationId' });
+      req.result.createObjectStore('receipts', { keyPath: 'operationId' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -168,5 +169,19 @@ test('check status on an independent party payment updates check and document wi
   assert.equal((await get(db, 'checks', 33)).status, 'returned');
   assert.equal((await get(db, 'paymentDocuments', 32)).checkStatus, 'returned');
   assert.equal((await get(db, 'invoices', 1)).paidAmount, 0);
+  db.close();
+});
+
+test('linked check row is authoritative when a legacy payment document has stale status', async () => {
+  const db = await openDb('fin-check-row-authority');
+  await seed(db, 'invoices', { id: 1, type: 'sale', total: 100, paidAmount: 0, balance: 100, settled: false });
+  await seed(db, 'paymentDocuments', { id: 40, invoiceId: 1, amount: 40, method: 'check', checkId: 41, checkStatus: 'pending' });
+  await seed(db, 'paymentDocuments', { id: 42, invoiceId: 1, amount: 60, method: 'check', checkId: 43, checkStatus: 'pending' });
+  await seed(db, 'checks', { id: 41, status: 'paid' });
+  await seed(db, 'checks', { id: 43, paymentDocumentId: 42, status: 'pending' });
+  await setCheckStatusAtomic(db, 43, 'paid', '1405/09/29', 'authority-update');
+  const invoice = await get(db, 'invoices', 1);
+  assert.equal(invoice.paidAmount, 100);
+  assert.equal(invoice.balance, 0);
   db.close();
 });
