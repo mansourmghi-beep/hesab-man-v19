@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 require('fake-indexeddb/auto');
-const {setCheckStatusAtomic}=require('../src/core/financial-ledger-v21.js');
+const {setCheckStatusAtomic,upsertPaymentDocumentAtomic}=require('../src/core/financial-ledger-v21.js');
 function open(name){return new Promise((resolve,reject)=>{const r=indexedDB.open(name,6);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('checks',{keyPath:'id'});d.createObjectStore('paymentDocuments',{keyPath:'id'});d.createObjectStore('invoices',{keyPath:'id'});d.createObjectStore('operationReceipts',{keyPath:'operationId'});const q=d.createObjectStore('syncQueue',{keyPath:'id',autoIncrement:true});q.createIndex('byOperationId','operationId',{unique:true});q.createIndex('byStatus','status');q.createIndex('byCreatedAt','createdAt');q.createIndex('byEntity','entityKey');};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 function seed(db,store,v){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(v);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||new Error('abort'));});}
 function all(db,store){return new Promise((resolve,reject)=>{const tx=db.transaction(store);const r=tx.objectStore(store).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
@@ -14,3 +14,25 @@ test('legacy passed vocabulary remains recognized by recomputation',async()=>{co
 test('independent supplier check changes party payment document without touching invoices',async()=>{const db=await fixture('live-independent',true);await setCheckStatusAtomic(db,20,'paid','1405/09/29','op-independent');assert.equal((await read(db,'paymentDocuments',11)).checkStatus,'paid');assert.equal((await read(db,'checks',20)).status,'paid');const q=await all(db,'syncQueue');assert.equal(q.length,1);assert.equal(q[0].operationType,'check-status-update');db.close();});
 test('repeating same operation id cannot overwrite the first committed status',async()=>{const db=await fixture('live-idempotent');await setCheckStatusAtomic(db,20,'paid','1405/09/29','same-op');await setCheckStatusAtomic(db,20,'returned','1405/09/30','same-op');assert.equal((await read(db,'checks',20)).status,'paid');assert.equal((await read(db,'invoices',1)).paidAmount,100);db.close();});
 test('missing linked invoice aborts check and payment-document status updates',async()=>{const db=await open('live-missing-invoice');await seed(db,'paymentDocuments',{id:11,invoiceId:404,method:'check',checkId:20,amount:80,checkStatus:'pending'});await seed(db,'checks',{id:20,paymentDocumentId:11,status:'pending'});await assert.rejects(setCheckStatusAtomic(db,20,'paid','1405/09/29','op-missing'));assert.equal((await read(db,'checks',20)).status,'pending');assert.equal((await read(db,'paymentDocuments',11)).checkStatus,'pending');assert.equal((await all(db,'syncQueue')).length,0);db.close();});
+
+test('creating a sale receipt writes payment, invoice balance and outbox atomically',async()=>{
+ const db=await fixture('payment-create-atomic');
+ const result=await upsertPaymentDocumentAtomic(db,null,{invoiceId:1,partyId:7,amount:30,method:'cash',direction:'receive'},'payment-create-op');
+ assert.ok(result.paymentId);
+ assert.equal((await read(db,'invoices',1)).paidAmount,50);
+ const q=await all(db,'syncQueue');assert.equal(q.length,1);assert.equal(q[0].operationType,'payment-create');assert.equal(q[0].payload.paymentDocument.id,result.paymentId);
+ db.close();
+});
+test('editing a receipt updates invoice total and queues the exact revision atomically',async()=>{
+ const db=await fixture('payment-edit-atomic');
+ const result=await upsertPaymentDocumentAtomic(db,10,{invoiceId:1,partyId:7,amount:35,method:'cash'},'payment-edit-op');
+ assert.equal(result.invoiceId,1);assert.equal((await read(db,'invoices',1)).paidAmount,95);
+ const q=await all(db,'syncQueue');assert.equal(q.length,1);assert.equal(q[0].operationType,'payment-edit');assert.equal(q[0].payload.paymentDocument.amount,35);
+ db.close();
+});
+test('payment create with a missing invoice aborts without a queue record',async()=>{
+ const db=await open('payment-create-missing');
+ await assert.rejects(upsertPaymentDocumentAtomic(db,null,{invoiceId:404,amount:10,method:'cash'},'payment-missing-op'));
+ assert.equal((await all(db,'paymentDocuments')).length,0);assert.equal((await all(db,'syncQueue')).length,0);
+ db.close();
+});
