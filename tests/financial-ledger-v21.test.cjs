@@ -41,10 +41,9 @@ test('payment create with a missing invoice aborts without a queue record',async
 test('deleting invoice payment atomically reopens invoice and queues tombstone',async()=>{
  const db=await fixture('payment-delete-invoice');
  await upsertPaymentDocumentAtomic(db,10,{invoiceId:1,partyId:7,amount:35,method:'cash'},'payment-edit-before-delete');
- const target=(await all(db,'paymentDocuments')).find(d=>d.id===10);
  await require('../src/core/financial-ledger-v21.js').deletePaymentDocumentAtomic(db,10,'payment-delete-invoice-op');
  assert.equal(await read(db,'paymentDocuments',10),undefined);
- assert.equal((await read(db,'invoices',1)).paidAmount,80);
+ assert.equal((await read(db,'invoices',1)).paidAmount,0);
  const q=await all(db,'syncQueue');
  assert.ok(q.some(x=>x.operationType==='payment-delete'&&x.payload.deleted===true));
  db.close();
