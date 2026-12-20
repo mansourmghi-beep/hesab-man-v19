@@ -89,5 +89,57 @@
     });
   }
 
-  return { commitProductV21 };
+
+  function updateProductCategoryBatchV21(db,oldName,newName,operationId){
+    if(!String(oldName||'').trim()||typeof newName!=='string'||!operationId)return Promise.reject(new TypeError('Category names and operationId are required'));
+    let result={changedCount:0};
+    return runAtomic(db,['products','operationReceipts','syncQueue'],stores=>{
+      const receipt=stores.operationReceipts.get(operationId);
+      receipt.onsuccess=()=>{
+        if(receipt.result){result={changedCount:receipt.result.changedCount||0,duplicate:true};return;}
+        const all=stores.products.getAll();
+        all.onsuccess=()=>{
+          const matches=all.result.filter(p=>String(p.category||'').trim().toLocaleLowerCase('fa')===oldName.toLocaleLowerCase('fa'));
+          for(const product of matches){
+            const baseRevision=Number.isInteger(product.syncRevision)?product.syncRevision:0,localRevision=baseRevision+1;
+            const saved={...product,category:newName,syncRevision:localRevision};
+            const op=operationId+'-product-'+product.id;
+            stores.products.put(saved);
+            stores.operationReceipts.add({operationId:op,productId:product.id,operationType:'product-category-update'});
+            outboxApi.enqueue(stores.syncQueue,{operationId:op,entityType:'product',entityId:product.id,operationType:'product-category-update',payload:saved,baseRevision,localRevision});
+          }
+          stores.operationReceipts.add({operationId,operationType:'product-category-batch',changedCount:matches.length});
+          result={changedCount:matches.length,duplicate:false};
+        };
+      };
+    }).then(()=>result);
+  }
+
+  function deleteProductV21(db,productId,operationId){
+    if(productId==null||!operationId)return Promise.reject(new TypeError('Product id and operationId are required'));
+    let result;
+    return runAtomic(db,['products','invoices','operationReceipts','syncQueue'],stores=>{
+      const receipt=stores.operationReceipts.get(operationId);
+      receipt.onsuccess=()=>{
+        if(receipt.result){result={productId:Number(productId),duplicate:true};return;}
+        const productReq=stores.products.get(Number(productId));
+        productReq.onsuccess=()=>{
+          const product=productReq.result;if(!product){stores.products.transaction.abort();return;}
+          if(Number(product.stock||0)!==0){stores.products.transaction.abort();return;}
+          const invoicesReq=stores.invoices.getAll();
+          invoicesReq.onsuccess=()=>{
+            const referenced=invoicesReq.result.some(inv=>(inv.items||[]).some(item=>Number(item.productId)===Number(productId)));
+            if(referenced){stores.products.transaction.abort();return;}
+            const baseRevision=Number.isInteger(product.syncRevision)?product.syncRevision:0,localRevision=baseRevision+1;
+            stores.products.delete(Number(productId));
+            result={productId:Number(productId),duplicate:false};
+            stores.operationReceipts.add({operationId,productId:Number(productId),operationType:'product-delete'});
+            outboxApi.enqueue(stores.syncQueue,{operationId,entityType:'product',entityId:Number(productId),operationType:'product-delete',payload:{id:Number(productId),deleted:true,syncRevision:localRevision,name:product.name},baseRevision,localRevision});
+          };
+        };
+      };
+    }).then(()=>result);
+  }
+
+  return { commitProductV21, updateProductCategoryBatchV21, deleteProductV21 };
 });
