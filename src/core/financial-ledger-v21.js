@@ -7,13 +7,15 @@
  'use strict';
  const runAtomic=atomic&&atomic.runAtomic;
  const STATES=new Set(['pending','paid','passed','returned']);
- function recognized(doc){
+ function recognized(doc,checks=[]){
   if(doc.voided)return false;
   if(doc.method!=='check'&&doc.checkId==null)return true;
-  return doc.checkStatus==='paid'||doc.checkStatus==='passed';
+  const linked=doc.checkId==null?null:checks.find(c=>Number(c.id)===Number(doc.checkId));
+  const status=linked?linked.status:doc.checkStatus;
+  return status==='paid'||status==='passed';
  }
- function recomputeInvoice(invoice,documents){
-  const paidAmount=documents.filter(d=>Number(d.invoiceId)===Number(invoice.id)&&recognized(d))
+ function recomputeInvoice(invoice,documents,checks=[]){
+  const paidAmount=documents.filter(d=>Number(d.invoiceId)===Number(invoice.id)&&recognized(d,checks))
    .reduce((sum,d)=>sum+Number(d.amount||0),0);
   const total=Number(invoice.total||0);
   if(paidAmount>total+0.0001)throw new RangeError('Payments exceed invoice total');
@@ -51,10 +53,14 @@
       const invoiceReq=stores.invoices.get(invoiceId);
       invoiceReq.onsuccess=()=>{
        if(!invoiceReq.result){stores.invoices.transaction.abort();return;}
-       try{
-        const docs=allReq.result.map(d=>d.id===doc.id?updatedDoc:d);
-        commit(recomputeInvoice(invoiceReq.result,docs));
-       }catch(_){stores.invoices.transaction.abort();}
+       const checksReq=stores.checks.getAll();
+       checksReq.onsuccess=()=>{
+        try{
+         const docs=allReq.result.map(d=>d.id===doc.id?updatedDoc:d);
+         const allChecks=checksReq.result.map(ch=>Number(ch.id)===Number(checkId)?updatedCheck:ch);
+         commit(recomputeInvoice(invoiceReq.result,docs,allChecks));
+        }catch(_){stores.invoices.transaction.abort();}
+       };
       };
      };
     };
