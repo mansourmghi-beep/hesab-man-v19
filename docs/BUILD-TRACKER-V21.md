@@ -17,16 +17,16 @@ This checklist is the persistent completion ledger for the user-approved, one-su
 - [x] Existing implementation: product form is connected to `commitProductV21`.
 - [x] Existing automated evidence: create product + opening stock + outbox entry are tested.
 - [x] Existing automated evidence: duplicate operation replay is tested for idempotency.
-- [ ] User acceptance in an accessible staging preview.
-- Status: **Implemented; previous automated tests passed; awaiting user acceptance.**
-- Evidence: `src/core/product-commit-v21.js`, `tests/product-commit-v21.test.cjs`.
+- [x] User acceptance in preview: user tested on phone and laptop; both retained the created product after exit/re-entry and showed opening stock = 10.
+- Status: **Closed — implementation, automated evidence, and user acceptance recorded.**
+- Evidence: `src/core/product-commit-v21.js`, `tests/product-commit-v21.test.cjs`; user acceptance recorded 2026-12-20.
 - Existing CI evidence: run [50613073862](https://github.com/mansourmghi-beep/hesab-man-v19/actions/runs/50613073862), commit `61338dd3321f31978491ee842265dbcd74952519`. The run passed 112 atomic tests and 13 financial-ledger tests (125 total).
 
 ### 1.2 ویرایش کالا
 - [x] Existing implementation: product update path exists.
 - [x] Existing automated evidence: stock delta is recorded as a manual-adjustment movement and revision is queued.
 - [ ] User acceptance in preview.
-- Status: **Implemented; previous automated test passed; not yet user-accepted.**
+- Status: **Existing update path verified in code; targeted detail-only regression test added; awaiting CI and user acceptance.**
 - Evidence: `src/core/product-commit-v21.js`, `tests/product-commit-v21.test.cjs`.
 
 ### 1.3 دسته‌بندی
@@ -71,3 +71,8 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 
 
 - User reports that the `github-pages` environment deployment branch allowlist has now been updated to include `hesab-man-21-inventory-audit-testplan`. A new push is being used to retry the isolated preview workflow; acceptance remains pending until GitHub reports deployment success.
+
+
+## User acceptance log
+- 2026-12-20 — Subsection 1.1 ثبت کالا accepted by user on both phone and laptop. Product remained after exit/re-entry; opening stock displayed as 10 on each device.
+- 2026-12-20 — Subsection 1.2 ویرایش کالا opened. Existing edit modal and atomic update path inspected. Added a targeted regression test ensuring detail-only edits preserve stock and do not create an extra stock movement. Awaiting CI and user preview acceptance.
