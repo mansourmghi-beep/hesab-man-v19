@@ -168,3 +168,16 @@ The product-entry and visible-history changes are integrated in the experimental
 - Added nine focused tests for supplier/customer signs, linked and independent payments, voids, check state transitions and stale linked status.
 - The policy is wired into the live party-ledger calculation in the isolated branch; this does not yet make check status writes atomic with their payment documents. That remains a separate required financial workflow.
 - Validation is Node/fake-indexeddb-independent pure logic plus application script syntax and service-worker asset checks; no real browser/device test is claimed.
+
+
+## 2026-12-20 — Atomic check status workflow connected to v21 UI
+
+- Added `src/core/financial-ledger-v21.js`, using the actual v5 `operationReceipts` store (not the older prototype-only `receipts` store).
+- Replaced the live `setCheckStatus()` sequence of separate check writes with one IndexedDB transaction spanning checks, paymentDocuments, invoices and operationReceipts.
+- The UI's existing `paid` status and the historical `passed` alias are both recognized as cleared checks; pending and returned checks are excluded.
+- When a check is linked to an invoice payment, its status, the payment document's checkStatus/checkStatusDate, and invoice paidAmount/balance/settled are committed atomically. Independent supplier check documents update without changing an invoice.
+- Linked check rows are authoritative during invoice recomputation, preventing stale legacy payment-document status from producing incorrect balances.
+- Repeated operation IDs are idempotent. Missing linked invoices or overpayment validation abort the complete transaction, leaving the previous check/document/invoice state intact.
+- Added six dedicated live-schema tests and moved existing check-status tests onto the v5 receipt store. Payment edit/void prototype tests remain isolated on their own fixture store.
+- The UI now refreshes check, payment, party and report views after a successful commit and displays a failure toast without optimistic writes on failure.
+- Browser-native IndexedDB and real iOS Safari / Windows Chrome validation remain outstanding.
