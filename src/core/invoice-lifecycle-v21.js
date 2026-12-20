@@ -1,0 +1,98 @@
+(function(root,factory){
+ let atomicApi=root&&root.HesabManAtomicIndexedDB;
+ if(typeof module==='object'&&module.exports) atomicApi=require('./atomic-indexeddb.js');
+ const api=factory(atomicApi);
+ if(typeof module==='object'&&module.exports) module.exports=api;
+ if(root)root.HesabManInvoiceLifecycle=api;
+})(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi){
+ 'use strict';
+ const {runAtomic}=atomicApi||{};
+ function aggregate(items){
+  if(!Array.isArray(items)||!items.length)throw new TypeError('Invoice items are required');
+  const map=new Map();
+  for(const item of items){
+   const id=item&&item.productId,qty=Number(item&&item.qty);
+   if(id===undefined||id===null||!Number.isFinite(qty)||qty<=0)throw new TypeError('Invalid invoice item');
+   map.set(id,(map.get(id)||0)+qty);
+  }
+  return map;
+ }
+ function signFor(type){if(type==='sale')return -1;if(type==='purchase')return 1;throw new TypeError('Only sale and purchase invoices can be changed');}
+ function paidFromDocs(docs,invoice){
+  if(!docs.length)return Number(invoice.paidAmount||0);
+  return docs.filter(d=>!d.voided&&(d.method!=='check'||d.checkStatus==='passed'||d.status==='passed'))
+   .reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
+ }
+ function lifecycle(db,kind,invoiceId,replacement,operationId){
+  if(typeof runAtomic!=='function')return Promise.reject(new Error('Atomic IndexedDB helper unavailable'));
+  if(!operationId||typeof operationId!=='string')return Promise.reject(new TypeError('operationId is required'));
+  let output={invoiceId,duplicate:false};
+  const stores=['products','invoices','stockMovements','operationReceipts','paymentDocuments'];
+  return runAtomic(db,stores,(s,tx)=>{
+   const receipt=s.operationReceipts.get(operationId);
+   receipt.onsuccess=()=>{
+    if(receipt.result){output={invoiceId:receipt.result.invoiceId,duplicate:true};return;}
+    const req=s.invoices.get(invoiceId);
+    req.onsuccess=()=>{
+     const old=req.result;
+     if(!old||old.voided){tx.abort();return;}
+     let sign,before,after;
+     try{
+      sign=signFor(old.type);
+      if(kind==='edit'){
+       if(!replacement||replacement.type!==old.type){tx.abort();return;}
+       before=aggregate(old.items);after=aggregate(replacement.items);
+      }else before=aggregate(old.items);
+     }catch(_){tx.abort();return;}
+     const allReq=s.invoices.getAll();
+     allReq.onsuccess=()=>{
+      const all=allReq.result;
+      const linkedReturns=all.filter(x=>Number(x.originalInvoiceId)===Number(invoiceId)&&['saleReturn','purchaseReturn'].includes(x.type)&&!x.voided);
+      const returned=new Map();
+      for(const row of linkedReturns)for(const item of(row.items||[]))returned.set(item.productId,(returned.get(item.productId)||0)+Number(item.qty||0));
+      if(kind==='void'&&linkedReturns.length){tx.abort();return;}
+      if(kind==='edit')for(const [id,qty] of returned)if((after.get(id)||0)<qty){tx.abort();return;}
+      const docsReq=s.paymentDocuments.getAll();
+      docsReq.onsuccess=()=>{
+       const docs=docsReq.result.filter(d=>Number(d.invoiceId)===Number(invoiceId));
+       if(kind==='void'&&docs.some(d=>!d.voided)){tx.abort();return;}
+       const paid=paidFromDocs(docs,old);
+       if(kind==='edit'&&Number(replacement.total||0)+0.0001<paid){tx.abort();return;}
+       const target=kind==='edit'?after:new Map();
+       const ids=new Set([...before.keys(),...target.keys()]);
+       const deltaMap=new Map([...ids].map(id=>[id,sign*((target.get(id)||0)-(before.get(id)||0))]));
+       const found=new Map();let remaining=ids.size;
+       const commit=()=>{
+        for(const [id,delta] of deltaMap){
+         const p=found.get(id);
+         if(!p||!Number.isFinite(Number(p.stock||0))||Number(p.stock||0)+delta<0){tx.abort();return;}
+        }
+        const updated=kind==='edit'
+         ?{...old,...replacement,id:invoiceId,type:old.type,paidAmount:paid,balance:Math.max(0,Number(replacement.total||0)-paid),settled:paid>=Number(replacement.total||0)}
+         :{...old,voided:true,voidOperationId:operationId,voidedAt:new Date().toISOString()};
+        const save=s.invoices.put(updated);
+        save.onsuccess=()=>{
+         output={invoiceId,duplicate:false};
+         for(const [id,delta] of deltaMap){
+          if(!delta)continue;
+          const p=found.get(id);p.stock=Number(p.stock||0)+delta;s.products.put(p);
+          s.stockMovements.add({productId:id,delta,movementType:kind==='edit'?'invoice-edit':'invoice-void',source:'invoice',sourceId:String(invoiceId),operationId,createdAt:new Date().toISOString(),note:kind==='edit'?'Invoice edited; stock delta':'Invoice voided; compensating stock movement'});
+         }
+         if(kind==='edit'){
+          for(const d of docs){d.balance=Math.max(0,Number(replacement.total||0)-paid);d.pendingSettlement=old.type==='sale'&&paid<Number(replacement.total||0);d.partyId=replacement.partyId||null;d.partyName=replacement.partyName||'';s.paymentDocuments.put(d);}
+         }
+         s.operationReceipts.add({operationId,operationType:kind==='edit'?'invoice-edit':'invoice-void',invoiceId,createdAt:new Date().toISOString()});
+        };
+       };
+       if(!ids.size){commit();return;}
+       for(const id of ids){const get=s.products.get(id);get.onsuccess=()=>{if(get.result)found.set(id,get.result);if(--remaining===0)commit();};}
+      };
+     };
+    };
+   };
+  }).then(()=>output);
+ }
+ function editInvoiceV21(db,id,replacement,operationId){return lifecycle(db,'edit',id,replacement,operationId);}
+ function voidInvoiceV21(db,id,operationId){return lifecycle(db,'void',id,null,operationId);}
+ return {editInvoiceV21,voidInvoiceV21};
+});
