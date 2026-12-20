@@ -87,14 +87,13 @@
   async function exportBackup(db) {
     const tx = db.transaction(STORE_NAMES, 'readonly');
     const done = transactionResult(tx);
-    const stores = {};
-    for (const name of STORE_NAMES) {
-      stores[name] = await new Promise((resolve, reject) => {
-        const request = tx.objectStore(name).getAll();
-        request.onsuccess = () => resolve(request.result || []);
-        request.onerror = () => reject(request.error || new Error('Could not read ' + name));
-      });
-    }
+    const requests = STORE_NAMES.map(name => new Promise((resolve, reject) => {
+      const request = tx.objectStore(name).getAll();
+      request.onsuccess = () => resolve(request.result || []);
+      request.onerror = () => reject(request.error || new Error('Could not read ' + name));
+    }));
+    const rows = await Promise.all(requests);
+    const stores = Object.fromEntries(STORE_NAMES.map((name, index) => [name, rows[index]]));
     await done;
     return {
       app: 'HesabMan',
