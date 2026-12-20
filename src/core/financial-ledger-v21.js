@@ -141,6 +141,7 @@
       const localRevision=baseRevision+1;
       const checkRevision=check?(Number.isInteger(check.syncRevision)?check.syncRevision:0)+1:null;
       const savedInvoice=invoice||null;
+      if(savedInvoice)stores.invoices.put(savedInvoice);
       result={paymentId:Number(paymentId),invoiceId:savedInvoice?.id??null,checkId:check?.id??null};
       stores.operationReceipts.put({operationId,paymentId:Number(paymentId),invoiceId:savedInvoice?.id??null,operationType:'payment-delete'});
       enqueue(stores.syncQueue,{operationId,entityType:'paymentDocument',entityId:Number(paymentId),operationType:'payment-delete',baseRevision,localRevision,payload:{id:Number(paymentId),deleted:true,syncRevision:localRevision,invoice:savedInvoice,deletedCheck:check?{id:Number(check.id),deleted:true,syncRevision:checkRevision}:null}});
