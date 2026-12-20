@@ -80,3 +80,13 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 - 2026-12-20 — Subsection 1.4 موجودی اولیه accepted by user on both phone and Windows: opening stock = 17 displayed correctly and persisted after exit/re-entry.
 - 2026-12-20 — Subsection 1.5 گردش انبار accepted by user on both phone and Windows: the opening movement (+17) is visible in recent stock movements.
 - 2026-12-20 — Subsection 1.6 حذف ایمن کالا accepted by user on both phone and Windows: deletion was blocked with non-zero stock, and remained blocked at zero stock after the product acquired sales-invoice history.
+
+
+## 2. فاکتورهای خرید
+
+### 2.1 ثبت فاکتور خرید و افزایش موجودی
+- [x] Existing implementation: purchase checkout calls `commitPurchaseV21`; invoice, product stock increments, purchase stock movements, payment documents, operation receipt, and sync outbox entry are written in one IndexedDB transaction.
+- [x] Existing automated evidence: `tests/purchase-commit-v21.test.cjs` covers atomic successful purchase, missing-product rollback, idempotent retry, and invalid quantity rejection. Existing successful CI evidence is retained; no unchanged tests rerun.
+- [ ] User acceptance in preview: on both phone and Windows, create a fresh zero-stock test product, register a purchase invoice for it, and verify invoice persistence, exact stock increase, and visible purchase movement after re-entry.
+- Status: **Implemented; existing automated evidence available; awaiting user acceptance.**
+
