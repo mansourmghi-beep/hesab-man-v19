@@ -77,8 +77,14 @@
        if(kind==='edit'){
         let sourceQty;
         try{sourceQty=aggregate(source.items);}catch(_){tx.abort();return;}
+        const siblingReturns=all.filter(x=>Number(x.originalInvoiceId)===Number(old.originalInvoiceId)&&x.type===old.type&&!x.voided&&Number(x.id)!==Number(invoiceId));
+        const alreadyReturned=new Map();
+        for(const row of siblingReturns)for(const item of(row.items||[])){
+         const productId=Number(item.productId);
+         alreadyReturned.set(productId,(alreadyReturned.get(productId)||0)+Number(item.qty||0));
+        }
         for(const [id,qty] of after){
-         if(qty+(returned.get(id)||0)>(sourceQty.get(id)||0)){tx.abort();return;}
+         if(qty+(alreadyReturned.get(id)||0)>(sourceQty.get(id)||0)){tx.abort();return;}
         }
        }
       }
