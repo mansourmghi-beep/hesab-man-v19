@@ -1,11 +1,13 @@
 (function(root,factory){
  const atomic=typeof module==='object'&&module.exports?require('./atomic-indexeddb'):root.HesabManAtomicIndexedDB;
- const api=factory(atomic);
+ const outbox=typeof module==='object'&&module.exports?require('./sync-outbox-v21'):root.HesabManSyncOutbox;
+ const api=factory(atomic,outbox);
  if(typeof module==='object'&&module.exports)module.exports=api;
  if(root)root.HesabManFinancialLedger=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(atomic){
+})(typeof globalThis!=='undefined'?globalThis:this,function(atomic,outbox){
  'use strict';
  const runAtomic=atomic&&atomic.runAtomic;
+ const enqueue=outbox&&outbox.enqueue;
  const STATES=new Set(['pending','paid','passed','returned']);
  function recognized(doc,checks=[]){
   if(doc.voided)return false;
@@ -25,7 +27,8 @@
   if(!STATES.has(status))return Promise.reject(new TypeError('Invalid check status'));
   if(!operationId)return Promise.reject(new TypeError('operationId is required'));
   let result;
-  return runAtomic(db,['checks','paymentDocuments','invoices','operationReceipts'],stores=>{
+  if(typeof enqueue!=='function')return Promise.reject(new Error('Sync outbox helper unavailable'));
+  return runAtomic(db,['checks','paymentDocuments','invoices','operationReceipts','syncQueue'],stores=>{
    const receipt=stores.operationReceipts.get(operationId);
    receipt.onsuccess=()=>{
     if(receipt.result){result=receipt.result;return;}
@@ -36,7 +39,9 @@
      allReq.onsuccess=()=>{
       const doc=allReq.result.find(d=>Number(d.checkId)===Number(checkId)||
        (check.paymentDocumentId!=null&&Number(d.id)===Number(check.paymentDocumentId)));
-      const updatedCheck={...check,status,statusDate,operationId};
+      const baseRevision=Number.isInteger(check.syncRevision)?check.syncRevision:0;
+      const localRevision=baseRevision+1;
+      const updatedCheck={...check,status,statusDate,operationId,syncRevision:localRevision};
       stores.checks.put(updatedCheck);
       let updatedDoc=null;
       if(doc){
@@ -48,6 +53,7 @@
        if(invoice)stores.invoices.put(invoice);
        result={checkId:Number(checkId),invoiceId,status};
        stores.operationReceipts.put({operationId,checkId:Number(checkId),invoiceId,status});
+       enqueue(stores.syncQueue,{operationId,entityType:'check',entityId:Number(checkId),operationType:'check-status-update',baseRevision,localRevision,payload:{check:updatedCheck,paymentDocument:updatedDoc,invoice}});
       };
       if(invoiceId==null){commit(null);return;}
       const invoiceReq=stores.invoices.get(invoiceId);
