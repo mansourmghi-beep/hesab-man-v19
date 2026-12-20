@@ -68,3 +68,6 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 - Latest deployment workflow run: [50617490872](https://github.com/mansourmghi-beep/hesab-man-v19/actions/runs/50617490872).
 - Observed result: failed before any runner steps were recorded (runner_id 0; no step logs). Cause is not confirmed, so do not claim a successful deployment or provide a live preview URL yet.
 - No successful application tests were rerun as part of this deployment setup.
+
+
+- User reports that the `github-pages` environment deployment branch allowlist has now been updated to include `hesab-man-21-inventory-audit-testplan`. A new push is being used to retry the isolated preview workflow; acceptance remains pending until GitHub reports deployment success.
