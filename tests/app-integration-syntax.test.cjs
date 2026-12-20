@@ -21,15 +21,16 @@ test('application loads the shared storage modules before its main script', () =
   const purchase = html.indexOf('src/core/purchase-commit-v21.js');
   const product = html.indexOf('src/core/product-commit-v21.js');
   const sale = html.indexOf('src/core/sale-commit-v21.js');
+  const returns = html.indexOf('src/core/return-commit-v21.js');
   const inline = html.indexOf('<script>');
-  assert.ok(atomic >= 0 && migration > atomic && purchase > migration && product > purchase && sale > product && inline > sale);
+  assert.ok(atomic >= 0 && migration > atomic && purchase > migration && product > purchase && sale > product && returns > sale && inline > returns);
 });
 
 test('v21 app uses the v5 database and the service worker caches its modules', () => {
   const html = fs.readFileSync('index.html', 'utf8');
   const sw = fs.readFileSync('sw.js', 'utf8');
   assert.match(html, /const DB_VERSION = 5;/);
-  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js']) {
+  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js']) {
     assert.ok(sw.includes(asset), 'service worker cache is missing ' + asset);
   }
 });
