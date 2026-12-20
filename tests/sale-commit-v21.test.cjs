@@ -5,8 +5,8 @@ require('fake-indexeddb/auto');
 const { commitSaleV21 } = require('../src/core/sale-commit-v21.js');
 function openDb(name) {
   return new Promise((resolve,reject) => {
-    const req=indexedDB.open(name,5);
-    req.onupgradeneeded=()=>{const d=req.result;d.createObjectStore('products',{keyPath:'id',autoIncrement:true});d.createObjectStore('invoices',{keyPath:'id',autoIncrement:true});d.createObjectStore('stockMovements',{keyPath:'id',autoIncrement:true});d.createObjectStore('operationReceipts',{keyPath:'operationId'});d.createObjectStore('paymentDocuments',{keyPath:'id',autoIncrement:true});};
+    const req=indexedDB.open(name,6);
+    req.onupgradeneeded=()=>{const d=req.result;d.createObjectStore('products',{keyPath:'id',autoIncrement:true});d.createObjectStore('invoices',{keyPath:'id',autoIncrement:true});d.createObjectStore('stockMovements',{keyPath:'id',autoIncrement:true});d.createObjectStore('operationReceipts',{keyPath:'operationId'});d.createObjectStore('paymentDocuments',{keyPath:'id',autoIncrement:true});const q=d.createObjectStore('syncQueue',{keyPath:'id',autoIncrement:true});q.createIndex('byOperationId','operationId',{unique:true});};
     req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
   });
 }
