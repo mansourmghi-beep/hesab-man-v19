@@ -116,3 +116,14 @@ This remains Node + fake-indexeddb verification. It does not prove execution in 
 
 ### Current gate status
 The migration and purchase write path are integrated and pass automated tests. The first user-visible vertical slice is not yet accepted: there is no verified staging URL for this exact commit and no real-device test yet.
+
+
+### Additional first-slice work — product entry and visible movement history
+- Added an atomic product save service. Creating a product with non-zero opening stock writes the product and opening movement in one transaction.
+- Editing a product's stock writes only the difference as a `manual-adjustment` movement in the same transaction. Editing other product fields without changing stock does not create a stock movement.
+- Connected the existing product form to the service.
+- Added a recent stock-movement list to the existing Products page, including product, movement type, timestamp and signed quantity.
+- Updated the PWA cache to `hesab-man-v24` and included the product service.
+- Added three focused tests for product creation/opening stock, manual adjustment and idempotency.
+
+The product-entry and visible-history changes are integrated in the experimental branch. The new full CI run for these latest product changes is pending verification; do not treat them as accepted until that run passes and a browser staging build is tested.
