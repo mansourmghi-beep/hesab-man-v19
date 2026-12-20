@@ -743,6 +743,7 @@
   <script src="src/core/return-commit-v21.js"></script>
   <script src="src/core/invoice-lifecycle-v21.js"></script>
   <script src="src/core/party-ledger-v21.js"></script>
+  <script src="src/core/financial-ledger-v21.js"></script>
   <script>
     // ========== Local app access password ==========
     // Password verifier only; business records remain in the existing IndexedDB format.
@@ -1804,10 +1805,15 @@
         </div>`).join('');
     }
     async function setCheckStatus(id,status){
-      const c=checks.find(x=>x.id===id); if(!c)return;
+      const c=checks.find(x=>Number(x.id)===Number(id)); if(!c)return;
       const d=prompt('تاریخ شمسی '+(status==='paid'?'پاس شدن':'برگشت')+' (مثلاً ۱۴۰۵/۰۸/۲۱)',jalaliParts(Date.now()));
       if(d===null)return; if(!parseJalaliDate(d))return toast('تاریخ شمسی معتبر وارد کنید');
-      c.status=status;c.statusDate=d;await put('checks',c);await loadAll();renderChecks();toast('وضعیت چک ثبت شد');
+      try{
+        const operationId='check-status-'+id+'-'+status+'-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+        await window.HesabManFinancialLedger.setCheckStatusAtomic(db,Number(id),status,d,operationId);
+        await loadAll();renderChecks();renderPayments();renderParties();renderReports();
+        toast('وضعیت چک و مانده‌های مالی به‌صورت یکپارچه ثبت شد');
+      }catch(error){console.error('Atomic check status failed',error);toast('ثبت وضعیت چک انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
     async function deleteCheck(id){if(!confirm('چک حذف شود؟'))return;const c=checks.find(x=>x.id===id);const d=c?.paymentDocumentId?paymentDocuments.find(x=>Number(x.id)===Number(c.paymentDocumentId)):paymentDocuments.find(x=>Number(x.checkId)===Number(id));if(d && d.kind==='partyPayment')await remove('paymentDocuments',d.id);else if(d){delete d.checkId;await put('paymentDocuments',d);}await remove('checks',id);await loadAll();renderChecks();toast('چک حذف شد؛ سند پرداخت فاکتور حفظ شد');}
 
