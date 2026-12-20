@@ -157,3 +157,14 @@ The product-entry and visible-history changes are integrated in the experimental
 - Service worker cache: `hesab-man-v27`.
 - GitHub Actions run #63: 60 storage/app tests + 12 financial tests = 72 passed, 0 failed. https://github.com/mansourmghi-beep/hesab-man-v19/actions/runs/50559522948
 - Browser validation on real iOS Safari and Windows Chrome remains outstanding; no public staging link is claimed.
+
+
+## 2026-12-20 — Shared party-ledger recognition policy integrated
+
+- Added `src/core/party-ledger-v21.js` as the shared pure calculation used by the existing party-ledger UI.
+- The party ledger now excludes voided invoices and voided payment documents. A check payment is recognized only when its linked check is marked `paid` (the UI's «پاس‌شده» state) or `passed`; a linked check row is authoritative over stale status copied into its payment document.
+- Preserved the existing balance sign convention: positive supplier balance means the shop owes the supplier; negative supplier balance means supplier owes the shop. Positive customer balance means customer owes the shop; negative means shop owes customer.
+- Independent party payments retain their existing direction-based sign. Pending/returned checks do not reduce balances.
+- Added nine focused tests for supplier/customer signs, linked and independent payments, voids, check state transitions and stale linked status.
+- The policy is wired into the live party-ledger calculation in the isolated branch; this does not yet make check status writes atomic with their payment documents. That remains a separate required financial workflow.
+- Validation is Node/fake-indexeddb-independent pure logic plus application script syntax and service-worker asset checks; no real browser/device test is claimed.
