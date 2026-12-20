@@ -103,3 +103,18 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 - [x] User confirmed after exit/re-entry that the edited invoice retained the quantity 2.
 - [x] Dashboard count behavior clarified and accepted: “فاکتور خرید امروز” counts distinct non-voided purchase invoices, not item quantities or edits to an existing invoice. Editing the existing invoice correctly leaves the count unchanged; creating a separate purchase invoice increments it.
 - Status: **Closed — automated evidence, preview deployment, and user acceptance on both devices recorded (2026-12-21).**
+
+
+## Invoice center consolidation and return lifecycle correction — 2026-12-21
+
+- [x] Added a dedicated **فاکتورها** page with four independent lists: sale, purchase, sale return, and purchase return.
+- [x] Moved operational invoice lists out of financial reports; financial reports retain party ledgers, inventory valuation, and store cash-flow reporting.
+- [x] Purchase and purchase-return lists remain protected by the four-digit privacy PIN.
+- [x] Invoice lists now include voided invoices as clearly marked historical records instead of silently filtering them out.
+- [x] Invoice detail and edit views resolve product names from the current product record while retaining the original product IDs and historical prices/quantities.
+- [x] Return invoices can be edited and safely voided through the atomic invoice lifecycle. Stock deltas are reversed/applied atomically; return edits are checked against the original invoice and all sibling active returns.
+- [x] Recent stock movements now show the product's resulting current stock as the primary quantity and the signed movement delta separately, so a last-unit sale displays current stock 0 rather than presenting -1 as if it were the remaining stock.
+- [x] Service-worker cache key advanced to hesab-man-v38 to force the updated app assets to refresh.
+- [x] Added automated regression tests for editing/voiding both return types, sibling-return quantity limits, invoice-center structure, current product-name display, and resulting stock display.
+- Automated test and preview deployment runs for final commit 65f0bd74b1e6a6138b949efdb22ad139cf9949b3 are pending.
+- User acceptance on phone and Windows is pending. Do not close this work package until the user verifies the purchase invoice appears, the four lists, return edit/void stock effects, product-name propagation, and zero-stock movement display.
