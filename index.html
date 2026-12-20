@@ -741,6 +741,7 @@
   <script src="src/core/product-commit-v21.js"></script>
   <script src="src/core/sale-commit-v21.js"></script>
   <script src="src/core/return-commit-v21.js"></script>
+  <script src="src/core/invoice-lifecycle-v21.js"></script>
   <script>
     // ========== Local app access password ==========
     // Password verifier only; business records remain in the existing IndexedDB format.
@@ -936,6 +937,7 @@
     let purchaseSaveInProgress = false;
     let saleSaveInProgress = false;
     let returnSaveInProgress = false;
+    let invoiceLifecycleBusy = false;
     let productSaveInProgress = false;
     let stockMovements = [];
 
@@ -2361,25 +2363,23 @@
       document.getElementById('ei-method').value=inv.payMethod||'cash';
     }
     async function saveInvoiceEdit(id) {
-      const inv=invoices.find(x=>x.id===id); if(!inv)return;
-      const newDate=parseJalaliDate(document.getElementById('ei-date').value); if(!newDate)return toast('تاریخ شمسی معتبر وارد کنید');
+      if(invoiceLifecycleBusy)return;
+      const inv=invoices.find(x=>Number(x.id)===Number(id));if(!inv||!['sale','purchase'].includes(inv.type))return;
+      const newDate=parseJalaliDate(document.getElementById('ei-date').value);if(!newDate)return toast('تاریخ شمسی معتبر وارد کنید');
       const items=(inv.items||[]).map((it,n)=>({...it,qty:Number(document.getElementById(`ei-q-${n}`).value),price:Number(document.getElementById(`ei-p-${n}`).value)})).filter(it=>it.qty>0);
       if(!items.length||items.some(it=>!Number.isFinite(it.qty)||!Number.isFinite(it.price)||it.price<0))return toast('اقلام فاکتور را بررسی کنید');
-      const newSubtotal=items.reduce((a,it)=>a+it.qty*it.price,0);
-      const newDiscount=Math.max(0,Number(document.getElementById('ei-discount').value||0));
-      if(!Number.isFinite(newDiscount)||newDiscount>newSubtotal)return toast('مبلغ تخفیف نمی‌تواند بیشتر از جمع فاکتور باشد');
-      // Roll back old stock movement, then apply edited movement.
-      for(const it of inv.items||[]){const p=products.find(x=>x.id===it.productId);if(p){p.stock=(p.stock||0)+(inv.type==='sale'?it.qty:-it.qty);await put('products',p);}}
-      for(const it of items){const p=products.find(x=>x.id===it.productId);if(p){p.stock=(p.stock||0)+(inv.type==='sale'?-it.qty:it.qty);await put('products',p);}}
-      const newTotal=newSubtotal-newDiscount;
-      const linkedDocs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(id));
-      const linkedPaid=linkedDocs.reduce((sum,d)=>sum+Number(d.amount||0),0);
-      const paidBefore=linkedDocs.length?linkedPaid:Number(inv.paidAmount||0);
-      if(newTotal+0.0001<paidBefore)return toast('مبلغ نهایی فاکتور نمی‌تواند از مجموع دریافتی‌های ثبت‌شده کمتر باشد');
-      inv.items=items;inv.subtotal=newSubtotal;inv.discountAmount=newDiscount;inv.total=newTotal;inv.date=newDate;inv.partyId=Number(document.getElementById('ei-party').value)||null;inv.partyName=parties.find(p=>p.id===inv.partyId)?.name||'';inv.payMethod=document.getElementById('ei-method').value;inv.note=document.getElementById('ei-note').value;inv.paidAmount=paidBefore;inv.balance=Math.max(0,newTotal-paidBefore);
-      await put('invoices',inv);
-      for(const doc of linkedDocs){doc.balance=inv.balance;doc.pendingSettlement=inv.type==='sale'&&paidBefore<newTotal;doc.partyId=inv.partyId;doc.partyName=inv.partyName;await put('paymentDocuments',doc);}
-      await loadAll();closeModal();toast('فاکتور و موجودی انبار اصلاح شد');showPage('reports');
+      const newSubtotal=items.reduce((a,it)=>a+it.qty*it.price,0),newDiscount=Number(document.getElementById('ei-discount').value||0);
+      if(!Number.isFinite(newDiscount)||newDiscount<0||newDiscount>newSubtotal)return toast('مبلغ تخفیف نمی‌تواند بیشتر از جمع فاکتور باشد');
+      const partyId=Number(document.getElementById('ei-party').value)||null;
+      const replacement={...inv,items,subtotal:newSubtotal,discountAmount:newDiscount,total:newSubtotal-newDiscount,date:newDate,partyId,partyName:parties.find(p=>p.id===partyId)?.name||'',payMethod:document.getElementById('ei-method').value,note:document.getElementById('ei-note').value};
+      invoiceLifecycleBusy=true;
+      try{
+        if(!window.HesabManInvoiceLifecycle?.editInvoiceV21)throw new Error('Atomic invoice lifecycle module unavailable');
+        const op='invoice-edit-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+        await window.HesabManInvoiceLifecycle.editInvoiceV21(db,id,replacement,op);
+        await loadAll();closeModal();toast('فاکتور با حفظ سوابق و گردش انبار ویرایش شد');showPage('reports');
+      }catch(error){console.error('Atomic invoice edit failed',error);toast(error?.name==='AbortError'?'ویرایش انجام نشد: موجودی کافی نیست، مبلغ از دریافتی کمتر است یا برای این فاکتور برگشت ثبت شده است. هیچ تغییری اعمال نشد.':'خطا در ویرایش؛ اطلاعات قبلی حفظ شد');}
+      finally{invoiceLifecycleBusy=false;}
     }
     function openReturnModal(id) {
       const inv=invoices.find(x=>x.id===id); if(!inv)return;
@@ -2423,28 +2423,17 @@
     }
 
     async function deleteInvoice(id) {
-      const inv = invoices.find(x => x.id === id);
-      if (!inv) return;
-      if (!confirm('این فاکتور حذف شود؟ موجودی انبار هم اصلاح می‌شود.')) return;
-
-      // Reverse stock
-      for (const item of (inv.items || [])) {
-        const p = products.find(x => x.id === item.productId);
-        if (p) {
-          if (inv.type === 'sale' || inv.type === 'purchaseReturn') {
-            p.stock = (p.stock || 0) + item.qty;
-          } else {
-            p.stock = (p.stock || 0) - item.qty;
-          }
-          await put('products', p);
-        }
-      }
-      await remove('invoices', id);
-      for (const d of paymentDocuments.filter(x=>x.invoiceId===id)) await remove('paymentDocuments',d.id);
-      await loadAll();
-      closeModal();
-      toast('فاکتور حذف شد');
-      showPage('dashboard');
+      const inv=invoices.find(x=>Number(x.id)===Number(id));if(!inv)return;
+      if(!['sale','purchase'].includes(inv.type))return toast('برای فاکتورهای برگشت، حذف مستقیم مجاز نیست؛ سوابق انبار باید حفظ شوند.');
+      if(!confirm('این فاکتور باطل شود؟ سابقه آن حفظ و موجودی انبار به‌صورت خودکار اصلاح می‌شود.'))return;
+      if(invoiceLifecycleBusy)return;invoiceLifecycleBusy=true;
+      try{
+        if(!window.HesabManInvoiceLifecycle?.voidInvoiceV21)throw new Error('Atomic invoice lifecycle module unavailable');
+        const op='invoice-void-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+        await window.HesabManInvoiceLifecycle.voidInvoiceV21(db,id,op);
+        await loadAll();closeModal();toast('فاکتور باطل شد؛ سابقه آن حفظ و گردش انبار اصلاح شد');showPage('dashboard');
+      }catch(error){console.error('Atomic invoice void failed',error);toast(error?.name==='AbortError'?'ابطال انجام نشد: فاکتور پرداخت فعال یا برگشت مرتبط دارد، یا اصلاح موجودی باعث موجودی منفی می‌شود. ابتدا سوابق مرتبط را بررسی کنید.':'خطا در ابطال؛ اطلاعات قبلی حفظ شد');}
+      finally{invoiceLifecycleBusy=false;}
     }
 
     // ========== Backup ==========
