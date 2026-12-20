@@ -1109,9 +1109,9 @@
       const totalStock = products.reduce((s, p) => s + (p.stock || 0), 0);
       document.getElementById('stat-stock').textContent = totalStock.toLocaleString('fa-IR');
       const today = new Date().toDateString();
-      const salesToday = invoices.filter(i => i.type === 'sale' && new Date(i.date).toDateString() === today)
+      const salesToday = invoices.filter(i => !i.voided && i.type === 'sale' && new Date(i.date).toDateString() === today)
         .reduce((s, i) => s + (i.total || 0), 0);
-      const purchasesToday = invoices.filter(i => i.type === 'purchase' && new Date(i.date).toDateString() === today).length;
+      const purchasesToday = invoices.filter(i => !i.voided && i.type === 'purchase' && new Date(i.date).toDateString() === today).length;
       document.getElementById('stat-sales').textContent = salesToday.toLocaleString('fa-IR');
       document.getElementById('stat-purchases').textContent = purchasesToday.toLocaleString('fa-IR');
 
@@ -2230,7 +2230,7 @@
       const targetId=isSale?'reportSales':'reportPurchases';
       const q=(document.getElementById(searchId)?.value||'').trim().toLowerCase();
       const sort=document.getElementById(sortId)?.value||'new';
-      let arr=invoices.filter(i=>isSale?['sale','saleReturn'].includes(i.type):['purchase','purchaseReturn'].includes(i.type));
+      let arr=invoices.filter(i=>!i.voided&&(isSale?['sale','saleReturn'].includes(i.type):['purchase','purchaseReturn'].includes(i.type)));
       if(q)arr=arr.filter(i=>String(i.id).includes(q)||String(i.invoiceNumber||'').toLowerCase().includes(q)||invoicePartyName(i).toLowerCase().includes(q)||invoiceKindLabel(i.type).toLowerCase().includes(q));
       arr.sort((a,b)=>sort==='old'?a.date-b.date:sort==='high'?(b.total||0)-(a.total||0):sort==='low'?(a.total||0)-(b.total||0):b.date-a.date);
       const render=items=>items.length?items.map(i=>{const unsettled=i.type==='sale'&&!saleIsSettled(i);const displayedAmount=unsettled?Math.max(0,Number(i.total||0)-Number(i.paidAmount||0)):Number(i.total||0);return `<div class="list-item" style="cursor:pointer" onclick="viewInvoice(${i.id})"><div><div><b>${invoiceKindLabel(i.type)}${i.invoiceNumber ? ' · شماره ' + i.invoiceNumber : ''}</b> · ${jalaliParts(i.date)}</div><div class="text-muted text-sm">${invoicePartyName(i)||'بدون طرف‌حساب'} · ${(i.items||[]).length} قلم${unsettled?' · <span style="color:var(--warning)">مانده بدهی</span>':''}${i.type==='sale'&&Number(i.paidAmount||0)>0?` · دریافتی ${formatMoney(i.paidAmount)}`:''}</div></div><div style="font-weight:600">${formatMoney(displayedAmount)}${unsettled?'<div class="text-muted text-sm">مانده</div>':''}</div></div>`}).join(''):'<div class="text-muted">فاکتوری یافت نشد</div>';
@@ -2252,9 +2252,9 @@
       const receipts=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||d.invoiceType==='sale')).reduce((a,d)=>a+Number(d.amount||0),0);
       const supplierPayments=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='pay')||d.invoiceType==='purchase')).reduce((a,d)=>a+Number(d.amount||0),0);
       const expenses=storeExpenses.filter(x=>dateInPeriod(x.date,b)).reduce((a,x)=>a+Number(x.amount||0),0);
-      const salesInvoices=invoices.filter(i=>i.type==='sale'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
+      const salesInvoices=invoices.filter(i=>!i.voided&&i.type==='sale'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
       const oldCollections=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||(d.invoiceType==='sale'&&invoices.some(i=>Number(i.id)===Number(d.invoiceId)&&Number(i.date||0)<b.start)))).reduce((a,d)=>a+Number(d.amount||0),0);
-      const settledSales=invoices.filter(i=>i.type==='sale'&&saleIsSettled(i)&&dateInPeriod(saleSettlementTimestamp(i),b)).reduce((a,i)=>a+Number(i.total||0),0);
+      const settledSales=invoices.filter(i=>!i.voided&&i.type==='sale'&&saleIsSettled(i)&&dateInPeriod(saleSettlementTimestamp(i),b)).reduce((a,i)=>a+Number(i.total||0),0);
       const net=receipts-supplierPayments-expenses;
       const label={day:'امروز',week:'این هفته',month:'این ماه',year:'این سال'}[period];
       const summary=document.getElementById('storeBalanceSummary');
@@ -2324,6 +2324,7 @@
       `).join('');
       showModal(`
         <h3>${inv.type === 'sale' ? 'فاکتور فروش' : 'فاکتور خرید'}${inv.invoiceNumber ? ' · شماره ' + inv.invoiceNumber : ''}</h3>
+        ${inv.voided ? '<div class="card" style="padding:8px;color:var(--danger);font-weight:700">این فاکتور باطل شده است؛ فقط برای مشاهده سوابق نگهداری می‌شود.</div>' : ''}
         <div class="text-muted text-sm mb-2">${formatDate(inv.date)}${party ? ' · ' + party.name : ''}</div>
         ${itemsHtml}
         ${Number(inv.discountAmount||0)>0 ? `<div class="text-muted text-sm">جمع کالاها: ${formatMoney(inv.subtotal ?? (inv.items||[]).reduce((s,it)=>s+it.qty*it.price,0))}</div><div class="text-muted text-sm">تخفیف: − ${formatMoney(inv.discountAmount)}</div>` : ''}
@@ -2331,8 +2332,7 @@
         ${inv.type==='sale'?`<div class="card" style="padding:10px;margin-top:8px"><div class="text-sm">مبلغ کل فاکتور: <b>${formatMoney(inv.total||0)}</b></div><div class="text-sm" style="color:var(--success)">مجموع دریافتی: <b>${formatMoney(inv.paidAmount||0)}</b></div><div class="text-sm" style="color:var(--warning);font-weight:700">مانده فاکتور: <b>${formatMoney(Math.max(0,(inv.total||0)-(inv.paidAmount||0)))}</b></div></div><div style="margin:6px 0;font-weight:700;color:${saleIsSettled(inv)?'var(--success)':'var(--warning)'}">${saleIsSettled(inv)?'تسویه کامل و وارد محاسبات مالی':'در انتظار تسویه — فعلاً در گزارش مالی اصلی محاسبه نمی‌شود'}</div>${paymentDocuments.filter(d=>Number(d.invoiceId)===Number(inv.id)).length?`<div class="text-sm" style="margin-top:6px"><b>تاریخچه دریافت‌ها:</b>${paymentDocuments.filter(d=>Number(d.invoiceId)===Number(inv.id)).map(d=>`<div class="text-muted">${d.jalaliDate||jalaliParts(d.date)} · ${paymentMethodLabel(d.method)} · ${formatMoney(d.amount)}</div>`).join('')}</div>`:''}${!saleIsSettled(inv)?`<button class="btn btn-outline btn-block mt-2" onclick="openSalePaymentModal(${inv.id})">ثبت دریافت بعدی</button>`:''}`:''}
         ${inv.note ? `<div class="text-muted text-sm mb-2">توضیحات: ${inv.note}</div>` : ''}
         <div class="flex mt-2" style="flex-wrap:wrap">
-          ${['sale','purchase'].includes(inv.type) ? `<button class="btn btn-primary flex-1" onclick="editInvoice(${inv.id})">ویرایش فاکتور</button><button class="btn btn-outline flex-1" onclick="openReturnModal(${inv.id})">ثبت برگشت</button>` : ''}
-          <button class="btn btn-danger flex-1" onclick="deleteInvoice(${inv.id})">حذف فاکتور</button>
+          ${!inv.voided && ['sale','purchase'].includes(inv.type) ? `<button class="btn btn-primary flex-1" onclick="editInvoice(${inv.id})">ویرایش فاکتور</button><button class="btn btn-outline flex-1" onclick="openReturnModal(${inv.id})">ثبت برگشت</button><button class="btn btn-danger flex-1" onclick="deleteInvoice(${inv.id})">ابطال فاکتور</button>` : ''}
           <button class="btn btn-outline" onclick="closeModal()">بستن</button>
         </div>
       `);
