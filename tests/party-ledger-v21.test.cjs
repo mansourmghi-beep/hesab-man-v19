@@ -1,0 +1,50 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {computePartyAccountData,checkIsRecognized}=require('../src/core/party-ledger-v21.js');
+const party=(type='supplier')=>({id:1,type});
+const inv=(type,extra={})=>({id:10,partyId:1,type,total:100,date:1,...extra});
+const doc=(extra={})=>({id:20,partyId:1,invoiceId:10,amount:30,method:'cash',date:2,...extra});
+
+test('supplier sign matrix preserves debt and credit meanings',()=>{
+ assert.equal(computePartyAccountData(party('supplier'),[inv('purchase')],[],[]).balance,100);
+ assert.equal(computePartyAccountData(party('supplier'),[inv('purchaseReturn')],[],[]).balance,-100);
+ assert.equal(computePartyAccountData(party('supplier'),[],[doc({kind:'partyPayment',direction:'pay'})],[]).balance,-30);
+ assert.equal(computePartyAccountData(party('supplier'),[],[doc({kind:'partyPayment',direction:'receive'})],[]).balance,30);
+});
+test('customer sign matrix preserves receivable and payable meanings',()=>{
+ assert.equal(computePartyAccountData(party('customer'),[inv('sale')],[],[]).balance,100);
+ assert.equal(computePartyAccountData(party('customer'),[inv('saleReturn')],[],[]).balance,-100);
+ assert.equal(computePartyAccountData(party('customer'),[],[doc({kind:'partyPayment',direction:'receive'})],[]).balance,-30);
+ assert.equal(computePartyAccountData(party('customer'),[],[doc({kind:'partyPayment',direction:'pay'})],[]).balance,30);
+});
+test('linked cash payment reduces the related invoice balance once in party ledger',()=>{
+ const data=computePartyAccountData(party('supplier'),[inv('purchase')],[doc()],[]);
+ assert.equal(data.balance,70);assert.equal(data.entries.length,2);
+});
+test('pending and returned checks are not recognized; passed or paid checks are',()=>{
+ for(const status of ['pending','returned'])assert.equal(checkIsRecognized(doc({method:'check',checkId:4}),[{id:4,status}]),false);
+ for(const status of ['passed','paid'])assert.equal(checkIsRecognized(doc({method:'check',checkId:4}),[{id:4,status}]),true);
+});
+test('linked check record is authoritative over stale payment-document status',()=>{
+ const payment=doc({method:'check',checkId:4,checkStatus:'passed'});
+ assert.equal(checkIsRecognized(payment,[{id:4,status:'returned'}]),false);
+ assert.equal(checkIsRecognized(payment,[{id:4,status:'paid'}]),true);
+});
+test('voided payment and voided invoice are excluded without deleting their source records',()=>{
+ const data=computePartyAccountData(party('supplier'),[inv('purchase'),inv('purchase',{id:11,voided:true})],[doc({voided:true})],[]);
+ assert.equal(data.balance,100);assert.equal(data.entries.length,1);
+});
+test('independent supplier check affects party ledger only after clearing',()=>{
+ const payment=doc({kind:'partyPayment',invoiceId:null,method:'check',checkId:7,direction:'pay'});
+ assert.equal(computePartyAccountData(party('supplier'),[],[payment],[{id:7,status:'pending'}]).balance,0);
+ assert.equal(computePartyAccountData(party('supplier'),[],[payment],[{id:7,status:'paid'}]).balance,-30);
+});
+test('sale and purchase invoice-linked payment signs remain compatible with current party convention',()=>{
+ assert.equal(computePartyAccountData(party('supplier'),[inv('sale')],[doc()],[]).balance,0);
+ assert.equal(computePartyAccountData(party('customer'),[inv('sale')],[doc()],[]).balance,70);
+});
+test('legacy check document without a check row uses its explicit status fallback',()=>{
+ assert.equal(checkIsRecognized(doc({method:'check',checkStatus:'pending'}),[]),false);
+ assert.equal(checkIsRecognized(doc({method:'check',checkStatus:'passed'}),[]),true);
+});
