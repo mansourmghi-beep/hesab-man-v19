@@ -1079,7 +1079,7 @@
     function togglePurchasePrices(){if(!purchasePageUnlocked)return;purchasePricesVisible=!purchasePricesVisible;syncPurchasePrivacyUI();renderPurchaseProducts();}
     function syncPurchasePrivacyUI(){const control=document.getElementById('purchasePriceControl'),locked=document.getElementById('purchaseLockedPanel'),unlocked=document.getElementById('purchaseUnlockedPanel'),btn=document.getElementById('purchasePriceToggle');if(control)control.classList.toggle('hidden',!purchasePageUnlocked);if(locked)locked.classList.toggle('hidden',purchasePageUnlocked);if(unlocked)unlocked.classList.toggle('hidden',!purchasePageUnlocked);if(btn)btn.textContent=purchasePricesVisible?'مخفی کردن قیمت خرید':'نمایش قیمت خرید';}
     function lockPurchasePage(){purchasePageUnlocked=false;purchasePricesVisible=false;syncPurchasePrivacyUI();}
-    function unlockPurchaseReports(){requirePrivacyPin('برای مشاهده فاکتورهای خرید و برگشت از خرید',()=>{purchaseReportsUnlocked=true;syncPurchaseReportUI();if(['purchase','purchaseReturn'].includes(activeInvoiceTab))renderInvoiceReport(activeInvoiceTab);});}
+    function unlockPurchaseReports(){requirePrivacyPin('برای مشاهده فاکتورهای خرید و برگشت از خرید',()=>{purchaseReportsUnlocked=true;syncPurchaseReportUI();renderInvoiceReport('purchase');renderInvoiceReport('purchaseReturn');});}
     function lockPurchaseReports(){purchaseReportsUnlocked=false;syncPurchaseReportUI();}
     function syncPurchaseReportUI(){
       document.getElementById('purchaseInvoicesLocked')?.classList.toggle('hidden',purchaseReportsUnlocked);
@@ -2098,17 +2098,15 @@
 
     function setInvoiceTab(type) {
       if(!['sale','purchase','saleReturn','purchaseReturn'].includes(type))return;
-      if(['purchase','purchaseReturn'].includes(type)&&!purchaseReportsUnlocked){
-        requirePrivacyPin('برای مشاهده فاکتورهای خرید و برگشت از خرید رمز چهاررقمی را وارد کنید.',()=>{
-          purchaseReportsUnlocked=true;syncPurchaseReportUI();setInvoiceTab(type);
-        });
-        return;
-      }
       activeInvoiceTab=type;
       for(const key of ['sale','purchase','saleReturn','purchaseReturn']){
         document.getElementById('invoicePanel-'+key)?.classList.toggle('hidden',key!==type);
         const btn=document.getElementById('invoiceTab-'+key);
         if(btn){btn.classList.toggle('btn-primary',key===type);btn.classList.toggle('btn-outline',key!==type);}
+      }
+      if(['purchase','purchaseReturn'].includes(type)&&!purchaseReportsUnlocked){
+        syncPurchaseReportUI();
+        return;
       }
       renderInvoiceReport(type);
     }
