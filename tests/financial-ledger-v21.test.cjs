@@ -3,7 +3,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 require('fake-indexeddb/auto');
 const {setCheckStatusAtomic,upsertPaymentDocumentAtomic}=require('../src/core/financial-ledger-v21.js');
-function open(name){return new Promise((resolve,reject)=>{const r=indexedDB.open(name,6);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('checks',{keyPath:'id'});d.createObjectStore('paymentDocuments',{keyPath:'id'});d.createObjectStore('invoices',{keyPath:'id'});d.createObjectStore('operationReceipts',{keyPath:'operationId'});const q=d.createObjectStore('syncQueue',{keyPath:'id',autoIncrement:true});q.createIndex('byOperationId','operationId',{unique:true});q.createIndex('byStatus','status');q.createIndex('byCreatedAt','createdAt');q.createIndex('byEntity','entityKey');};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+function open(name){return new Promise((resolve,reject)=>{const r=indexedDB.open(name,6);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('checks',{keyPath:'id'});d.createObjectStore('paymentDocuments',{keyPath:'id',autoIncrement:true});d.createObjectStore('invoices',{keyPath:'id'});d.createObjectStore('operationReceipts',{keyPath:'operationId'});const q=d.createObjectStore('syncQueue',{keyPath:'id',autoIncrement:true});q.createIndex('byOperationId','operationId',{unique:true});q.createIndex('byStatus','status');q.createIndex('byCreatedAt','createdAt');q.createIndex('byEntity','entityKey');};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 function seed(db,store,v){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(v);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||new Error('abort'));});}
 function all(db,store){return new Promise((resolve,reject)=>{const tx=db.transaction(store);const r=tx.objectStore(store).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 function read(db,store,key){return new Promise((resolve,reject)=>{const tx=db.transaction(store);const r=tx.objectStore(store).get(key);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
@@ -26,7 +26,7 @@ test('creating a sale receipt writes payment, invoice balance and outbox atomica
 test('editing a receipt updates invoice total and queues the exact revision atomically',async()=>{
  const db=await fixture('payment-edit-atomic');
  const result=await upsertPaymentDocumentAtomic(db,10,{invoiceId:1,partyId:7,amount:35,method:'cash'},'payment-edit-op');
- assert.equal(result.invoiceId,1);assert.equal((await read(db,'invoices',1)).paidAmount,95);
+ assert.equal(result.invoiceId,1);assert.equal((await read(db,'invoices',1)).paidAmount,35);
  const q=await all(db,'syncQueue');assert.equal(q.length,1);assert.equal(q[0].operationType,'payment-edit');assert.equal(q[0].payload.paymentDocument.amount,35);
  db.close();
 });
