@@ -32,14 +32,14 @@ This checklist is the persistent completion ledger for the user-approved, one-su
 ### 1.3 دسته‌بندی
 - [x] Existing implementation: category selection and creation from the product form; category manager lists categories derived from products; rename/removal updates matching products atomically and queues revisions.
 - [x] Existing automated evidence: batch update and idempotent replay are tested (retained from successful CI run 50644040142).
-- [ ] User acceptance in preview: pending phone + Windows tests for create/select, rename propagation, and safe removal.
-- Status: **Implementation and automated evidence verified; awaiting user acceptance.**
+- [x] User acceptance in preview: user completed category creation, rename propagation, safe removal without deleting products, and persistence after exit/re-entry on both phone and Windows.
+- Status: **Closed — implementation, automated evidence, and user acceptance recorded (2026-12-20).**
 
 ### 1.4 موجودی اولیه
 - [x] Existing implementation: new product opening stock is recorded in `stockMovements` in the same transaction.
 - [x] Existing automated evidence: opening movement quantity is asserted.
-- [ ] User acceptance in preview.
-- Status: **Implemented; previous automated test passed; not yet user-accepted.**
+- [ ] User acceptance in preview: perform a focused opening-stock check on phone and Windows; verify the displayed quantity and persistence after exit/re-entry.
+- Status: **Implemented; previous automated test passed; awaiting focused user acceptance.**
 
 ### 1.5 گردش انبار
 - [x] Existing implementation: stock ledger store and product-form movement writes exist.
@@ -76,4 +76,4 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 ## User acceptance log
 - 2026-12-20 — Subsection 1.1 ثبت کالا accepted by user on both phone and laptop. Product remained after exit/re-entry; opening stock displayed as 10 on each device.
 - 2026-12-20 — Subsection 1.2 ویرایش کالا accepted by user on both phone and laptop; edits and data persisted after exit/re-entry. Closed.
-- 2026-12-20 — Subsection 1.3 دسته‌بندی opened. Verified product-form category selection/new-category option, category manager, atomic rename/removal path, and existing successful automated tests. Awaiting user preview acceptance.
+- 2026-12-20 — Subsection 1.3 دسته‌بندی accepted by user on both phone and Windows: category creation, rename propagation to both products, safe category removal without deleting products, and persistence after exit/re-entry all passed.
