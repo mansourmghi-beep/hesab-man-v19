@@ -7,7 +7,7 @@ const { commitPurchaseV21 } = require('../src/core/purchase-commit-v21.js');
 
 function openDb(name) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(name, 5);
+    const request = indexedDB.open(name, 6);
     request.onupgradeneeded = () => {
       const db = request.result;
       db.createObjectStore('products', { keyPath: 'id', autoIncrement: true });
@@ -15,6 +15,8 @@ function openDb(name) {
       db.createObjectStore('stockMovements', { keyPath: 'id', autoIncrement: true });
       db.createObjectStore('operationReceipts', { keyPath: 'operationId' });
       db.createObjectStore('paymentDocuments', { keyPath: 'id', autoIncrement: true });
+      const queue = db.createObjectStore('syncQueue', { keyPath: 'id', autoIncrement: true });
+      queue.createIndex('byOperationId', 'operationId', { unique: true });
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -63,6 +65,13 @@ test('v21 purchase commits invoice, product balances, ledger movements and payme
   assert.equal(docs[0].partyId, 7);
   const receipts = await getAll(db, 'operationReceipts');
   assert.equal(receipts.length, 1);
+  const queue = await getAll(db, 'syncQueue');
+  assert.equal(queue.length, 1);
+  assert.equal(queue[0].operationType, 'purchase');
+  assert.equal(queue[0].entityId, String(result.invoiceId));
+  assert.equal(queue[0].payload.type, 'purchase');
+  assert.equal(queue[0].baseRevision, 0);
+  assert.equal(queue[0].localRevision, 1);
   db.close();
 });
 
@@ -77,6 +86,7 @@ test('missing product aborts purchase without partial invoice, stock, movement o
   assert.equal((await getAll(db, 'stockMovements')).length, 0);
   assert.equal((await getAll(db, 'paymentDocuments')).length, 0);
   assert.equal((await getAll(db, 'operationReceipts')).length, 0);
+  assert.equal((await getAll(db, 'syncQueue')).length, 0);
   db.close();
 });
 
@@ -91,6 +101,7 @@ test('repeating the same purchase operation does not duplicate stock or invoice'
   assert.equal((await getAll(db, 'products'))[0].stock, 12);
   assert.equal((await getAll(db, 'invoices')).length, 1);
   assert.equal((await getAll(db, 'stockMovements')).length, 1);
+  assert.equal((await getAll(db, 'syncQueue')).length, 1);
   db.close();
 });
 
