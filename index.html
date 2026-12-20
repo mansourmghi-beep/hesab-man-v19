@@ -748,6 +748,7 @@
   <script src="src/core/financial-ledger-v21.js"></script>
   <script src="src/core/check-commit-v21.js"></script>
   <script src="src/core/record-commit-v21.js"></script>
+  <script src="src/core/party-commit-v21.js"></script>
   <script src="src/core/backup-v21.js"></script>
   <script>
     // ========== Local app access password ==========
@@ -1714,27 +1715,21 @@
     async function saveParty(id) {
       const name = document.getElementById('party-name').value.trim();
       if (!name) return toast('نام را وارد کنید');
-      const data = {
-        name,
-        type: document.getElementById('party-type').value,
-        phone: document.getElementById('party-phone').value.trim(),
-        note: document.getElementById('party-note').value.trim()
-      };
-      if (id) { data.id = id; await put('parties', data); }
-      else await add('parties', data);
-      await loadAll();
-      closeModal();
-      renderParties();
-      toast('ذخیره شد');
+      const data = {name,type:document.getElementById('party-type').value,phone:document.getElementById('party-phone').value.trim(),note:document.getElementById('party-note').value.trim()};
+      try {
+        const op='party-'+(id?'edit-':'create-')+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+        await window.HesabManPartyCommit.upsertPartyV21(db,id==null?null:Number(id),data,op);
+        await loadAll();closeModal();renderParties();toast('طرف‌حساب ذخیره و در صف همگام‌سازی ثبت شد');
+      } catch(error) { console.error(error);toast('ذخیره طرف‌حساب انجام نشد؛ اطلاعات قبلی حفظ شد'); }
     }
 
     async function deleteParty(id) {
-      if (!confirm('حذف شود؟')) return;
-      await remove('parties', id);
-      await loadAll();
-      closeModal();
-      renderParties();
-      toast('حذف شد');
+      if (!confirm('طرف‌حساب حذف شود؟ اگر سابقه مالی داشته باشد حذف نمی‌شود.')) return;
+      try {
+        const op='party-delete-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+        await window.HesabManPartyCommit.deletePartyV21(db,Number(id),op);
+        await loadAll();closeModal();renderParties();toast('طرف‌حساب حذف و تغییر در صف همگام‌سازی ثبت شد');
+      } catch(error) { console.error(error);toast('طرف‌حساب حذف نشد؛ احتمالاً فاکتور یا سند مالی مرتبط دارد'); }
     }
 
     // ========== Checks ==========
