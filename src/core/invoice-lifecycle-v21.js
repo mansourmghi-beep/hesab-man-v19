@@ -15,11 +15,17 @@
   for(const item of items){
    const id=item&&item.productId,qty=Number(item&&item.qty);
    if(id===undefined||id===null||!Number.isFinite(qty)||qty<=0)throw new TypeError('Invalid invoice item');
-   map.set(id,(map.get(id)||0)+qty);
+   map.set(Number(id),(map.get(Number(id))||0)+qty);
   }
   return map;
  }
- function signFor(type){if(type==='sale')return -1;if(type==='purchase')return 1;throw new TypeError('Only sale and purchase invoices can be changed');}
+ function signFor(type){
+  if(type==='sale')return -1;
+  if(type==='purchase')return 1;
+  if(type==='saleReturn')return 1;
+  if(type==='purchaseReturn')return -1;
+  throw new TypeError('Unsupported invoice type');
+ }
  function paidFromDocs(docs,invoice,checks=[]){
   if(!docs.length)return Number(invoice.paidAmount||0);
   return docs.filter(d=>{
@@ -49,17 +55,33 @@
       sign=signFor(old.type);
       if(kind==='edit'){
        if(!replacement||replacement.type!==old.type){tx.abort();return;}
+       if(['saleReturn','purchaseReturn'].includes(old.type)&&Number(replacement.originalInvoiceId)!==Number(old.originalInvoiceId)){tx.abort();return;}
        before=aggregate(old.items);after=aggregate(replacement.items);
       }else before=aggregate(old.items);
      }catch(_){tx.abort();return;}
      const allReq=s.invoices.getAll();
      allReq.onsuccess=()=>{
       const all=allReq.result;
+      const isReturn=['saleReturn','purchaseReturn'].includes(old.type);
       const linkedReturns=all.filter(x=>Number(x.originalInvoiceId)===Number(invoiceId)&&['saleReturn','purchaseReturn'].includes(x.type)&&!x.voided);
       const returned=new Map();
-      for(const row of linkedReturns)for(const item of(row.items||[]))returned.set(item.productId,(returned.get(item.productId)||0)+Number(item.qty||0));
-      if(kind==='void'&&linkedReturns.length){tx.abort();return;}
-      if(kind==='edit')for(const [id,qty] of returned)if((after.get(id)||0)<qty){tx.abort();return;}
+      for(const row of linkedReturns){
+       if(kind==='edit'&&Number(row.id)===Number(invoiceId))continue;
+       for(const item of(row.items||[]))returned.set(Number(item.productId),(returned.get(Number(item.productId))||0)+Number(item.qty||0));
+      }
+      if(kind==='void'&&!isReturn&&linkedReturns.length){tx.abort();return;}
+      if(isReturn){
+       const source=all.find(x=>Number(x.id)===Number(old.originalInvoiceId));
+       const expectedSourceType=old.type==='saleReturn'?'sale':'purchase';
+       if(!source||source.voided||source.type!==expectedSourceType){tx.abort();return;}
+       if(kind==='edit'){
+        let sourceQty;
+        try{sourceQty=aggregate(source.items);}catch(_){tx.abort();return;}
+        for(const [id,qty] of after){
+         if(qty+(returned.get(id)||0)>(sourceQty.get(id)||0)){tx.abort();return;}
+        }
+       }
+      }
       const docsReq=s.paymentDocuments.getAll();
       docsReq.onsuccess=()=>{
        const docs=docsReq.result.filter(d=>Number(d.invoiceId)===Number(invoiceId));
