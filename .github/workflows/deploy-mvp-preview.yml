@@ -1,0 +1,40 @@
+name: Deploy Hesab Man 21 isolated MVP preview
+
+on:
+  push:
+    branches:
+      - hesab-man-21-inventory-audit-testplan
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: hesab-man-21-mvp-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the isolated MVP branch only
+        uses: actions/checkout@v4
+        with:
+          ref: hesab-man-21-inventory-audit-testplan
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload this branch as the preview site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+          name: hesab-man-21-mvp-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Deploy isolated MVP preview
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: hesab-man-21-mvp-${{ github.run_id }}-${{ github.run_attempt }}
