@@ -37,7 +37,9 @@ test('backup exports every v5 store including stock ledger and idempotency recei
   tx.objectStore('operationReceipts').put({ operationId: 'op-1', result: 'ok' });
   await new Promise(resolve => { tx.oncomplete = resolve; });
   const backup = await Backup.exportBackup(db);
-  assert.equal(backup.schemaVersion, 2);
+  assert.equal(backup.schemaVersion, 3);
+  assert.equal(backup.databaseVersion, 6);
+  assert.ok(Array.isArray(backup.stores.syncQueue));
   assert.deepEqual(Object.keys(backup.stores).sort(), [...Backup.STORE_NAMES].sort());
   assert.equal(backup.stores.stockMovements.length, 1);
   assert.equal(backup.stores.operationReceipts[0].operationId, 'op-1');
