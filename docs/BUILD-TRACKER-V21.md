@@ -116,5 +116,5 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 - [x] Recent stock movements now show the product's resulting current stock as the primary quantity and the signed movement delta separately, so a last-unit sale displays current stock 0 rather than presenting -1 as if it were the remaining stock.
 - [x] Service-worker cache key advanced to hesab-man-v38 to force the updated app assets to refresh.
 - [x] Added automated regression tests for editing/voiding both return types, sibling-return quantity limits, invoice-center structure, current product-name display, and resulting stock display.
-- Automated test and preview deployment runs for final commit 65f0bd74b1e6a6138b949efdb22ad139cf9949b3 are pending.
+- [x] Automated CI suite passed on final application/test package commit 00bbd92cfc96e05793ed5268b2b19164d7a4914a (run 50688688178). The isolated preview deployment for the same commit also succeeded (run 50688688187).
 - User acceptance on phone and Windows is pending. Do not close this work package until the user verifies the purchase invoice appears, the four lists, return edit/void stock effects, product-name propagation, and zero-stock movement display.
