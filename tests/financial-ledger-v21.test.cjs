@@ -36,3 +36,36 @@ test('payment create with a missing invoice aborts without a queue record',async
  assert.equal((await all(db,'paymentDocuments')).length,0);assert.equal((await all(db,'syncQueue')).length,0);
  db.close();
 });
+
+
+test('deleting invoice payment atomically reopens invoice and queues tombstone',async()=>{
+ const db=await fixture('payment-delete-invoice');
+ await upsertPaymentDocumentAtomic(db,10,{invoiceId:1,partyId:7,amount:35,method:'cash'},'payment-edit-before-delete');
+ const target=(await all(db,'paymentDocuments')).find(d=>d.id===10);
+ await require('../src/core/financial-ledger-v21.js').deletePaymentDocumentAtomic(db,10,'payment-delete-invoice-op');
+ assert.equal(await read(db,'paymentDocuments',10),undefined);
+ assert.equal((await read(db,'invoices',1)).paidAmount,80);
+ const q=await all(db,'syncQueue');
+ assert.ok(q.some(x=>x.operationType==='payment-delete'&&x.payload.deleted===true));
+ db.close();
+});
+test('deleting a check-backed invoice payment removes linked check and reverses recognition',async()=>{
+ const db=await fixture('payment-delete-check');
+ await setCheckStatusAtomic(db,20,'paid','1405/09/29','payment-delete-pass');
+ await require('../src/core/financial-ledger-v21.js').deletePaymentDocumentAtomic(db,11,'payment-delete-check-op');
+ assert.equal(await read(db,'paymentDocuments',11),undefined);
+ assert.equal(await read(db,'checks',20),undefined);
+ const inv=await read(db,'invoices',1);assert.equal(inv.paidAmount,20);assert.equal(inv.balance,80);
+ const q=await all(db,'syncQueue');
+ assert.ok(q.some(x=>x.operationType==='payment-delete'));
+ assert.ok(q.some(x=>x.operationType==='check-delete'));
+ db.close();
+});
+test('deleting an independent party payment does not modify invoices',async()=>{
+ const db=await fixture('payment-delete-independent',true);
+ await require('../src/core/financial-ledger-v21.js').deletePaymentDocumentAtomic(db,11,'payment-delete-independent-op');
+ assert.equal(await read(db,'paymentDocuments',11),undefined);
+ assert.equal((await all(db,'invoices')).length,0);
+ assert.equal((await all(db,'syncQueue')).length,1);
+ db.close();
+});
