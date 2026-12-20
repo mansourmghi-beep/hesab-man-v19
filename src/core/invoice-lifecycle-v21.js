@@ -98,7 +98,6 @@
       };
      };
     };
-   };
   }).then(()=>output);
  }
  function editInvoiceV21(db,id,replacement,operationId){return lifecycle(db,'edit',id,replacement,operationId);}
