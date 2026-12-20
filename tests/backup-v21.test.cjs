@@ -29,7 +29,9 @@ function readAll(db, name) {
 
 test('backup exports every v5 store including stock ledger and idempotency receipts', async () => {
   const db = await openDb('backup-export');
-  db.transaction(['products', 'stockMovements', 'operationReceipts'], 'readwrite').objectStore('products').put({ id: 1, name: 'Widget', stock: 7 });
+  const first = db.transaction('products', 'readwrite');
+  first.objectStore('products').put({ id: 1, name: 'Widget', stock: 7 });
+  await new Promise(resolve => { first.oncomplete = resolve; });
   const tx = db.transaction(['stockMovements', 'operationReceipts'], 'readwrite');
   tx.objectStore('stockMovements').put({ id: 2, productId: 1, delta: 7 });
   tx.objectStore('operationReceipts').put({ operationId: 'op-1', result: 'ok' });
