@@ -1,0 +1,62 @@
+# Hesab Man 21 — Build Tracker
+
+This checklist is the persistent completion ledger for the user-approved, one-subsection-at-a-time build process.
+
+## Rules
+- Work only on `hesab-man-21-inventory-audit-testplan`.
+- Preserve all existing successful implementation and test evidence as project assets.
+- Never rerun a successful test unless its code changes, a dependency changes, or a later change could affect it.
+- Complete and obtain user acceptance for each subsection before moving to the next subsection.
+- A subsection is not fully closed until implementation, relevant existing automated evidence, and user-run preview acceptance are recorded.
+- Reopen a closed subsection only for a demonstrated regression or a change that directly affects it; explain the reason first.
+- Do not change fonts, font sizes, the original mobile branch, production data, or Daruyar.
+
+## 1. کالا و انبار
+
+### 1.1 ثبت کالا
+- [x] Existing implementation: product form is connected to `commitProductV21`.
+- [x] Existing automated evidence: create product + opening stock + outbox entry are tested.
+- [x] Existing automated evidence: duplicate operation replay is tested for idempotency.
+- [ ] User acceptance in an accessible staging preview.
+- Status: **Implemented; previous automated tests passed; awaiting user acceptance.**
+- Evidence: `src/core/product-commit-v21.js`, `tests/product-commit-v21.test.cjs`.
+- Existing CI evidence: run [50613073862](https://github.com/mansourmghi-beep/hesab-man-v19/actions/runs/50613073862), commit `61338dd3321f31978491ee842265dbcd74952519`. The run passed 112 atomic tests and 13 financial-ledger tests (125 total).
+
+### 1.2 ویرایش کالا
+- [x] Existing implementation: product update path exists.
+- [x] Existing automated evidence: stock delta is recorded as a manual-adjustment movement and revision is queued.
+- [ ] User acceptance in preview.
+- Status: **Implemented; previous automated test passed; not yet user-accepted.**
+- Evidence: `src/core/product-commit-v21.js`, `tests/product-commit-v21.test.cjs`.
+
+### 1.3 دسته‌بندی
+- [x] Existing implementation: category rename/removal updates matching products atomically and queues revisions.
+- [x] Existing automated evidence: batch update and idempotent replay are tested.
+- [ ] User acceptance in preview.
+- Status: **Implemented; previous automated tests passed; not yet user-accepted.**
+
+### 1.4 موجودی اولیه
+- [x] Existing implementation: new product opening stock is recorded in `stockMovements` in the same transaction.
+- [x] Existing automated evidence: opening movement quantity is asserted.
+- [ ] User acceptance in preview.
+- Status: **Implemented; previous automated test passed; not yet user-accepted.**
+
+### 1.5 گردش انبار
+- [x] Existing implementation: stock ledger store and product-form movement writes exist.
+- [x] Existing automated evidence: migration and product movement tests exist in the existing test suite.
+- [ ] User acceptance of visible movement history in preview.
+- Status: **Implemented in code; user-facing acceptance pending.**
+
+### 1.6 حذف ایمن کالا
+- [x] Existing implementation: deletion refuses products with non-zero stock or invoice history; successful deletion queues a tombstone.
+- [x] Existing automated evidence: refusal cases and successful tombstone are tested.
+- [ ] User acceptance in preview.
+- Status: **Implemented; previous automated tests passed; not yet user-accepted.**
+
+## Preview / delivery gate
+- [ ] Confirm an accessible isolated preview deployment for the working branch.
+- [ ] Give the user separate mobile and Windows opening instructions.
+- [ ] Do not call any subsection complete until the user has tested and accepted it.
+
+## Test evidence policy
+The existing successful CI run above is retained as evidence. Do not rerun it merely to reconfirm the same unchanged code. Run only targeted tests when a relevant code change or demonstrated regression requires them.
