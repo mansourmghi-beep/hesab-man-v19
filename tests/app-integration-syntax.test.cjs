@@ -27,15 +27,18 @@ test('application loads the shared storage modules before its main script', () =
   const lifecycle = html.indexOf('src/core/invoice-lifecycle-v21.js');
   const partyLedger = html.indexOf('src/core/party-ledger-v21.js');
   const financialLedger = html.indexOf('src/core/financial-ledger-v21.js');
+  const checkCommit = html.indexOf('src/core/check-commit-v21.js');
+  const recordCommit = html.indexOf('src/core/record-commit-v21.js');
+  const partyCommit = html.indexOf('src/core/party-commit-v21.js');
   const inline = html.indexOf('<script>');
-  assert.ok(atomic >= 0 && migration > atomic && syncMigration > migration && syncOutbox > syncMigration && purchase > syncOutbox && product > purchase && sale > product && returns > sale && lifecycle > returns && partyLedger > lifecycle && financialLedger > partyLedger && inline > financialLedger);
+  assert.ok(atomic >= 0 && migration > atomic && syncMigration > migration && syncOutbox > syncMigration && purchase > syncOutbox && product > purchase && sale > product && returns > sale && lifecycle > returns && partyLedger > lifecycle && financialLedger > partyLedger && checkCommit > financialLedger && recordCommit > checkCommit && partyCommit > recordCommit && inline > partyCommit);
 });
 
 test('v21 app uses the v5 database and the service worker caches its modules', () => {
   const html = fs.readFileSync('index.html', 'utf8');
   const sw = fs.readFileSync('sw.js', 'utf8');
   assert.match(html, /const DB_VERSION = 6;/);
-  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'sync-outbox-migration.js', 'sync-outbox-v21.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js']) {
+  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'sync-outbox-migration.js', 'sync-outbox-v21.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js', 'check-commit-v21.js', 'record-commit-v21.js', 'party-commit-v21.js']) {
     assert.ok(sw.includes(asset), 'service worker cache is missing ' + asset);
   }
 });
