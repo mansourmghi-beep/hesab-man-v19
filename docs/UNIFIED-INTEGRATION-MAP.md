@@ -127,3 +127,12 @@ The migration and purchase write path are integrated and pass automated tests. T
 - Added three focused tests for product creation/opening stock, manual adjustment and idempotency.
 
 The product-entry and visible-history changes are integrated in the experimental branch. GitHub Actions run #40 (run ID `50556991885`) verified the product-entry and visible-history changes: 38 atomic/migration/purchase/product/app-integration tests passed, plus 12 financial tests (50 total, 0 failures). This remains Node + fake-indexeddb verification; a browser staging build and real-device test are still required.
+
+
+## 2026-12-20 — Atomic sale workflow integrated
+
+- Added `src/core/sale-commit-v21.js` and connected the existing sale form to it. Sale invoice, stock deductions, stock movements, payment documents, and operation receipt are committed in one IndexedDB transaction.
+- Repeated product lines are grouped before stock validation and deduction. Missing products or insufficient stock abort the entire transaction; no invoice/payment/movement is written.
+- Repeated operation IDs are idempotent. Sale movements are recorded as negative deltas with invoice references.
+- Added five automated sale tests: successful multi-line deduction, insufficient-stock rollback, missing-product rollback, idempotency, and invalid quantity rejection.
+- This is still a simulated IndexedDB test suite; real iOS Safari and Windows Chrome/PWA testing has not been performed. Returns, invoice edit/void, and the remaining finance reconciliation still need integration.
