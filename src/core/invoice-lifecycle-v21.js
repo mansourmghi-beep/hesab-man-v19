@@ -1,12 +1,14 @@
 (function(root,factory){
  let atomicApi=root&&root.HesabManAtomicIndexedDB;
- if(typeof module==='object'&&module.exports) atomicApi=require('./atomic-indexeddb.js');
- const api=factory(atomicApi);
+ let outboxApi=root&&root.HesabManSyncOutbox;
+ if(typeof module==='object'&&module.exports){atomicApi=require('./atomic-indexeddb.js');outboxApi=require('./sync-outbox-v21.js');}
+ const api=factory(atomicApi,outboxApi);
  if(typeof module==='object'&&module.exports) module.exports=api;
  if(root)root.HesabManInvoiceLifecycle=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi){
+})(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi,outboxApi){
  'use strict';
  const {runAtomic}=atomicApi||{};
+ const {enqueue}=outboxApi||{};
  function aggregate(items){
   if(!Array.isArray(items)||!items.length)throw new TypeError('Invoice items are required');
   const map=new Map();
@@ -32,7 +34,8 @@
   if(typeof runAtomic!=='function')return Promise.reject(new Error('Atomic IndexedDB helper unavailable'));
   if(!operationId||typeof operationId!=='string')return Promise.reject(new TypeError('operationId is required'));
   let output={invoiceId,duplicate:false};
-  const stores=['products','invoices','stockMovements','operationReceipts','paymentDocuments','checks'];
+  if(typeof enqueue!=='function')return Promise.reject(new Error('Sync outbox helper unavailable'));
+  const stores=['products','invoices','stockMovements','operationReceipts','paymentDocuments','checks','syncQueue'];
   return runAtomic(db,stores,(s,tx)=>{
    const receipt=s.operationReceipts.get(operationId);
    receipt.onsuccess=()=>{
@@ -74,9 +77,11 @@
          const p=found.get(id);
          if(!p||!Number.isFinite(Number(p.stock||0))||Number(p.stock||0)+delta<0){tx.abort();return;}
         }
+        const baseRevision=Number.isInteger(old.syncRevision)?old.syncRevision:0;
+        const localRevision=baseRevision+1;
         const updated=kind==='edit'
-         ?{...old,...replacement,id:invoiceId,type:old.type,paidAmount:paid,balance:Math.max(0,Number(replacement.total||0)-paid),settled:paid>=Number(replacement.total||0)}
-         :{...old,voided:true,voidOperationId:operationId,voidedAt:new Date().toISOString()};
+         ?{...old,...replacement,id:invoiceId,type:old.type,paidAmount:paid,balance:Math.max(0,Number(replacement.total||0)-paid),settled:paid>=Number(replacement.total||0),syncRevision:localRevision}
+         :{...old,voided:true,voidOperationId:operationId,voidedAt:new Date().toISOString(),syncRevision:localRevision};
         const save=s.invoices.put(updated);
         save.onsuccess=()=>{
          output={invoiceId,duplicate:false};
@@ -89,6 +94,7 @@
           for(const d of docs){d.balance=Math.max(0,Number(replacement.total||0)-paid);d.pendingSettlement=old.type==='sale'&&paid<Number(replacement.total||0);d.partyId=replacement.partyId||null;d.partyName=replacement.partyName||'';s.paymentDocuments.put(d);}
          }
          s.operationReceipts.add({operationId,operationType:kind==='edit'?'invoice-edit':'invoice-void',invoiceId,createdAt:new Date().toISOString()});
+         enqueue(s.syncQueue,{operationId,entityType:'invoice',entityId:invoiceId,operationType:kind==='edit'?'invoice-edit':'invoice-void',baseRevision,localRevision,payload:{...updated}});
         };
        };
        if(!ids.size){commit();return;}
