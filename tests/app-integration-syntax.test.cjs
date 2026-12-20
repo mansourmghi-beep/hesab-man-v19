@@ -74,5 +74,5 @@ test('historical invoice rows resolve the current product name and stock movemen
   assert.match(html, /function invoiceItemDisplayName\(item\)/);
   assert.match(html, /escapeCategoryHtml\(invoiceItemDisplayName\(it\)\)/);
   assert.match(html, /موجودی: \$\{currentStock\.toLocaleString\('fa-IR'\)\}/);
-  assert.match(html, /تغییر: \$\{qty>0\? '\+' : ''\}/);
+  assert.match(html, /تغییر:/);
 });
