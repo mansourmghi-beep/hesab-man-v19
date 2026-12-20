@@ -1100,14 +1100,26 @@
       storeExpenses = await getAll('storeExpenses');
       paymentDocuments = await getAll('paymentDocuments');
       stockMovements = await getAll('stockMovements');
-      for (const c of checks) { if(!c.paymentDocumentId && !paymentDocuments.some(d=>Number(d.checkId)===Number(c.id))) { const supplier=parties.find(p=>Number(p.id)===Number(c.partyId)&&p.type==='supplier'); if(supplier){ await syncCheckPaymentDocument(c); paymentDocuments=await getAll('paymentDocuments'); checks=await getAll('checks'); } } }
+      for (const c of checks) {
+        if(!c.paymentDocumentId && !paymentDocuments.some(d=>Number(d.checkId)===Number(c.id))) {
+          const supplier=parties.find(p=>Number(p.id)===Number(c.partyId)&&p.type==='supplier');
+          if(supplier){
+            try { await syncCheckPaymentDocument(c);paymentDocuments=await getAll('paymentDocuments');checks=await getAll('checks'); }
+            catch(error){console.error('Legacy check migration failed',error);}
+          }
+        }
+      }
       for (const inv of invoices) {
         if (!['sale','purchase'].includes(inv.type) || paymentDocuments.some(d => Number(d.invoiceId) === Number(inv.id))) continue;
         const legacyPaid = inv.paidAmount == null ? (inv.payMethod === 'credit' ? 0 : Number(inv.total || 0)) : Number(inv.paidAmount || 0);
         if (legacyPaid > 0) {
-          const doc = ensurePaymentForInvoice({...inv, paidAmount:legacyPaid}); doc.amount=legacyPaid;
-          doc.pendingSettlement = inv.type === 'sale' && legacyPaid < Number(inv.total || 0);
-          doc.id = await add('paymentDocuments',doc); paymentDocuments.push(doc);
+          const doc = ensurePaymentForInvoice({...inv, paidAmount:legacyPaid});doc.amount=legacyPaid;
+          doc.pendingSettlement=inv.type==='sale'&&legacyPaid<Number(inv.total||0);
+          try {
+            const api=window.HesabManFinancialLedger;
+            await api.upsertPaymentDocumentAtomic(db,null,doc,'legacy-invoice-payment-'+inv.id);
+            paymentDocuments=await getAll('paymentDocuments');invoices=await getAll('invoices');
+          } catch(error) { console.error('Legacy invoice payment migration failed',error); }
         }
       }
       renderDashboard();
@@ -1774,25 +1786,15 @@
       } catch(error) { console.error('Atomic check save failed',error); toast('ذخیره چک انجام نشد؛ اطلاعات قبلی حفظ شد'); }
     }
     async function syncCheckPaymentDocument(check){
-      // Outgoing checks linked to suppliers are represented as independent payment documents in the ledger.
       const party=parties.find(p=>Number(p.id)===Number(check.partyId));
-      let doc=paymentDocuments.find(d=>Number(d.checkId)===Number(check.id))|| (check.paymentDocumentId?paymentDocuments.find(d=>Number(d.id)===Number(check.paymentDocumentId)):null);
-      // Avoid creating a second ledger entry when the check is already present in an invoice payment document.
-      if(!doc && party && party.type==='supplier' && check.number){
-        doc=paymentDocuments.find(d=>Number(d.partyId)===Number(party.id) && d.method==='check' && String(d.checkNum||d.info||'').trim()===String(check.number).trim() && Number(d.amount||0)===Number(check.amount||0));
-        if(doc){check.paymentDocumentId=doc.id;check.linkedInvoicePayment=true;await put('checks',check);}
+      let linked=paymentDocuments.find(d=>Number(d.checkId)===Number(check.id))||
+        (check.paymentDocumentId?paymentDocuments.find(d=>Number(d.id)===Number(check.paymentDocumentId)):null);
+      if(!linked&&party&&party.type==='supplier'&&check.number){
+        linked=paymentDocuments.find(d=>Number(d.partyId)===Number(party.id)&&d.method==='check'&&String(d.checkNum||d.info||'').trim()===String(check.number).trim()&&Number(d.amount||0)===Number(check.amount||0));
       }
-      if(!party||party.type!=='supplier'){
-        if(doc){await remove('paymentDocuments',doc.id);delete check.paymentDocumentId;await put('checks',check);}
-        return;
-      }
-      const dueLabel=dateValueToJalali(check.dueDate)||'';
-      const data={kind:'partyPayment',partyId:Number(party.id),partyName:party.name,direction:'pay',amount:Number(check.amount||0),method:'check',date:Number(check.date||Date.now()),jalaliDate:dateValueToJalali(check.issueDate||check.date),info:check.number||'',note:[check.note, dueLabel?`سررسید: ${dueLabel}`:''].filter(Boolean).join(' · '),invoiceId:null,invoiceType:'purchase',checkId:Number(check.id),checkNum:check.number||'',checkDue:dueLabel};
-      if(doc && doc.invoiceId && doc.kind!=='partyPayment'){
-        // Keep an existing invoice payment document as an invoice document, but refresh its check details.
-        doc.amount=Number(check.amount||0);doc.method='check';doc.checkNum=check.number||'';doc.checkDue=dueLabel;doc.date=Number(check.date||doc.date||Date.now());doc.jalaliDate=dateValueToJalali(check.issueDate||check.date);doc.note=check.note||doc.note||'';doc.checkId=Number(check.id);await put('paymentDocuments',doc);check.paymentDocumentId=doc.id;check.linkedInvoicePayment=true;await put('checks',check);
-      } else if(doc){Object.assign(doc,data);await put('paymentDocuments',doc);check.paymentDocumentId=doc.id;check.linkedInvoicePayment=false;await put('checks',check);}
-      else {const docId=await add('paymentDocuments',data);check.paymentDocumentId=docId;check.linkedInvoicePayment=false;await put('checks',check);}
+      const replacement={...check,...(linked?{paymentDocumentId:linked.id}:{})};
+      const operationId='legacy-check-payment-'+check.id;
+      await window.HesabManCheckCommit.commitCheckV21(db,Number(check.id),replacement,party,operationId);
     }
     function renderChecks() {
       const el = document.getElementById('checksList');
