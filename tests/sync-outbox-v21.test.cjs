@@ -26,7 +26,7 @@ test('outbox records stable operation identity and local revision metadata',asyn
  const req=Outbox.enqueue(tx.objectStore('syncQueue'),{operationId:'sale-op-1',deviceId:'phone-a',entityType:'invoice',entityId:'inv-4',operationType:'sale-created',baseRevision:2,localRevision:3,payload:{total:500}});
  await new Promise((resolve,reject)=>{req.onsuccess=resolve;req.onerror=()=>reject(req.error);});
  const row=await new Promise((resolve,reject)=>{const r=db.transaction('syncQueue').objectStore('syncQueue').get(req.result);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});
- assert.equal(row.status,'pending');assert.equal(row.deviceId,'phone-a');assert.equal(row.baseRevision,2);assert.equal(row.localRevision,3);
+ assert.equal(row.status,'pending');assert.equal(row.deviceId,'phone-a');assert.equal(row.baseRevision,2);assert.equal(row.localRevision,3);assert.equal(row.entityKey,'invoice:inv-4');
  db.close();
 });
 test('remote revision mismatch is detected as conflict, never silently overwritten',()=>{
