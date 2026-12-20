@@ -27,10 +27,10 @@
         const commit = () => {
           for (const [id, qty] of grouped) {
             const product = found.get(id);
-            if (!product || !Number.isFinite(Number(product.stock)) || Number(product.stock) < qty) { receiptRequest.transaction.abort(); return; }
+            if (!product || !Number.isFinite(Number(product.stock || 0)) || Number(product.stock || 0) < qty) { receiptRequest.transaction.abort(); return; }
           }
           for (const [id, qty] of grouped) {
-            const product = found.get(id); product.stock = Number(product.stock) - qty; stores.products.put(product);
+            const product = found.get(id); product.stock = Number(product.stock || 0) - qty; stores.products.put(product);
           }
           const invoiceRequest = stores.invoices.add({ ...invoice });
           invoiceRequest.onsuccess = () => {
