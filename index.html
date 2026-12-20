@@ -491,6 +491,7 @@
     <button data-page="checks">چک‌ها</button>
     <button data-page="payments">اسناد پرداختی</button>
     <button data-page="staff">فروشنده‌ها</button>
+    <button data-page="invoices">فاکتورها</button>
     <button data-page="reports">گزارش</button>
     <button data-page="backup">بک‌آپ</button>
     <button data-page="about">درباره برنامه</button>
@@ -625,6 +626,52 @@
     </div>
   </div>
 
+  <!-- Invoices -->
+  <div class="page" id="page-invoices">
+    <div class="flex" style="flex-wrap:wrap;gap:8px;margin-bottom:12px">
+      <button class="btn btn-primary flex-1" id="invoiceTab-sale" onclick="setInvoiceTab('sale')">فاکتور فروش</button>
+      <button class="btn btn-outline flex-1" id="invoiceTab-purchase" onclick="setInvoiceTab('purchase')">فاکتور خرید</button>
+      <button class="btn btn-outline flex-1" id="invoiceTab-saleReturn" onclick="setInvoiceTab('saleReturn')">برگشت از فروش</button>
+      <button class="btn btn-outline flex-1" id="invoiceTab-purchaseReturn" onclick="setInvoiceTab('purchaseReturn')">برگشت از خرید</button>
+    </div>
+    <div id="invoicePanel-sale">
+      <div class="card">
+        <div class="section-title" style="margin-top:0">فاکتورهای فروش</div>
+        <input type="text" class="search-box" id="invoiceSearch-sale" placeholder="جستجوی کالا، مشتری یا شماره فاکتور..." oninput="renderInvoiceReport('sale')" />
+        <select id="invoiceSort-sale" onchange="renderInvoiceReport('sale')"><option value="new">جدیدترین ابتدا</option><option value="old">قدیمی‌ترین ابتدا</option><option value="high">بیشترین مبلغ</option><option value="low">کمترین مبلغ</option></select>
+        <div id="reportInvoices-sale"></div>
+      </div>
+    </div>
+    <div id="invoicePanel-purchase" class="hidden">
+      <div id="purchaseInvoicesLocked" class="card"><p class="text-muted">فاکتورهای خرید محرمانه هستند و برای مشاهده رمز چهاررقمی لازم است.</p><button class="btn btn-primary btn-block" onclick="unlockPurchaseReports()">نمایش فاکتورهای خرید</button></div>
+      <div id="purchaseInvoicesUnlocked" class="hidden">
+        <div class="card" style="padding:10px"><button class="btn btn-outline btn-block" onclick="lockPurchaseReports()">مخفی کردن فاکتورهای خرید</button></div>
+        <div class="card"><div class="section-title" style="margin-top:0">فاکتورهای خرید</div>
+          <input type="text" class="search-box" id="invoiceSearch-purchase" placeholder="جستجوی کالا، تأمین‌کننده یا شماره فاکتور..." oninput="renderInvoiceReport('purchase')" />
+          <select id="invoiceSort-purchase" onchange="renderInvoiceReport('purchase')"><option value="new">جدیدترین ابتدا</option><option value="old">قدیمی‌ترین ابتدا</option><option value="high">بیشترین مبلغ</option><option value="low">کمترین مبلغ</option></select>
+          <div id="reportInvoices-purchase"></div>
+        </div>
+      </div>
+    </div>
+    <div id="invoicePanel-saleReturn" class="hidden">
+      <div class="card"><div class="section-title" style="margin-top:0">فاکتورهای برگشت از فروش</div>
+        <input type="text" class="search-box" id="invoiceSearch-saleReturn" placeholder="جستجوی کالا، مشتری یا شماره فاکتور..." oninput="renderInvoiceReport('saleReturn')" />
+        <select id="invoiceSort-saleReturn" onchange="renderInvoiceReport('saleReturn')"><option value="new">جدیدترین ابتدا</option><option value="old">قدیمی‌ترین ابتدا</option><option value="high">بیشترین مبلغ</option><option value="low">کمترین مبلغ</option></select>
+        <div id="reportInvoices-saleReturn"></div>
+      </div>
+    </div>
+    <div id="invoicePanel-purchaseReturn" class="hidden">
+      <div id="purchaseReturnsLocked" class="card"><p class="text-muted">فاکتورهای برگشت از خرید نیز محرمانه هستند و برای مشاهده رمز چهاررقمی لازم است.</p><button class="btn btn-primary btn-block" onclick="unlockPurchaseReports()">نمایش برگشت از خرید</button></div>
+      <div id="purchaseReturnsUnlocked" class="hidden">
+        <div class="card"><div class="section-title" style="margin-top:0">فاکتورهای برگشت از خرید</div>
+          <input type="text" class="search-box" id="invoiceSearch-purchaseReturn" placeholder="جستجوی کالا، تأمین‌کننده یا شماره فاکتور..." oninput="renderInvoiceReport('purchaseReturn')" />
+          <select id="invoiceSort-purchaseReturn" onchange="renderInvoiceReport('purchaseReturn')"><option value="new">جدیدترین ابتدا</option><option value="old">قدیمی‌ترین ابتدا</option><option value="high">بیشترین مبلغ</option><option value="low">کمترین مبلغ</option></select>
+          <div id="reportInvoices-purchaseReturn"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Reports -->
   <div class="page" id="page-reports">
     <div class="card">
@@ -641,8 +688,6 @@
     </div>
     <div class="flex" style="flex-wrap:wrap;gap:8px;margin:12px 0">
       <button class="btn btn-primary flex-1" id="reportTab-ledger" onclick="setReportTab('ledger')">گردش حساب اشخاص</button>
-      <button class="btn btn-outline flex-1" id="reportTab-sales" onclick="setReportTab('sales')">فاکتورهای فروش</button>
-      <button class="btn btn-outline flex-1" id="reportTab-purchases" onclick="setReportTab('purchases')">فاکتورهای خرید</button>
       <button class="btn btn-outline flex-1" id="reportTab-inventory" onclick="setReportTab('inventory')">ارزش انبار</button>
       <button class="btn btn-outline flex-1" id="reportTab-balance" onclick="setReportTab('balance')">بیلان دخل‌وخرج</button>
     </div>
@@ -662,14 +707,6 @@
         <input type="text" class="search-box" id="partyLedgerSearch" placeholder="جستجوی نام طرف‌حساب..." oninput="renderPartyLedgers()" />
         <p class="text-muted text-sm">مانده بر اساس فاکتورها، برگشت‌ها و اسناد پرداختی ثبت‌شده محاسبه می‌شود.</p>
         <div id="partyLedgerList"></div>
-      </div>
-    </div>
-    <div id="reportSalesPanel" class="hidden">
-      <div class="card">
-        <div class="section-title" style="margin-top:0">فاکتورهای فروش و برگشت از فروش</div>
-        <input type="text" class="search-box" id="invoiceSalesSearch" placeholder="جستجوی نام مشتری یا شماره فاکتور..." oninput="renderInvoiceReport('sale')" />
-        <select id="invoiceSalesSort" onchange="renderInvoiceReport('sale')"><option value="new">جدیدترین ابتدا</option><option value="old">قدیمی‌ترین ابتدا</option><option value="high">بیشترین مبلغ</option><option value="low">کمترین مبلغ</option></select>
-        <div id="reportSales"></div>
       </div>
     </div>
     <div id="reportBalancePanel" class="hidden">
@@ -1052,9 +1089,15 @@
     function togglePurchasePrices(){if(!purchasePageUnlocked)return;purchasePricesVisible=!purchasePricesVisible;syncPurchasePrivacyUI();renderPurchaseProducts();}
     function syncPurchasePrivacyUI(){const control=document.getElementById('purchasePriceControl'),locked=document.getElementById('purchaseLockedPanel'),unlocked=document.getElementById('purchaseUnlockedPanel'),btn=document.getElementById('purchasePriceToggle');if(control)control.classList.toggle('hidden',!purchasePageUnlocked);if(locked)locked.classList.toggle('hidden',purchasePageUnlocked);if(unlocked)unlocked.classList.toggle('hidden',!purchasePageUnlocked);if(btn)btn.textContent=purchasePricesVisible?'مخفی کردن قیمت خرید':'نمایش قیمت خرید';}
     function lockPurchasePage(){purchasePageUnlocked=false;purchasePricesVisible=false;syncPurchasePrivacyUI();}
-    function unlockPurchaseReports(){requirePrivacyPin('برای مشاهده فاکتورهای خرید و مبالغ آن‌ها',()=>{purchaseReportsUnlocked=true;syncPurchaseReportUI();renderInvoiceReport('purchase');});}
-    function lockPurchaseReports(){purchaseReportsUnlocked=false;activeReportTab='ledger';syncPurchaseReportUI();const target=document.getElementById('reportPurchases');if(target)target.innerHTML='';}
-    function syncPurchaseReportUI(){document.getElementById('purchaseReportLock')?.classList.toggle('hidden',purchaseReportsUnlocked);document.getElementById('purchaseReportUnlocked')?.classList.toggle('hidden',!purchaseReportsUnlocked);}
+    function unlockPurchaseReports(){requirePrivacyPin('برای مشاهده فاکتورهای خرید و برگشت از خرید',()=>{purchaseReportsUnlocked=true;syncPurchaseReportUI();if(['purchase','purchaseReturn'].includes(activeInvoiceTab))renderInvoiceReport(activeInvoiceTab);});}
+    function lockPurchaseReports(){purchaseReportsUnlocked=false;syncPurchaseReportUI();}
+    function syncPurchaseReportUI(){
+      document.getElementById('purchaseInvoicesLocked')?.classList.toggle('hidden',purchaseReportsUnlocked);
+      document.getElementById('purchaseInvoicesUnlocked')?.classList.toggle('hidden',!purchaseReportsUnlocked);
+      document.getElementById('purchaseReturnsLocked')?.classList.toggle('hidden',purchaseReportsUnlocked);
+      document.getElementById('purchaseReturnsUnlocked')?.classList.toggle('hidden',!purchaseReportsUnlocked);
+      if(!purchaseReportsUnlocked){for(const id of ['reportInvoices-purchase','reportInvoices-purchaseReturn']){const el=document.getElementById(id);if(el)el.innerHTML='';}}
+    }
         function unlockInventoryValues(){requirePrivacyPin('مشاهده ارزش مالی موجودی انبار',()=>{document.getElementById('inventorySecretPanel').classList.add('hidden');document.getElementById('inventorySecretValues').classList.remove('hidden');const cost=products.reduce((sum,p)=>sum+Math.max(0,Number(p.stock||0))*Math.max(0,Number(p.buyPrice||0)),0);const sale=products.reduce((sum,p)=>sum+Math.max(0,Number(p.stock||0))*Math.max(0,Number(p.salePrice||0)),0);document.getElementById('inventory-cost-value').textContent=formatMoney(cost);document.getElementById('inventory-sale-value').textContent=formatMoney(sale);document.getElementById('inventory-potential-profit').textContent=formatMoney(sale-cost);});}
     function lockInventoryValues(){const panel=document.getElementById('inventorySecretPanel');const vals=document.getElementById('inventorySecretValues');if(panel&&vals){panel.classList.remove('hidden');vals.classList.add('hidden');}}
     function changePrivacyPin(){const current=getPrivacyPin();if(!current){requirePrivacyPin('برای تعیین رمز محرمانگی',()=>{});return;}requirePrivacyPin('برای تغییر رمز فعلی را وارد کنید',()=>{showModal(`<h3>تغییر رمز محرمانگی</h3><label>رمز جدید ۴ رقمی</label><input id="newPrivacyPin" type="password" inputmode="numeric" maxlength="4"><label>تکرار رمز جدید</label><input id="newPrivacyPinConfirm" type="password" inputmode="numeric" maxlength="4"><p id="newPrivacyPinError" class="auth-error"></p><button class="btn btn-primary btn-block" onclick="saveNewPrivacyPin()">ذخیره رمز جدید</button>`);});}
@@ -1064,7 +1107,7 @@
     function showPage(name, privacyAuthorized=false) {
       if((name==='purchase')&&!privacyAuthorized&&!purchasePageUnlocked){requirePrivacyPin('برای ورود به تب خرید رمز چهاررقمی را وارد کنید.',()=>showPage(name,true));return;}
       if(name!=='purchase'&&purchasePageUnlocked)lockPurchasePage();
-      if(name!=='reports'&&purchaseReportsUnlocked)lockPurchaseReports();
+      if(name!=='invoices'&&purchaseReportsUnlocked)lockPurchaseReports();
       if(name==='purchase'&&privacyAuthorized){purchasePageUnlocked=true;purchasePricesVisible=true;syncPurchasePrivacyUI();}
       document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
       document.getElementById('page-' + name).classList.add('active');
@@ -1082,6 +1125,8 @@
       if (name === 'checks') renderChecks();
       if (name === 'payments') renderPayments();
       if (name === 'staff') { renderStaff(); renderStaffExpenses(); }
+      if (name === 'invoices') setInvoiceTab('sale');
+      if (name === 'invoices') setInvoiceTab('sale');
       if (name === 'reports') renderReports();
     }
 
@@ -1153,12 +1198,12 @@
       el.innerHTML = rows.map(m => {
         const product = products.find(p => Number(p.id) === Number(m.productId));
         const qty = Number(m.delta || 0);
-        const sign = qty > 0 ? '+' : '';
+        const currentStock=Number(product?.stock||0);
         const date = m.createdAt ? new Date(m.createdAt).toLocaleString('fa-IR') : '';
         return `<div class="list-item">
           <div style="min-width:0"><div style="font-weight:600">${escapeCategoryHtml(product?.name || ('کالای #' + m.productId))}</div>
-          <div class="text-muted">${labels[m.movementType] || 'گردش انبار'} · ${escapeCategoryHtml(date)}</div></div>
-          <div style="font-weight:700;white-space:nowrap;color:${qty < 0 ? '#b91c1c' : '#047857'}">${sign}${qty.toLocaleString('fa-IR')}</div>
+          <div class="text-muted">${labels[m.movementType] || 'گردش انبار'} · ${escapeCategoryHtml(date)} · تغییر: ${qty>0?'+':''}${qty.toLocaleString('fa-IR')}</div></div>
+          <div style="font-weight:700;white-space:nowrap;color:${currentStock===0?'var(--danger)':'var(--primary)'}">موجودی: ${currentStock.toLocaleString('fa-IR')}</div>
         </div>`;
       }).join('');
     }
@@ -2022,6 +2067,7 @@
 
     // ========== Reports ==========
     function invoicePartyName(inv) { return inv.partyName || parties.find(p => p.id === inv.partyId)?.name || ''; }
+    function invoiceItemDisplayName(item) { const product=products.find(p=>Number(p.id)===Number(item?.productId)); return product?.name || item?.name || ('کالای #'+item?.productId); }
     function invoiceKindLabel(type) { return ({sale:'فروش',purchase:'خرید',saleReturn:'برگشت از فروش',purchaseReturn:'برگشت از خرید'})[type] || type; }
     function invoiceProfit(inv) {
       if (inv.type !== 'sale') return 0;
@@ -2044,25 +2090,41 @@
       return {sales,profit};
     }
     let activeReportTab = 'ledger';
+    let activeInvoiceTab = 'sale';
 
     function setReportTab(tab) {
-      if(tab==='purchases'&&!purchaseReportsUnlocked){requirePrivacyPin('برای مشاهده فاکتورهای خرید رمز چهاررقمی را وارد کنید.',()=>{purchaseReportsUnlocked=true;syncPurchaseReportUI();setReportTab('purchases');});return;}
-      if(tab!=='purchases'&&purchaseReportsUnlocked)lockPurchaseReports();
       activeReportTab = tab;
-      const panels = {ledger:'reportLedgerPanel', sales:'reportSalesPanel', purchases:'reportPurchasesPanel', inventory:'reportInventoryPanel'};
-      Object.entries(panels).forEach(([key,id]) => document.getElementById(id).classList.toggle('hidden', key !== tab));
-      Object.entries({ledger:'reportTab-ledger',sales:'reportTab-sales',purchases:'reportTab-purchases',inventory:'reportTab-inventory'}).forEach(([key,id]) => {
+      const panels = {ledger:'reportLedgerPanel', inventory:'reportInventoryPanel', balance:'reportBalancePanel'};
+      Object.entries(panels).forEach(([key,id]) => document.getElementById(id)?.classList.toggle('hidden', key !== tab));
+      Object.entries({ledger:'reportTab-ledger',inventory:'reportTab-inventory',balance:'reportTab-balance'}).forEach(([key,id]) => {
         const btn=document.getElementById(id);
+        if(!btn)return;
         btn.classList.toggle('btn-primary', key===tab);
         btn.classList.toggle('btn-outline', key!==tab);
       });
       if(tab==='ledger') renderPartyLedgers();
-      if(tab==='sales') renderInvoiceReport('sale');
-      if(tab==='purchases') renderInvoiceReport('purchase');
       if(tab==='inventory') lockInventoryValues();
+      if(tab==='balance') renderStoreBalance('day');
     }
 
-    function partyAccountData(party) {
+    function setInvoiceTab(type) {
+      if(!['sale','purchase','saleReturn','purchaseReturn'].includes(type))return;
+      if(['purchase','purchaseReturn'].includes(type)&&!purchaseReportsUnlocked){
+        requirePrivacyPin('برای مشاهده فاکتورهای خرید و برگشت از خرید رمز چهاررقمی را وارد کنید.',()=>{
+          purchaseReportsUnlocked=true;syncPurchaseReportUI();setInvoiceTab(type);
+        });
+        return;
+      }
+      activeInvoiceTab=type;
+      for(const key of ['sale','purchase','saleReturn','purchaseReturn']){
+        document.getElementById('invoicePanel-'+key)?.classList.toggle('hidden',key!==type);
+        const btn=document.getElementById('invoiceTab-'+key);
+        if(btn){btn.classList.toggle('btn-primary',key===type);btn.classList.toggle('btn-outline',key!==type);}
+      }
+      renderInvoiceReport(type);
+    }
+
+        function partyAccountData(party) {
       return window.HesabManPartyLedger.computePartyAccountData(
         party, invoices, paymentDocuments, checks
       );
@@ -2174,22 +2236,24 @@
     }
 
     function renderInvoiceReport(type) {
-      const isSale=type==='sale';
-      if(!isSale&&!purchaseReportsUnlocked){const t=document.getElementById('reportPurchases');if(t)t.innerHTML='';return;}
-      if(!isSale&&!purchaseReportsUnlocked){const t=document.getElementById('reportPurchases');if(t)t.innerHTML='';return;}
-      const searchId=isSale?'invoiceSalesSearch':'invoicePurchasesSearch';
-      const sortId=isSale?'invoiceSalesSort':'invoicePurchasesSort';
-      const targetId=isSale?'reportSales':'reportPurchases';
+      if(!['sale','purchase','saleReturn','purchaseReturn'].includes(type))return;
+      if(['purchase','purchaseReturn'].includes(type)&&!purchaseReportsUnlocked)return;
+      const searchId='invoiceSearch-'+type,sortId='invoiceSort-'+type,targetId='reportInvoices-'+type;
+      const target=document.getElementById(targetId);if(!target)return;
       const q=(document.getElementById(searchId)?.value||'').trim().toLowerCase();
       const sort=document.getElementById(sortId)?.value||'new';
-      let arr=invoices.filter(i=>!i.voided&&(isSale?['sale','saleReturn'].includes(i.type):['purchase','purchaseReturn'].includes(i.type)));
-      if(q)arr=arr.filter(i=>String(i.id).includes(q)||String(i.invoiceNumber||'').toLowerCase().includes(q)||invoicePartyName(i).toLowerCase().includes(q)||invoiceKindLabel(i.type).toLowerCase().includes(q));
-      arr.sort((a,b)=>sort==='old'?a.date-b.date:sort==='high'?(b.total||0)-(a.total||0):sort==='low'?(a.total||0)-(b.total||0):b.date-a.date);
-      const render=items=>items.length?items.map(i=>{const unsettled=i.type==='sale'&&!saleIsSettled(i);const displayedAmount=unsettled?Math.max(0,Number(i.total||0)-Number(i.paidAmount||0)):Number(i.total||0);return `<div class="list-item" style="cursor:pointer" onclick="viewInvoice(${i.id})"><div><div><b>${invoiceKindLabel(i.type)}${i.invoiceNumber ? ' · شماره ' + i.invoiceNumber : ''}</b> · ${jalaliParts(i.date)}</div><div class="text-muted text-sm">${invoicePartyName(i)||'بدون طرف‌حساب'} · ${(i.items||[]).length} قلم${unsettled?' · <span style="color:var(--warning)">مانده بدهی</span>':''}${i.type==='sale'&&Number(i.paidAmount||0)>0?` · دریافتی ${formatMoney(i.paidAmount)}`:''}</div></div><div style="font-weight:600">${formatMoney(displayedAmount)}${unsettled?'<div class="text-muted text-sm">مانده</div>':''}</div></div>`}).join(''):'<div class="text-muted">فاکتوری یافت نشد</div>';
-      document.getElementById(targetId).innerHTML=render(arr);
+      let arr=invoices.filter(i=>i.type===type);
+      if(q)arr=arr.filter(i=>String(i.id).includes(q)||String(i.invoiceNumber||'').toLowerCase().includes(q)||invoicePartyName(i).toLowerCase().includes(q)||invoiceKindLabel(i.type).toLowerCase().includes(q)||(i.items||[]).some(it=>invoiceItemDisplayName(it).toLowerCase().includes(q)));
+      arr.sort((a,b)=>sort==='old'?Number(a.date||0)-Number(b.date||0):sort==='high'?(Number(b.total||0)-Number(a.total||0)):sort==='low'?(Number(a.total||0)-Number(b.total||0)):Number(b.date||0)-Number(a.date||0));
+      target.innerHTML=arr.length?arr.map(i=>{
+        const unsettled=i.type==='sale'&&!saleIsSettled(i);
+        const displayedAmount=unsettled?Math.max(0,Number(i.total||0)-Number(i.paidAmount||0)):Number(i.total||0);
+        const source=i.originalInvoiceId?invoices.find(x=>Number(x.id)===Number(i.originalInvoiceId)):null;
+        return `<div class="list-item" style="cursor:pointer" onclick="viewInvoice(${i.id})"><div><div><b>${invoiceKindLabel(i.type)}${i.invoiceNumber?' · شماره '+i.invoiceNumber:''}</b> · ${jalaliParts(i.date)} ${i.voided?'<span style="color:var(--danger)">· باطل‌شده</span>':''}</div><div class="text-muted text-sm">${invoicePartyName(i)||'بدون طرف‌حساب'} · ${(i.items||[]).length} قلم${source?' · مرجع: '+(source.invoiceNumber||source.id):''}${unsettled?' · <span style="color:var(--warning)">مانده بدهی</span>':''}${i.type==='sale'&&Number(i.paidAmount||0)>0?' · دریافتی '+formatMoney(i.paidAmount):''}</div></div><div style="font-weight:600">${formatMoney(displayedAmount)}${unsettled?'<div class="text-muted text-sm">مانده</div>':''}</div></div>`;
+      }).join(''):'<div class="text-muted">فاکتوری یافت نشد</div>';
     }
 
-    let activeBalancePeriod='day';
+        let activeBalancePeriod='day';
     function storePeriodBounds(period){
       const now=new Date(); let start,end;
       if(period==='day'){start=new Date(now.getFullYear(),now.getMonth(),now.getDate());end=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);}
@@ -2291,7 +2355,7 @@
       const itemsHtml = (inv.items || []).map(it => `
         <div class="invoice-item">
           <div>
-            <div style="font-weight:600">${it.name}</div>
+            <div style="font-weight:600">${escapeCategoryHtml(invoiceItemDisplayName(it))}</div>
             <div class="text-muted text-sm">${it.qty} × ${formatMoney(it.price)}</div>
           </div>
           <div style="font-weight:600">${formatMoney(it.qty * it.price)}</div>
@@ -2308,7 +2372,7 @@
         ${inv.type==='sale'?`<div class="card" style="padding:10px;margin-top:8px"><div class="text-sm">مبلغ کل فاکتور: <b>${formatMoney(inv.total||0)}</b></div><div class="text-sm" style="color:var(--success)">مجموع دریافتی: <b>${formatMoney(inv.paidAmount||0)}</b></div><div class="text-sm" style="color:var(--warning);font-weight:700">مانده فاکتور: <b>${formatMoney(Math.max(0,(inv.total||0)-(inv.paidAmount||0)))}</b></div></div><div style="margin:6px 0;font-weight:700;color:${saleIsSettled(inv)?'var(--success)':'var(--warning)'}">${saleIsSettled(inv)?'تسویه کامل و وارد محاسبات مالی':'در انتظار تسویه — فعلاً در گزارش مالی اصلی محاسبه نمی‌شود'}</div>${paymentDocuments.filter(d=>Number(d.invoiceId)===Number(inv.id)).length?`<div class="text-sm" style="margin-top:6px"><b>تاریخچه دریافت‌ها:</b>${paymentDocuments.filter(d=>Number(d.invoiceId)===Number(inv.id)).map(d=>`<div class="text-muted">${d.jalaliDate||jalaliParts(d.date)} · ${paymentMethodLabel(d.method)} · ${formatMoney(d.amount)}</div>`).join('')}</div>`:''}${!saleIsSettled(inv)?`<button class="btn btn-outline btn-block mt-2" onclick="openSalePaymentModal(${inv.id})">ثبت دریافت بعدی</button>`:''}`:''}
         ${inv.note ? `<div class="text-muted text-sm mb-2">توضیحات: ${inv.note}</div>` : ''}
         <div class="flex mt-2" style="flex-wrap:wrap">
-          ${!inv.voided && ['sale','purchase'].includes(inv.type) ? `<button class="btn btn-primary flex-1" onclick="editInvoice(${inv.id})">ویرایش فاکتور</button><button class="btn btn-outline flex-1" onclick="openReturnModal(${inv.id})">ثبت برگشت</button><button class="btn btn-danger flex-1" onclick="deleteInvoice(${inv.id})">ابطال فاکتور</button>` : ''}
+          ${!inv.voided ? `<button class="btn btn-primary flex-1" onclick="editInvoice(${inv.id})">ویرایش فاکتور</button>${['sale','purchase'].includes(inv.type)?`<button class="btn btn-outline flex-1" onclick="openReturnModal(${inv.id})">ثبت برگشت</button>`:''}<button class="btn btn-danger flex-1" onclick="deleteInvoice(${inv.id})">ابطال فاکتور</button>` : ''}
           <button class="btn btn-outline" onclick="closeModal()">بستن</button>
         </div>
       `);
@@ -2336,34 +2400,38 @@
     }
 
     function editInvoice(id) {
-      const inv=invoices.find(x=>x.id===id); if(!inv || !['sale','purchase'].includes(inv.type))return;
-      const partyOpts=parties.map(p=>`<option value="${p.id}" ${p.id===inv.partyId?'selected':''}>${p.name}</option>`).join('');
-      const rows=(inv.items||[]).map((it,n)=>`<div class="card" style="padding:10px"><b>${it.name}</b><div class="flex"><div class="flex-1"><label>تعداد</label><input type="number" min="0" id="ei-q-${n}" value="${it.qty}"></div><div class="flex-1"><label>قیمت واحد</label><input type="number" min="0" id="ei-p-${n}" value="${it.price}"></div></div></div>`).join('');
-      showModal(`<h3>ویرایش فاکتور</h3><label>طرف‌حساب</label><select id="ei-party"><option value="">بدون طرف‌حساب</option>${partyOpts}</select><label>تاریخ شمسی</label><input id="ei-date" value="${jalaliParts(inv.date)}"><label>اقلام فاکتور</label>${rows}<label>تخفیف کل فاکتور (تومان)</label><input type="number" min="0" id="ei-discount" value="${inv.discountAmount||0}"><label>روش پرداخت</label><select id="ei-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="check">چک</option><option value="credit">نسیه / بدهکار</option></select><label>توضیحات</label><input id="ei-note" value="${inv.note||''}"><div class="flex"><button class="btn btn-primary flex-1" onclick="saveInvoiceEdit(${id})">ذخیره تغییرات</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
-      document.getElementById('ei-method').value=inv.payMethod||'cash';
+      const inv=invoices.find(x=>Number(x.id)===Number(id)); if(!inv || inv.voided || !['sale','purchase','saleReturn','purchaseReturn'].includes(inv.type))return;
+      const isReturn=['saleReturn','purchaseReturn'].includes(inv.type);
+      const partyOpts=parties.map(p=>`<option value="${p.id}" ${p.id===inv.partyId?'selected':''}>${escapeCategoryHtml(p.name)}</option>`).join('');
+      const rows=(inv.items||[]).map((it,n)=>`<div class="card" style="padding:10px"><b>${escapeCategoryHtml(invoiceItemDisplayName(it))}</b><div class="flex"><div class="flex-1"><label>تعداد</label><input type="number" min="0" id="ei-q-${n}" value="${it.qty}"></div><div class="flex-1"><label>قیمت واحد (تومان)</label><input type="number" min="0" id="ei-p-${n}" value="${it.price}"></div></div></div>`).join('');
+      showModal(`<h3>ویرایش ${invoiceKindLabel(inv.type)}</h3>${isReturn?'<div class="text-muted">فاکتور مرجع قابل تغییر نیست؛ تعداد برگشتی همچنان به سقف فاکتور اصلی محدود است.</div>':`<label>طرف‌حساب</label><select id="ei-party"><option value="">بدون طرف‌حساب</option>${partyOpts}</select>`}<label>تاریخ شمسی</label><input id="ei-date" value="${jalaliParts(inv.date)}"><label>اقلام فاکتور</label>${rows}<label>تخفیف کل فاکتور (تومان)</label><input type="number" min="0" id="ei-discount" value="${inv.discountAmount||0}">${!isReturn?`<label>روش پرداخت</label><select id="ei-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="check">چک</option><option value="credit">نسیه / بدهکار</option></select>`:''}<label>توضیحات</label><input id="ei-note" value="${escapeCategoryHtml(inv.note||'')}"><div class="flex"><button class="btn btn-primary flex-1" onclick="saveInvoiceEdit(${id})">ذخیره تغییرات</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
+      if(!isReturn)document.getElementById('ei-method').value=inv.payMethod||'cash';
+      if(!isReturn)document.getElementById('ei-party').value=inv.partyId||'';
     }
     async function saveInvoiceEdit(id) {
       if(invoiceLifecycleBusy)return;
-      const inv=invoices.find(x=>Number(x.id)===Number(id));if(!inv||!['sale','purchase'].includes(inv.type))return;
+      const inv=invoices.find(x=>Number(x.id)===Number(id));if(!inv||!['sale','purchase','saleReturn','purchaseReturn'].includes(inv.type))return;
       const newDate=parseJalaliDate(document.getElementById('ei-date').value);if(!newDate)return toast('تاریخ شمسی معتبر وارد کنید');
       const items=(inv.items||[]).map((it,n)=>({...it,qty:Number(document.getElementById(`ei-q-${n}`).value),price:Number(document.getElementById(`ei-p-${n}`).value)})).filter(it=>it.qty>0);
       if(!items.length||items.some(it=>!Number.isFinite(it.qty)||!Number.isFinite(it.price)||it.price<0))return toast('اقلام فاکتور را بررسی کنید');
       const newSubtotal=items.reduce((a,it)=>a+it.qty*it.price,0),newDiscount=Number(document.getElementById('ei-discount').value||0);
       if(!Number.isFinite(newDiscount)||newDiscount<0||newDiscount>newSubtotal)return toast('مبلغ تخفیف نمی‌تواند بیشتر از جمع فاکتور باشد');
-      const partyId=Number(document.getElementById('ei-party').value)||null;
-      const replacement={...inv,items,subtotal:newSubtotal,discountAmount:newDiscount,total:newSubtotal-newDiscount,date:newDate,partyId,partyName:parties.find(p=>p.id===partyId)?.name||'',payMethod:document.getElementById('ei-method').value,note:document.getElementById('ei-note').value};
+      const isReturn=['saleReturn','purchaseReturn'].includes(inv.type);
+      const partyId=isReturn?inv.partyId:(Number(document.getElementById('ei-party').value)||null);
+      const replacement={...inv,items:items.map(it=>({...it,name:invoiceItemDisplayName(it)})),subtotal:newSubtotal,discountAmount:newDiscount,total:newSubtotal-newDiscount,date:newDate,partyId,partyName:isReturn?inv.partyName:(parties.find(p=>Number(p.id)===Number(partyId))?.name||''),payMethod:isReturn?inv.payMethod:document.getElementById('ei-method').value,note:document.getElementById('ei-note').value};
+      if(inv.type==='saleReturn')replacement.profitAmount=items.reduce((sum,it)=>sum+(Number(it.price||0)-Number(it.costPrice??products.find(p=>Number(p.id)===Number(it.productId))?.buyPrice??0))*Number(it.qty||0),0)-newDiscount;
       invoiceLifecycleBusy=true;
       try{
         if(!window.HesabManInvoiceLifecycle?.editInvoiceV21)throw new Error('Atomic invoice lifecycle module unavailable');
         const op='invoice-edit-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
         await window.HesabManInvoiceLifecycle.editInvoiceV21(db,id,replacement,op);
-        await loadAll();closeModal();toast('فاکتور با حفظ سوابق و گردش انبار ویرایش شد');showPage('reports');
+        await loadAll();closeModal();toast('فاکتور با حفظ سوابق و گردش انبار ویرایش شد');showPage('invoices');setInvoiceTab(inv.type);
       }catch(error){console.error('Atomic invoice edit failed',error);toast(error?.name==='AbortError'?'ویرایش انجام نشد: موجودی کافی نیست، مبلغ از دریافتی کمتر است یا برای این فاکتور برگشت ثبت شده است. هیچ تغییری اعمال نشد.':'خطا در ویرایش؛ اطلاعات قبلی حفظ شد');}
       finally{invoiceLifecycleBusy=false;}
     }
     function openReturnModal(id) {
       const inv=invoices.find(x=>x.id===id); if(!inv)return;
-      const rows=(inv.items||[]).map((it,n)=>{const returned=invoices.filter(x=>x.originalInvoiceId===id).flatMap(x=>x.items||[]).filter(x=>x.productId===it.productId).reduce((a,x)=>a+x.qty,0);const remaining=Math.max(0,it.qty-returned);return `<div class="card" style="padding:10px"><b>${it.name}</b><div class="text-muted">تعداد اولیه: ${it.qty} · باقی‌مانده قابل برگشت: ${remaining}</div><label>تعداد برگشتی</label><input type="number" min="0" max="${remaining}" id="ret-q-${n}" value="0"></div>`;}).join('');
+      const rows=(inv.items||[]).map((it,n)=>{const returned=invoices.filter(x=>!x.voided&&Number(x.originalInvoiceId)===Number(id)).flatMap(x=>x.items||[]).filter(x=>Number(x.productId)===Number(it.productId)).reduce((a,x)=>a+Number(x.qty||0),0);const remaining=Math.max(0,Number(it.qty||0)-returned);return `<div class="card" style="padding:10px"><b>${escapeCategoryHtml(invoiceItemDisplayName(it))}</b><div class="text-muted">تعداد اولیه: ${it.qty} · باقی‌مانده قابل برگشت: ${remaining}</div><label>تعداد برگشتی</label><input type="number" min="0" max="${remaining}" id="ret-q-${n}" value="0"></div>`;}).join('');
       showModal(`<h3>${inv.type==='sale'?'برگشت از فروش':'برگشت از خرید'}</h3><p class="text-muted mb-2">تعداد برگشتی هر کالا را وارد کنید.</p>${rows}<label>تاریخ شمسی</label><input id="ret-date" value="${jalaliToday()}"><label>توضیحات</label><input id="ret-note"><button class="btn btn-primary btn-block" onclick="saveReturn(${id})">ثبت برگشت</button><button class="btn btn-outline btn-block mt-2" onclick="closeModal()">انصراف</button>`);
     }
     async function saveReturn(id) {
@@ -2374,6 +2442,7 @@
       const discountRatio=originalSubtotal>0?Math.min(1,Math.max(0,Number(original.discountAmount||0)/originalSubtotal)):0;
       const items=(original.items||[]).map((it,n)=>({
         ...it,
+        name:invoiceItemDisplayName(it),
         price:Number(it.price||0)*(1-discountRatio),
         qty:Number(document.getElementById(`ret-q-${n}`)?.value||0)
       })).filter(it=>it.qty>0);
@@ -2395,7 +2464,7 @@
         if(!window.HesabManReturnCommit?.commitReturnV21)throw new Error('موتور ثبت اتمیک برگشت بارگذاری نشده است');
         const operationId='return-'+(window.crypto?.randomUUID?window.crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
         await window.HesabManReturnCommit.commitReturnV21(db,ret,operationId,original.type);
-        await loadAll();closeModal();toast('برگشت ثبت شد و گردش انبار به‌روزرسانی شد');showPage('reports');
+        await loadAll();closeModal();toast('برگشت ثبت شد و گردش انبار به‌روزرسانی شد');showPage('invoices');setInvoiceTab(type);
       } catch(error) {
         console.error('Atomic return commit failed:',error);
         toast(error?.name==='AbortError'?'مقدار برگشتی از مانده فاکتور بیشتر است، موجودی کافی نیست یا کالا یافت نشد؛ هیچ تغییری ثبت نشد':'ثبت برگشت انجام نشد؛ اطلاعات قبلی حفظ شد');
@@ -2404,14 +2473,14 @@
 
     async function deleteInvoice(id) {
       const inv=invoices.find(x=>Number(x.id)===Number(id));if(!inv)return;
-      if(!['sale','purchase'].includes(inv.type))return toast('برای فاکتورهای برگشت، حذف مستقیم مجاز نیست؛ سوابق انبار باید حفظ شوند.');
-      if(!confirm('این فاکتور باطل شود؟ سابقه آن حفظ و موجودی انبار به‌صورت خودکار اصلاح می‌شود.'))return;
+      if(inv.voided)return toast('این فاکتور قبلاً باطل شده است');
+      if(!confirm(`فاکتور ${invoiceKindLabel(inv.type)} باطل شود؟ سابقه آن حفظ و موجودی انبار به‌صورت خودکار اصلاح می‌شود.`))return;
       if(invoiceLifecycleBusy)return;invoiceLifecycleBusy=true;
       try{
         if(!window.HesabManInvoiceLifecycle?.voidInvoiceV21)throw new Error('Atomic invoice lifecycle module unavailable');
         const op='invoice-void-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
         await window.HesabManInvoiceLifecycle.voidInvoiceV21(db,id,op);
-        await loadAll();closeModal();toast('فاکتور باطل شد؛ سابقه آن حفظ و گردش انبار اصلاح شد');showPage('dashboard');
+        await loadAll();closeModal();toast('فاکتور باطل شد؛ سابقه آن حفظ و گردش انبار اصلاح شد');showPage('invoices');setInvoiceTab(inv.type);
       }catch(error){console.error('Atomic invoice void failed',error);toast(error?.name==='AbortError'?'ابطال انجام نشد: فاکتور پرداخت فعال یا برگشت مرتبط دارد، یا اصلاح موجودی باعث موجودی منفی می‌شود. ابتدا سوابق مرتبط را بررسی کنید.':'خطا در ابطال؛ اطلاعات قبلی حفظ شد');}
       finally{invoiceLifecycleBusy=false;}
     }
