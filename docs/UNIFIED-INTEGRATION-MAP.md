@@ -181,3 +181,6 @@ The product-entry and visible-history changes are integrated in the experimental
 - Added six dedicated live-schema tests and moved existing check-status tests onto the v5 receipt store. Payment edit/void prototype tests remain isolated on their own fixture store.
 - The UI now refreshes check, payment, party and report views after a successful commit and displays a failure toast without optimistic writes on failure.
 - Browser-native IndexedDB and real iOS Safari / Windows Chrome validation remain outstanding.
+
+
+- Follow-up consistency fix: invoice edit now uses the same cleared-check rule as the live check-status workflow. It reads linked check rows inside its IndexedDB transaction, recognizes both current `paid` and legacy `passed` states, and rejects edits below cleared payments before stock or invoice writes. Pending/returned checks remain excluded.
