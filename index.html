@@ -737,6 +737,8 @@
   </div>
   <script src="src/core/atomic-indexeddb.js"></script>
   <script src="src/core/stock-ledger-migration.js"></script>
+  <script src="src/core/sync-outbox-migration.js"></script>
+  <script src="src/core/sync-outbox-v21.js"></script>
   <script src="src/core/purchase-commit-v21.js"></script>
   <script src="src/core/product-commit-v21.js"></script>
   <script src="src/core/sale-commit-v21.js"></script>
@@ -848,7 +850,7 @@
 
     // ========== Database (IndexedDB) ==========
     const DB_NAME = 'HesabManDB';
-    const DB_VERSION = 5;
+    const DB_VERSION = 6;
     let db;
 
     function openDB() {
@@ -884,6 +886,8 @@
             throw new Error('Stock ledger migration module failed to load; database upgrade cancelled safely.');
           }
           window.HesabManStockLedgerMigration.upgradeStockLedgerV5(database, e.target.transaction, e.oldVersion);
+          if (!window.HesabManSyncOutboxMigration) throw new Error('Sync outbox migration module failed to load; database upgrade cancelled safely.');
+          window.HesabManSyncOutboxMigration.upgradeSyncOutboxV6(database, e.oldVersion);
         };
         req.onsuccess = (e) => { db = e.target.result; resolve(db); };
         req.onerror = (e) => reject(e.target.error);
