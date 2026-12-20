@@ -746,6 +746,7 @@
   <script src="src/core/invoice-lifecycle-v21.js"></script>
   <script src="src/core/party-ledger-v21.js"></script>
   <script src="src/core/financial-ledger-v21.js"></script>
+  <script src="src/core/check-commit-v21.js"></script>
   <script src="src/core/record-commit-v21.js"></script>
   <script src="src/core/backup-v21.js"></script>
   <script>
@@ -1764,9 +1765,12 @@
       const data={...(old?old:{}),amount,partyId,partyName:party?.name||'',number:document.getElementById('chk-number').value.trim(),
         issueDate:issueJ,dueDate:dueJ,note:document.getElementById('chk-note').value.trim(),
         status:old?.status||'pending',statusDate:old?.statusDate||'',date:issueTs||Date.now()};
-      if(id)await put('checks',data);else data.id=await add('checks',data);
-      await syncCheckPaymentDocument(data);
-      await loadAll();closeModal();renderChecks();toast(id?'چک ویرایش شد':'چک ثبت شد');
+      try {
+        const operationId='check-save-'+(id||'new')+'-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+        await window.HesabManCheckCommit.commitCheckV21(db,id,data,party,operationId);
+        await loadAll();closeModal();renderChecks();renderPayments();renderParties();
+        toast(id?'چک ویرایش و در صف همگام‌سازی ثبت شد':'چک ثبت و در صف همگام‌سازی قرار گرفت');
+      } catch(error) { console.error('Atomic check save failed',error); toast('ذخیره چک انجام نشد؛ اطلاعات قبلی حفظ شد'); }
     }
     async function syncCheckPaymentDocument(check){
       // Outgoing checks linked to suppliers are represented as independent payment documents in the ledger.
@@ -1821,7 +1825,15 @@
         toast('وضعیت چک و مانده‌های مالی به‌صورت یکپارچه ثبت شد');
       }catch(error){console.error('Atomic check status failed',error);toast('ثبت وضعیت چک انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
-    async function deleteCheck(id){if(!confirm('چک حذف شود؟'))return;const c=checks.find(x=>x.id===id);const d=c?.paymentDocumentId?paymentDocuments.find(x=>Number(x.id)===Number(c.paymentDocumentId)):paymentDocuments.find(x=>Number(x.checkId)===Number(id));if(d && d.kind==='partyPayment')await remove('paymentDocuments',d.id);else if(d){delete d.checkId;await put('paymentDocuments',d);}await remove('checks',id);await loadAll();renderChecks();toast('چک حذف شد؛ سند پرداخت فاکتور حفظ شد');}
+    async function deleteCheck(id){
+      if(!confirm('چک حذف شود؟'))return;
+      try{
+        const operationId='check-delete-'+id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2);
+        await window.HesabManCheckCommit.deleteCheckV21(db,Number(id),operationId);
+        await loadAll();renderChecks();renderPayments();renderParties();
+        toast('چک حذف و تغییرات مالی در صف همگام‌سازی ثبت شد؛ سند پرداخت فاکتور حفظ شد');
+      }catch(error){console.error('Atomic check delete failed',error);toast('حذف چک انجام نشد؛ اطلاعات قبلی حفظ شد');}
+    }
 
     // ========== Independent Staff Salary Ledger ==========
     // Legacy staffNotes without entryType are treated as historical payments.
