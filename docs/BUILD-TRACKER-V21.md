@@ -60,3 +60,11 @@ This checklist is the persistent completion ledger for the user-approved, one-su
 
 ## Test evidence policy
 The existing successful CI run above is retained as evidence. Do not rerun it merely to reconfirm the same unchanged code. Run only targeted tests when a relevant code change or demonstrated regression requires them.
+
+
+## Isolated preview deployment setup
+- [x] Added `.github/workflows/deploy-mvp-preview.yml` to deploy only this working branch through GitHub Pages.
+- [ ] Deployment access/environment approval is not yet confirmed.
+- Latest deployment workflow run: [50617490872](https://github.com/mansourmghi-beep/hesab-man-v19/actions/runs/50617490872).
+- Observed result: failed before any runner steps were recorded (runner_id 0; no step logs). Cause is not confirmed, so do not claim a successful deployment or provide a live preview URL yet.
+- No successful application tests were rerun as part of this deployment setup.
