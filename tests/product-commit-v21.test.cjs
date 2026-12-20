@@ -81,3 +81,39 @@ test('repeating a product save operation does not create duplicate opening stock
   assert.equal((await getAll(db, 'syncQueue')).length, 1);
   db.close();
 });
+
+function seed(db,store,value){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||new Error('abort'));});}
+test('category rename updates all matching products and queues each revision atomically',async()=>{
+ const db=await openDb('v21-product-category-batch');
+ await seed(db,'products',{id:1,name:'A',category:'لباس',stock:0,syncRevision:2});
+ await seed(db,'products',{id:2,name:'B',category:'لباس',stock:0,syncRevision:1});
+ await seed(db,'products',{id:3,name:'C',category:'اکسسوری',stock:0});
+ const api=require('../src/core/product-commit-v21.js');
+ const result=await api.updateProductCategoryBatchV21(db,'لباس','پوشاک','category-rename-op');
+ assert.equal(result.changedCount,2);
+ const products=await getAll(db,'products');assert.equal(products.find(p=>p.id===1).category,'پوشاک');assert.equal(products.find(p=>p.id===2).syncRevision,2);
+ const q=await getAll(db,'syncQueue');assert.equal(q.length,2);assert.ok(q.every(x=>x.operationType==='product-category-update'));
+ db.close();
+});
+test('category batch replay is idempotent',async()=>{
+ const db=await openDb('v21-product-category-repeat');await seed(db,'products',{id:1,name:'A',category:'لباس',stock:0});
+ const api=require('../src/core/product-commit-v21.js');await api.updateProductCategoryBatchV21(db,'لباس','پوشاک','category-repeat-op');
+ const replay=await api.updateProductCategoryBatchV21(db,'لباس','لباس نو','category-repeat-op');
+ assert.equal(replay.duplicate,true);assert.equal((await getAll(db,'products'))[0].category,'پوشاک');assert.equal((await getAll(db,'syncQueue')).length,1);db.close();
+});
+test('product deletion is refused while stock remains',async()=>{
+ const db=await openDb('v21-product-delete-stock');await seed(db,'products',{id:1,name:'A',stock:2});
+ const api=require('../src/core/product-commit-v21.js');await assert.rejects(api.deleteProductV21(db,1,'delete-stock-op'));
+ assert.ok((await getAll(db,'products')).length);assert.equal((await getAll(db,'syncQueue')).length,0);db.close();
+});
+test('product deletion is refused when invoice history references it',async()=>{
+ const db=await openDb('v21-product-delete-history');await seed(db,'products',{id:1,name:'A',stock:0});
+ await seed(db,'invoices',{id:10,type:'sale',items:[{productId:1,qty:1}]});
+ const api=require('../src/core/product-commit-v21.js');await assert.rejects(api.deleteProductV21(db,1,'delete-history-op'));
+ assert.ok((await getAll(db,'products')).length);assert.equal((await getAll(db,'syncQueue')).length,0);db.close();
+});
+test('unused zero-stock product can be deleted with a sync tombstone',async()=>{
+ const db=await openDb('v21-product-delete-clean');await seed(db,'products',{id:1,name:'A',stock:0,syncRevision:3});
+ const api=require('../src/core/product-commit-v21.js');await api.deleteProductV21(db,1,'delete-clean-op');
+ assert.equal((await getAll(db,'products')).length,0);const q=await getAll(db,'syncQueue');assert.equal(q.length,1);assert.equal(q[0].operationType,'product-delete');assert.equal(q[0].baseRevision,3);db.close();
+});
