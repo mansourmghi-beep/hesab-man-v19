@@ -17,7 +17,7 @@
   if(!entry.entityType||!entry.entityId||!entry.operationType)throw new TypeError('Entity identity and operation type are required');
   const row={
    operationId:entry.operationId,deviceId:entry.deviceId||createDeviceId(),
-   entityType:String(entry.entityType),entityId:String(entry.entityId),
+   entityType:String(entry.entityType),entityId:String(entry.entityId),entityKey:String(entry.entityType)+':'+String(entry.entityId),
    operationType:String(entry.operationType),payload:entry.payload,
    baseRevision:Number.isInteger(entry.baseRevision)?entry.baseRevision:0,
    localRevision:Number.isInteger(entry.localRevision)?entry.localRevision:1,
