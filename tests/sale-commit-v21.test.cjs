@@ -1,0 +1,38 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+require('fake-indexeddb/auto');
+const { commitSaleV21 } = require('../src/core/sale-commit-v21.js');
+function openDb(name) {
+  return new Promise((resolve,reject) => {
+    const req=indexedDB.open(name,5);
+    req.onupgradeneeded=()=>{const d=req.result;d.createObjectStore('products',{keyPath:'id',autoIncrement:true});d.createObjectStore('invoices',{keyPath:'id',autoIncrement:true});d.createObjectStore('stockMovements',{keyPath:'id',autoIncrement:true});d.createObjectStore('operationReceipts',{keyPath:'operationId'});d.createObjectStore('paymentDocuments',{keyPath:'id',autoIncrement:true});};
+    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+  });
+}
+function put(db,store,value){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});}
+function all(db,store){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readonly'),r=tx.objectStore(store).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+test('sale atomically deducts stock and writes invoice, movement, payment document and receipt',async()=>{
+ const db=await openDb('v21-sale-success');await put(db,'products',{id:1,name:'A',stock:10});await put(db,'products',{id:2,name:'B',stock:5});
+ const out=await commitSaleV21(db,{type:'sale',total:120,paidAmount:120,partyId:9,items:[{productId:1,qty:2},{productId:1,qty:1},{productId:2,qty:2}]},[{amount:120,method:'cash'}],'sale-op-1');
+ assert.equal(out.duplicate,false);assert.deepEqual((await all(db,'products')).map(x=>x.stock),[7,3]);assert.equal((await all(db,'invoices')).length,1);
+ assert.deepEqual((await all(db,'stockMovements')).map(x=>x.delta),[-3,-2]);assert.equal((await all(db,'paymentDocuments'))[0].invoiceId,out.invoiceId);assert.equal((await all(db,'operationReceipts')).length,1);db.close();
+});
+test('insufficient stock aborts every sale write',async()=>{
+ const db=await openDb('v21-sale-insufficient');await put(db,'products',{id:1,name:'A',stock:2});
+ await assert.rejects(commitSaleV21(db,{type:'sale',total:50,items:[{productId:1,qty:3}]},[{amount:50,method:'cash'}],'sale-op-short'));
+ assert.equal((await all(db,'products'))[0].stock,2);for(const n of ['invoices','stockMovements','paymentDocuments','operationReceipts'])assert.equal((await all(db,n)).length,0);db.close();
+});
+test('missing product aborts sale without partial writes',async()=>{
+ const db=await openDb('v21-sale-missing');await put(db,'products',{id:1,name:'A',stock:5});
+ await assert.rejects(commitSaleV21(db,{type:'sale',total:10,items:[{productId:1,qty:1},{productId:99,qty:1}]},[],'sale-op-missing'));
+ assert.equal((await all(db,'products'))[0].stock,5);assert.equal((await all(db,'invoices')).length,0);db.close();
+});
+test('same sale operation is idempotent',async()=>{
+ const db=await openDb('v21-sale-idempotent');await put(db,'products',{id:1,name:'A',stock:8});const inv={type:'sale',total:20,items:[{productId:1,qty:2}]};
+ const a=await commitSaleV21(db,inv,[],'sale-op-repeat'),b=await commitSaleV21(db,inv,[],'sale-op-repeat');
+ assert.equal(b.duplicate,true);assert.equal(b.invoiceId,a.invoiceId);assert.equal((await all(db,'products'))[0].stock,6);assert.equal((await all(db,'invoices')).length,1);assert.equal((await all(db,'stockMovements')).length,1);db.close();
+});
+test('invalid sale quantity is rejected before writes',async()=>{
+ const db=await openDb('v21-sale-invalid');await assert.rejects(commitSaleV21(db,{type:'sale',total:10,items:[{productId:1,qty:0}]},[],'sale-op-invalid'));assert.equal((await all(db,'invoices')).length,0);db.close();
+});
