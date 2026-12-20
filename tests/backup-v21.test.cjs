@@ -87,5 +87,6 @@ test('legacy version-1 backup preserves stock as a documented opening ledger ent
   const legacy = Backup.validateBackup({ version: 1, exportedAt: '2026-01-01T00:00:00.000Z', products: [{ id: 4, stock: 12 }] });
   assert.equal(legacy.stores.stockMovements.length, 1);
   assert.equal(legacy.stores.stockMovements[0].movementType, 'opening');
+  assert.equal(legacy.stores.stockMovements[0].id, 1);
   assert.equal(legacy.stores.stockMovements[0].delta, 12);
 });
