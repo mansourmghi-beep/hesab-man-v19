@@ -746,6 +746,7 @@
   <script src="src/core/invoice-lifecycle-v21.js"></script>
   <script src="src/core/party-ledger-v21.js"></script>
   <script src="src/core/financial-ledger-v21.js"></script>
+  <script src="src/core/record-commit-v21.js"></script>
   <script src="src/core/backup-v21.js"></script>
   <script>
     // ========== Local app access password ==========
@@ -1914,11 +1915,15 @@
         note: document.getElementById('staff-note').value.trim(),
         date: dateStr ? new Date(dateStr+'T12:00:00').getTime() : Date.now()
       };
-      if(id) await put('staffNotes',data); else await add('staffNotes',data);
-      await loadAll(); closeModal(); renderStaff(); toast('گردش حساب فروشنده ذخیره شد');
+      try {
+        const api=window.HesabManRecordCommit;
+        if(!api?.upsertRecordV21)throw new Error('Atomic record module unavailable');
+        await api.upsertRecordV21(db,'staffNotes',data,'staff-note-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+        await loadAll(); closeModal(); renderStaff(); toast('گردش حساب فروشنده ذخیره و در صف همگام‌سازی ثبت شد');
+      } catch(error) { console.error('Staff ledger save failed',error); toast('ذخیره انجام نشد؛ اطلاعات قبلی حفظ شد'); }
     }
 
-    async function deleteStaffNote(id){if(!confirm('این مورد از گردش حساب فروشنده حذف شود؟'))return;await remove('staffNotes',id);await loadAll();renderStaff();toast('مورد حذف شد');}
+    async function deleteStaffNote(id){if(!confirm('این مورد از گردش حساب فروشنده حذف شود؟'))return;try{await window.HesabManRecordCommit.deleteRecordV21(db,'staffNotes',id,'staff-note-delete-'+Date.now()+'-'+Math.random().toString(36).slice(2));await loadAll();renderStaff();toast('حذف ثبت و در صف همگام‌سازی قرار گرفت');}catch(error){console.error(error);toast('حذف انجام نشد؛ اطلاعات قبلی حفظ شد');}}
 
 
     // ========== Personal staff expenses (informational only; no accounting impact) ==========
@@ -2014,13 +2019,16 @@
         note: document.getElementById('staff-exp-note').value.trim(),
         date: dateStr ? new Date(dateStr + 'T12:00:00').getTime() : Date.now()
       };
-      if (id) await put('staffPersonalExpenses', data); else await add('staffPersonalExpenses', data);
-      await loadAll(); closeModal(); renderStaffExpenses(); toast('هزینه شخصی ذخیره شد');
+      try {
+        await window.HesabManRecordCommit.upsertRecordV21(db,'staffPersonalExpenses',data,'staff-expense-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+        await loadAll(); closeModal(); renderStaffExpenses(); toast('هزینه شخصی ذخیره و در صف همگام‌سازی ثبت شد');
+      } catch(error) { console.error(error); toast('ذخیره هزینه انجام نشد؛ اطلاعات قبلی حفظ شد'); }
     }
     async function deleteStaffExpense(id) {
       if (!confirm('این هزینه شخصی حذف شود؟')) return;
-      await remove('staffPersonalExpenses', id);
-      await loadAll(); renderStaffExpenses(); toast('هزینه حذف شد');
+      try { await window.HesabManRecordCommit.deleteRecordV21(db,'staffPersonalExpenses',id,'staff-expense-delete-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+        await loadAll(); renderStaffExpenses(); toast('حذف هزینه در صف همگام‌سازی ثبت شد');
+      } catch(error) { console.error(error); toast('حذف هزینه انجام نشد؛ اطلاعات قبلی حفظ شد'); }
     }
 
     // ========== Reports ==========
@@ -2228,10 +2236,13 @@
       const title=document.getElementById('se-title').value.trim(),category=document.getElementById('se-category').value.trim(),amount=Number(document.getElementById('se-amount').value),jalaliDate=document.getElementById('se-date').value.trim(),date=parseJalaliDate(jalaliDate);
       if(!title)return toast('عنوان هزینه را وارد کنید');if(!Number.isFinite(amount)||amount<=0)return toast('مبلغ معتبر وارد کنید');if(!date)return toast('تاریخ شمسی معتبر وارد کنید');
       const data={title,category,amount,method:document.getElementById('se-method').value,jalaliDate,date,note:document.getElementById('se-note').value.trim()};
-      if(id){const old=storeExpenses.find(x=>x.id===id);await put('storeExpenses',{...old,...data});}else await add('storeExpenses',data);
-      await loadAll();closeModal();renderStoreBalance(activeBalancePeriod);toast('هزینه ذخیره شد');
+      try {
+        const old=id?storeExpenses.find(x=>x.id===id):null;
+        await window.HesabManRecordCommit.upsertRecordV21(db,'storeExpenses',{...(old||{}),...data,...(id?{id}: {})},'store-expense-'+Date.now()+'-'+Math.random().toString(36).slice(2));
+        await loadAll();closeModal();renderStoreBalance(activeBalancePeriod);toast('هزینه ذخیره و در صف همگام‌سازی ثبت شد');
+      } catch(error) { console.error(error); toast('ذخیره هزینه انجام نشد؛ اطلاعات قبلی حفظ شد'); }
     }
-    async function deleteStoreExpense(id){if(!confirm('این هزینه حذف شود؟'))return;await remove('storeExpenses',id);await loadAll();renderStoreBalance(activeBalancePeriod);toast('هزینه حذف شد');}
+    async function deleteStoreExpense(id){if(!confirm('این هزینه حذف شود؟'))return;try{await window.HesabManRecordCommit.deleteRecordV21(db,'storeExpenses',id,'store-expense-delete-'+Date.now()+'-'+Math.random().toString(36).slice(2));await loadAll();renderStoreBalance(activeBalancePeriod);toast('حذف هزینه در صف همگام‌سازی ثبت شد');}catch(error){console.error(error);toast('حذف هزینه انجام نشد؛ اطلاعات قبلی حفظ شد');}}
 
     function renderReports() {
       const now = new Date(), dayStart = new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
