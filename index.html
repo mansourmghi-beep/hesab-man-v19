@@ -1192,7 +1192,7 @@
         return `<div class="list-item">
           <div style="min-width:0"><div style="font-weight:600">${escapeCategoryHtml(product?.name || ('کالای #' + m.productId))}</div>
           <div class="text-muted">${labels[m.movementType] || 'گردش انبار'} · ${escapeCategoryHtml(date)} · تغییر: ${qty>0?'+':''}${qty.toLocaleString('fa-IR')}</div></div>
-          <div style="font-weight:700;white-space:nowrap;color:${currentStock===0?'var(--danger)':'var(--primary)'}">موجودی: ${currentStock.toLocaleString('fa-IR')}</div>
+          <div style="font-weight:700;white-space:nowrap;color:${currentStock===0?'var(--danger)':'var(--primary)'}">موجودی فعلی: ${currentStock.toLocaleString('fa-IR')}</div>
         </div>`;
       }).join('');
     }
