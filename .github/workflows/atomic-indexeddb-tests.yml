@@ -1,5 +1,5 @@
 name: Atomic IndexedDB and financial ledger tests
-# Staging integration checks include app syntax, IndexedDB migration and purchase workflow.
+# Staging integration checks include app syntax, IndexedDB migration, product and purchase workflows.
 
 on:
   push:
