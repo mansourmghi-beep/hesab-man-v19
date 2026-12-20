@@ -13,7 +13,7 @@
   return runAtomic(db,['parties','syncQueue','operationReceipts'],stores=>{
    const receipt=stores.operationReceipts.get(operationId);
    receipt.onsuccess=()=>{
-    if(receipt.result){result={...receipt.result,duplicate:true};return;}
+    if(receipt.result){result={id:receipt.result.partyId,duplicate:true};return;}
     const commit=old=>{
      const baseRevision=Number.isInteger(old?.syncRevision)?old.syncRevision:0,localRevision=baseRevision+1;
      const saved={...(old||{}),...replacement,...(old?{id:old.id}:{}),syncRevision:localRevision};
