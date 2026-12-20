@@ -94,3 +94,12 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 
 
 - 2026-12-21 — Subsection 2.1 ثبت فاکتور خرید و افزایش موجودی accepted by user on both phone and Windows: quantity 1 increased stock from 0 to 1; invoice and movement persisted after re-entry; stock did not increase again. Closed.
+
+
+### 2.2 ویرایش فاکتور خرید و اصلاح خودکار موجودی
+- [x] Automated regression coverage added for purchase invoice edit: only the quantity delta is applied to stock; an `invoice-edit` stock movement and sync outbox entry are recorded.
+- [x] Automated CI passed on commit `d2dbcca5fd283b076475df7281c6459a558fad11` (run `50677775988`); isolated preview deployment passed for the same commit (run `50677775967`).
+- [x] User acceptance on both phone and Windows: editing the purchase invoice quantity from 1 to 2 changed stock from 1 to 2 and the recent stock movement reflected the adjustment.
+- [x] User confirmed after exit/re-entry that the edited invoice retained the quantity 2.
+- [x] Dashboard count behavior clarified and accepted: “فاکتور خرید امروز” counts distinct non-voided purchase invoices, not item quantities or edits to an existing invoice. Editing the existing invoice correctly leaves the count unchanged; creating a separate purchase invoice increments it.
+- Status: **Closed — automated evidence, preview deployment, and user acceptance on both devices recorded (2026-12-21).**
