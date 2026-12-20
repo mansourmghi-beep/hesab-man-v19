@@ -2,7 +2,7 @@
   "name": "hesab-man-21-atomic-storage-tests",
   "private": true,
   "scripts": {
-    "test:atomic": "node --test tests/atomic-indexeddb.test.cjs tests/stock-ledger-migration.test.cjs tests/purchase-commit-v21.test.cjs tests/app-integration-syntax.test.cjs tests/product-commit-v21.test.cjs"
+    "test:atomic": "node --test tests/atomic-indexeddb.test.cjs tests/stock-ledger-migration.test.cjs tests/purchase-commit-v21.test.cjs tests/app-integration-syntax.test.cjs tests/product-commit-v21.test.cjs tests/sale-commit-v21.test.cjs"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.0.0"
