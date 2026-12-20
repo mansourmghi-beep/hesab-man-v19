@@ -69,3 +69,22 @@ test('editing one return counts quantities already returned on sibling return in
  assert.equal((await all(db,'invoices')).find(x=>x.id===7).items[0].qty,2);
  db.close();
 });
+
+
+test('edit purchase return applies the inverse quantity delta',async()=>{
+ const db=await fixture('life-edit-purchase-return','purchase',8);
+ await seed(db,'invoices',{id:6,type:'purchaseReturn',originalInvoiceId:5,items:[{productId:1,qty:2,price:10}],total:20});
+ await editInvoiceV21(db,6,{type:'purchaseReturn',originalInvoiceId:5,items:[{productId:1,qty:1,price:10}],total:10},'edit-purchase-return');
+ assert.equal((await all(db,'products'))[0].stock,9);
+ assert.equal((await all(db,'stockMovements'))[0].delta,1);
+ assert.equal((await all(db,'invoices')).find(x=>x.id===6).items[0].qty,1);db.close();
+});
+
+test('void sale return is rejected when reversing it would make stock negative',async()=>{
+ const db=await fixture('life-void-sale-return-negative','sale',1);
+ await seed(db,'invoices',{id:6,type:'saleReturn',originalInvoiceId:5,items:[{productId:1,qty:2,price:10}],total:20});
+ await assert.rejects(voidInvoiceV21(db,6,'void-sale-return-negative'));
+ assert.equal((await all(db,'products'))[0].stock,1);
+ assert.equal((await all(db,'invoices')).find(x=>x.id===6).voided,undefined);
+ assert.equal((await all(db,'syncQueue')).length,0);db.close();
+});
