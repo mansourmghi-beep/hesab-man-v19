@@ -55,10 +55,12 @@
       stores.syncQueue = [];
       // A v1 backup did not contain the stock ledger. Preserve the only
       // trustworthy stock snapshot as explicit legacy opening movements.
-      for (const product of stores.products) {
+      for (let productIndex = 0; productIndex < stores.products.length; productIndex += 1) {
+        const product = stores.products[productIndex];
         const quantity = Number(product && product.stock || 0);
         if (quantity !== 0) {
           stores.stockMovements.push({
+            id: productIndex + 1,
             productId: product.id, delta: quantity, movementType: 'opening',
             source: 'legacy-backup-v1', sourceId: String(product.id),
             operationId: 'legacy-backup-v1-opening-' + String(product.id),
