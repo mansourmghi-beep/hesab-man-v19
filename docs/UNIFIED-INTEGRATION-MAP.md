@@ -136,3 +136,13 @@ The product-entry and visible-history changes are integrated in the experimental
 - Repeated operation IDs are idempotent. Sale movements are recorded as negative deltas with invoice references.
 - Added five automated sale tests: successful multi-line deduction, insufficient-stock rollback, missing-product rollback, idempotency, and invalid quantity rejection.
 - This is still a simulated IndexedDB test suite; real iOS Safari and Windows Chrome/PWA testing has not been performed. Returns, invoice edit/void, and the remaining finance reconciliation still need integration.
+
+
+## Atomic return workflow integration (20 Dec 2026)
+
+- Added `src/core/return-commit-v21.js` and connected the existing return form in `index.html`.
+- Sale returns increase stock; purchase returns decrease stock. Both invoice, stock, movement, and idempotency receipt writes share one IndexedDB transaction.
+- Return quantities are checked against the original invoice less all prior returns of the same return type. Purchase returns also cannot make stock negative. Duplicate product lines are aggregated before validation.
+- Added eight automated return workflow tests and extended app integration checks for script load order and service-worker caching. Service-worker cache is now `hesab-man-v26`.
+- GitHub Actions run #54: 51 storage/app tests + 12 financial tests = 63 passed, 0 failed. Run: https://github.com/mansourmghi-beep/hesab-man-v19/actions/runs/50558253254
+- Browser validation on real iOS Safari and Windows Chrome remains outstanding; no public staging link is claimed by this change.
