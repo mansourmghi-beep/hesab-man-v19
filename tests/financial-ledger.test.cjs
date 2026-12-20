@@ -16,6 +16,11 @@ function openDb(name) {
       req.result.createObjectStore('invoices', { keyPath: 'id' });
       req.result.createObjectStore('operationReceipts', { keyPath: 'operationId' });
       req.result.createObjectStore('receipts', { keyPath: 'operationId' });
+      const queue = req.result.createObjectStore('syncQueue', { keyPath: 'id', autoIncrement: true });
+      queue.createIndex('byOperationId', 'operationId', { unique: true });
+      queue.createIndex('byStatus', 'status');
+      queue.createIndex('byCreatedAt', 'createdAt');
+      queue.createIndex('byEntity', 'entityKey');
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
