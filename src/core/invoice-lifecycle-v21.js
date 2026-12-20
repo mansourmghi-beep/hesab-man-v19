@@ -18,16 +18,21 @@
   return map;
  }
  function signFor(type){if(type==='sale')return -1;if(type==='purchase')return 1;throw new TypeError('Only sale and purchase invoices can be changed');}
- function paidFromDocs(docs,invoice){
+ function paidFromDocs(docs,invoice,checks=[]){
   if(!docs.length)return Number(invoice.paidAmount||0);
-  return docs.filter(d=>!d.voided&&(d.method!=='check'||d.checkStatus==='passed'||d.status==='passed'))
-   .reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
+  return docs.filter(d=>{
+   if(d.voided)return false;
+   if(d.method!=='check'&&d.checkId==null)return true;
+   const linked=d.checkId==null?null:checks.find(ch=>Number(ch.id)===Number(d.checkId));
+   const status=linked?linked.status:(d.checkStatus||d.status);
+   return status==='paid'||status==='passed';
+  }).reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
  }
  function lifecycle(db,kind,invoiceId,replacement,operationId){
   if(typeof runAtomic!=='function')return Promise.reject(new Error('Atomic IndexedDB helper unavailable'));
   if(!operationId||typeof operationId!=='string')return Promise.reject(new TypeError('operationId is required'));
   let output={invoiceId,duplicate:false};
-  const stores=['products','invoices','stockMovements','operationReceipts','paymentDocuments'];
+  const stores=['products','invoices','stockMovements','operationReceipts','paymentDocuments','checks'];
   return runAtomic(db,stores,(s,tx)=>{
    const receipt=s.operationReceipts.get(operationId);
    receipt.onsuccess=()=>{
@@ -56,7 +61,9 @@
       docsReq.onsuccess=()=>{
        const docs=docsReq.result.filter(d=>Number(d.invoiceId)===Number(invoiceId));
        if(kind==='void'&&docs.some(d=>!d.voided)){tx.abort();return;}
-       const paid=paidFromDocs(docs,old);
+       const checksReq=s.checks.getAll();
+       checksReq.onsuccess=()=>{
+       const paid=paidFromDocs(docs,old,checksReq.result);
        if(kind==='edit'&&Number(replacement.total||0)+0.0001<paid){tx.abort();return;}
        const target=kind==='edit'?after:new Map();
        const ids=new Set([...before.keys(),...target.keys()]);
@@ -86,6 +93,8 @@
        };
        if(!ids.size){commit();return;}
        for(const id of ids){const get=s.products.get(id);get.onsuccess=()=>{if(get.result)found.set(id,get.result);if(--remaining===0)commit();};}
+      };
+       };
       };
      };
     };
