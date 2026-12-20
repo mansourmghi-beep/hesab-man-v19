@@ -6,8 +6,8 @@ const { commitReturnV21 } = require('../src/core/return-commit-v21.js');
 
 function openDb(name) {
   return new Promise((resolve,reject) => {
-    const req=indexedDB.open(name,5);
-    req.onupgradeneeded=()=>{const d=req.result;d.createObjectStore('products',{keyPath:'id',autoIncrement:true});d.createObjectStore('invoices',{keyPath:'id',autoIncrement:true});d.createObjectStore('stockMovements',{keyPath:'id',autoIncrement:true});d.createObjectStore('operationReceipts',{keyPath:'operationId'});};
+    const req=indexedDB.open(name,6);
+    req.onupgradeneeded=()=>{const d=req.result;d.createObjectStore('products',{keyPath:'id',autoIncrement:true});d.createObjectStore('invoices',{keyPath:'id',autoIncrement:true});d.createObjectStore('stockMovements',{keyPath:'id',autoIncrement:true});d.createObjectStore('operationReceipts',{keyPath:'operationId'});const q=d.createObjectStore('syncQueue',{keyPath:'id',autoIncrement:true});q.createIndex('byOperationId','operationId',{unique:true});};
     req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
   });
 }
@@ -23,7 +23,7 @@ test('sale return adds stock and records linked return movement atomically',asyn
  const out=await commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:2}],total:20},'return-sale-1','sale');
  assert.equal((await all(db,'products'))[0].stock,4);const inv=await all(db,'invoices');assert.equal(inv.length,2);
  const m=await all(db,'stockMovements');assert.equal(m[0].delta,2);assert.equal(m[0].originalInvoiceId,10);
- assert.equal((await all(db,'operationReceipts')).length,1);assert.equal(out.duplicate,false);db.close();
+ assert.equal((await all(db,'operationReceipts')).length,1);const q=await all(db,'syncQueue');assert.equal(q.length,1);assert.equal(q[0].operationType,'saleReturn');assert.equal(q[0].entityId,String(out.invoiceId));assert.equal(q[0].payload.originalInvoiceId,10);assert.equal(out.duplicate,false);db.close();
 });
 
 test('purchase return deducts stock and records negative movement',async()=>{
@@ -36,7 +36,7 @@ test('cumulative returns cannot exceed original invoice quantity',async()=>{
  const db=await fixture('v21-return-over-original','sale',2);
  await put(db,'invoices',{id:11,type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:4}]});
  await assert.rejects(commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:2}]},'return-over','sale'));
- assert.equal((await all(db,'products'))[0].stock,2);assert.equal((await all(db,'invoices')).length,2);assert.equal((await all(db,'stockMovements')).length,0);db.close();
+ assert.equal((await all(db,'products'))[0].stock,2);assert.equal((await all(db,'invoices')).length,2);assert.equal((await all(db,'stockMovements')).length,0);assert.equal((await all(db,'syncQueue')).length,0);db.close();
 });
 
 test('purchase return cannot make stock negative',async()=>{
@@ -62,7 +62,7 @@ test('same return operation is idempotent',async()=>{
  const inv={type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:2}]};
  const a=await commitReturnV21(db,inv,'return-same','sale'),b=await commitReturnV21(db,inv,'return-same','sale');
  assert.equal(b.duplicate,true);assert.equal(b.invoiceId,a.invoiceId);assert.equal((await all(db,'products'))[0].stock,2);
- assert.equal((await all(db,'invoices')).length,2);assert.equal((await all(db,'stockMovements')).length,1);db.close();
+ assert.equal((await all(db,'invoices')).length,2);assert.equal((await all(db,'stockMovements')).length,1);assert.equal((await all(db,'syncQueue')).length,1);db.close();
 });
 
 test('duplicate product lines are aggregated before return limit validation',async()=>{
