@@ -1,15 +1,20 @@
 (function (root, factory) {
   let atomicApi = root && root.HesabManAtomicIndexedDB;
-  if (typeof module === 'object' && module.exports) atomicApi = require('./atomic-indexeddb.js');
-  const api = factory(atomicApi);
+  let outboxApi = root && root.HesabManSyncOutbox;
+  if (typeof module === 'object' && module.exports) {
+    atomicApi = require('./atomic-indexeddb.js');
+    outboxApi = require('./sync-outbox-v21.js');
+  }
+  const api = factory(atomicApi, outboxApi);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.HesabManReturnCommit = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi) {
   'use strict';
   const { runAtomic } = atomicApi || {};
 
   function commitReturnV21(db, invoice, operationId, returnKind) {
     if (typeof runAtomic !== 'function') return Promise.reject(new Error('Atomic IndexedDB helper is unavailable'));
+    if (!outboxApi || typeof outboxApi.enqueue !== 'function') return Promise.reject(new Error('Sync outbox is unavailable'));
     if (!['sale', 'purchase'].includes(returnKind)) return Promise.reject(new TypeError('returnKind must be sale or purchase'));
     const expectedType = returnKind;
     const returnType = returnKind === 'sale' ? 'saleReturn' : 'purchaseReturn';
@@ -29,7 +34,7 @@
     }
 
     const result = { invoiceId: null, duplicate: false };
-    return runAtomic(db, ['products', 'invoices', 'stockMovements', 'operationReceipts'], stores => {
+    return runAtomic(db, ['products', 'invoices', 'stockMovements', 'operationReceipts', 'syncQueue'], stores => {
       const receiptRequest = stores.operationReceipts.get(operationId);
       receiptRequest.onsuccess = () => {
         if (receiptRequest.result) {
@@ -85,7 +90,8 @@
               product.stock = Number(product.stock || 0) + (returnKind === 'sale' ? qty : -qty);
               stores.products.put(product);
             }
-            const addInvoice = stores.invoices.add({ ...invoice, type: returnType, operationId });
+            const invoiceToSave = { ...invoice, type: returnType, operationId, syncRevision: 1 };
+            const addInvoice = stores.invoices.add(invoiceToSave);
             addInvoice.onsuccess = () => {
               const invoiceId = addInvoice.result;
               result.invoiceId = invoiceId;
@@ -97,6 +103,11 @@
                   operationId, createdAt: new Date().toISOString(), note: 'Return invoice stock movement'
                 });
               }
+              outboxApi.enqueue(stores.syncQueue, {
+                operationId, entityType: 'invoice', entityId: invoiceId,
+                operationType: returnType, payload: { ...invoiceToSave, id: invoiceId },
+                baseRevision: 0, localRevision: 1
+              });
               stores.operationReceipts.add({
                 operationId, operationType: returnType, invoiceId,
                 originalInvoiceId: invoice.originalInvoiceId, createdAt: new Date().toISOString()
