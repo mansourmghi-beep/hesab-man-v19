@@ -68,3 +68,14 @@ test('deleting an independent party payment does not modify invoices',async()=>{
  assert.equal((await all(db,'syncQueue')).length,2);
  db.close();
 });
+
+test('creating an independent party payment is atomic and queued',async()=>{
+ const db=await fixture('party-payment-create',true);
+ const api=require('../src/core/financial-ledger-v21.js');
+ const result=await api.upsertPaymentDocumentAtomic(db,null,{kind:'partyPayment',partyId:7,direction:'pay',amount:45,method:'cash',invoiceId:null,invoiceType:'purchase'},'party-payment-create-op');
+ assert.ok(result.paymentId);
+ const doc=await read(db,'paymentDocuments',result.paymentId);assert.equal(doc.kind,'partyPayment');assert.equal(doc.amount,45);
+ assert.equal((await all(db,'invoices')).length,0);
+ const q=await all(db,'syncQueue');assert.equal(q.length,1);assert.equal(q[0].operationType,'payment-create');
+ db.close();
+});
