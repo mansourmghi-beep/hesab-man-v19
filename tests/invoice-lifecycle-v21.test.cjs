@@ -61,6 +61,7 @@ test('void purchase return restores stock',async()=>{
 
 test('editing one return counts quantities already returned on sibling return invoices',async()=>{
  const db=await fixture('life-edit-return-siblings','sale',5);
+ await seed(db,'invoices',{id:5,type:'sale',items:[{productId:1,qty:5,price:10}],total:50});
  await seed(db,'invoices',{id:6,type:'saleReturn',originalInvoiceId:5,items:[{productId:1,qty:2,price:10}],total:20});
  await seed(db,'invoices',{id:7,type:'saleReturn',originalInvoiceId:5,items:[{productId:1,qty:2,price:10}],total:20});
  await assert.rejects(editInvoiceV21(db,7,{type:'saleReturn',originalInvoiceId:5,items:[{productId:1,qty:4,price:10}],total:40},'edit-return-siblings'));
