@@ -1589,32 +1589,6 @@
       else closeModal();
     }
 
-    async function addInvoicePaymentDocs(inv,prefix) {
-      const method=inv.payMethod;
-      if(method==='credit') {
-        const paid=Number(inv.paidAmount||0); await put('invoices',inv);
-        if(paid>0) {
-          const receiptMethod=inv.initialReceiptMethod||'cash';
-          const doc={...ensurePaymentForInvoice({...inv,payMethod:receiptMethod,paidAmount:paid}),amount:paid,method:receiptMethod,info:inv.payInfo||'',pendingSettlement:paid<Number(inv.total||0),note:'بیعانه هنگام ثبت فاکتور'};
-          await add('paymentDocuments',doc);
-        }
-        return;
-      }
-      if(method==='mixed'){
-        const cash=Number(document.getElementById(prefix+'-mixed-cash')?.value||0);
-        const chk=Number(document.getElementById(prefix+'-mixed-check')?.value||0);
-        if(cash<0||chk<0) throw new Error('مبالغ ترکیبی معتبر نیستند');
-        inv.paidAmount=cash+chk;
-        await put('invoices',inv);
-        if(cash>0) await add('paymentDocuments',{...ensurePaymentForInvoice({...inv,payMethod:'cash',paidAmount:cash}),method:'cash',amount:cash});
-        if(chk>0) await add('paymentDocuments',{...ensurePaymentForInvoice({...inv,payMethod:'check',paidAmount:chk}),method:'check',amount:chk,checkNum:document.getElementById(prefix+'-check-num')?.value||'',checkDue:document.getElementById(prefix+'-check-due')?.value||''});
-        return;
-      }
-      const paid=Number(inv.paidAmount||0);
-      if(paid>0) await add('paymentDocuments',{...ensurePaymentForInvoice(inv),pendingSettlement:inv.type==='sale' && paid < Number(inv.total||0)});
-      else { inv.paidAmount=0; await put('invoices',inv); }
-    }
-
     async function savePurchaseInvoice() {
       if (purchaseSaveInProgress) return toast('فاکتور در حال ثبت است');
       const partyId = document.getElementById('purchase-party')?.value;
