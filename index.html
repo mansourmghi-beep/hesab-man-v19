@@ -742,6 +742,7 @@
   <script src="src/core/sale-commit-v21.js"></script>
   <script src="src/core/return-commit-v21.js"></script>
   <script src="src/core/invoice-lifecycle-v21.js"></script>
+  <script src="src/core/party-ledger-v21.js"></script>
   <script>
     // ========== Local app access password ==========
     // Password verifier only; business records remain in the existing IndexedDB format.
@@ -2054,66 +2055,9 @@
     }
 
     function partyAccountData(party) {
-      const isSupplier = party.type === 'supplier';
-      const isCustomer = party.type === 'customer';
-      const entries = [];
-      for (const inv of invoices) {
-        if (Number(inv.partyId) !== Number(party.id)) continue;
-        let amount = Number(inv.total || 0);
-        let kind = invoiceKindLabel(inv.type);
-        let signed = 0;
-        if (isSupplier) {
-          if (inv.type === 'purchase') signed = amount;
-          else if (inv.type === 'purchaseReturn') signed = -amount;
-        } else if (isCustomer) {
-          if (inv.type === 'sale') signed = amount;
-          else if (inv.type === 'saleReturn') signed = -amount;
-        } else {
-          if (inv.type === 'purchase') signed = amount;
-          else if (inv.type === 'purchaseReturn') signed = -amount;
-          else if (inv.type === 'sale') signed = amount;
-          else if (inv.type === 'saleReturn') signed = -amount;
-        }
-        if (signed !== 0) entries.push({
-          date: Number(inv.date || 0), signed, title: kind,
-          ref: `فاکتور ${inv.invoiceNumber || inv.id}`, invoiceId: inv.id,
-          amount: Math.abs(signed), note: inv.note || '', source:'invoice'
-        });
-      }
-      for (const doc of paymentDocuments) {
-        if (Number(doc.partyId) !== Number(party.id)) continue;
-        if (doc.kind === 'partyPayment') {
-          const amount=Number(doc.amount||0);
-          if(amount) entries.push({
-            date:Number(doc.date||0),
-            signed:party.type==='supplier' ? (doc.direction==='pay'?-amount:amount) :
-              party.type==='customer' ? (doc.direction==='receive'?-amount:amount) :
-              (doc.direction==='pay'?-amount:amount),
-            title:doc.direction==='receive'?'دریافت وجه از طرف‌حساب':'پرداخت به طرف‌حساب',
-            ref:'سند مستقل', amount, note:doc.note||doc.info||'',
-            method:paymentMethodLabel(doc.method), source:'payment'
-          });
-          continue;
-        }
-        const inv = invoices.find(x => Number(x.id) === Number(doc.invoiceId));
-        if (!inv) continue;
-        const relevant = isSupplier ? inv.type === 'purchase' : isCustomer ? inv.type === 'sale' : ['purchase','sale'].includes(inv.type);
-        if (!relevant) continue;
-        const amount = Number(doc.amount || 0);
-        if (!amount) continue;
-        entries.push({
-          date: Number(doc.date || inv.date || 0),
-          signed: -amount,
-          title: isSupplier ? 'پرداخت به تأمین‌کننده' : 'دریافت از مشتری',
-          ref: `سند پرداخت فاکتور ${inv.invoiceNumber || inv.id}`,
-          invoiceId: inv.id, amount, note: doc.note || doc.info || '',
-          method: paymentMethodLabel(doc.method), source:'payment'
-        });
-      }
-      entries.sort((a,b)=>a.date-b.date || (a.source==='invoice'?-1:1));
-      let balance=0;
-      for (const e of entries) { balance += e.signed; e.runningBalance=balance; }
-      return {entries,balance,isSupplier,isCustomer};
+      return window.HesabManPartyLedger.computePartyAccountData(
+        party, invoices, paymentDocuments, checks
+      );
     }
 
     function partyBalanceText(party, balance) {
