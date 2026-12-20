@@ -37,3 +37,14 @@ test('v21 app uses the v5 database and the service worker caches its modules', (
     assert.ok(sw.includes(asset), 'service worker cache is missing ' + asset);
   }
 });
+
+test('v21 backup module loads before the app and replaces destructive legacy import flow', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  const sw = fs.readFileSync('sw.js', 'utf8');
+  assert.ok(html.includes('src/core/backup-v21.js'));
+  assert.ok(sw.includes('backup-v21.js'));
+  assert.match(html, /HesabManBackupV21\.exportBackup\(db\)/);
+  assert.match(html, /HesabManBackupV21\.restoreBackupAtomic\(db, data\)/);
+  assert.match(html, /اطلاعات قبلی دستگاه حفظ شد/);
+  assert.doesNotMatch(html, /\/\/ clear and re-import/);
+});
