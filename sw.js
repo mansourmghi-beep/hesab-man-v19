@@ -1,4 +1,4 @@
-const CACHE = 'hesab-man-v24';
+const CACHE = 'hesab-man-v25';
 const ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const ASSETS = [
   './src/core/stock-ledger-migration.js',
   './src/core/purchase-commit-v21.js',
   './src/core/product-commit-v21.js',
+  './src/core/sale-commit-v21.js',
   './manifest.json',
   './apple-touch-icon.png',
   './icon.svg',
