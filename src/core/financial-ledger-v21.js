@@ -87,13 +87,17 @@
       const baseRevision=Number.isInteger(old?.syncRevision)?old.syncRevision:0;
       const localRevision=baseRevision+1;
       const updated={...doc,syncRevision:localRevision};
-      if(old)stores.paymentDocuments.put(updated);
-      else {const addReq=stores.paymentDocuments.add(updated);addReq.onsuccess=()=>{updated.id=addReq.result;};}
-      const checkReq=updated.checkId==null?null:stores.checks.get(Number(updated.checkId));
-      if(checkReq)checkReq.onsuccess=()=>{if(checkReq.result)stores.checks.put({...checkReq.result,amount:updated.amount,number:updated.checkNum||updated.info||checkReq.result.number});};
-      result={paymentId:updated.id??null,invoiceId:invoice?.id??null};
-      stores.operationReceipts.put({operationId,paymentId:updated.id??null,invoiceId:invoice?.id??null});
-      enqueue(stores.syncQueue,{operationId,entityType:'paymentDocument',entityId:updated.id??('new-'+operationId),operationType:old?'payment-edit':'payment-create',baseRevision,localRevision,payload:{paymentDocument:updated,invoice}});
+      const persist=()=>{
+       result={paymentId:updated.id??null,invoiceId:invoice?.id??null};
+       stores.operationReceipts.put({operationId,paymentId:updated.id??null,invoiceId:invoice?.id??null});
+       enqueue(stores.syncQueue,{operationId,entityType:'paymentDocument',entityId:updated.id??('new-'+operationId),operationType:old?'payment-edit':'payment-create',baseRevision,localRevision,payload:{paymentDocument:updated,invoice}});
+      };
+      if(old) {stores.paymentDocuments.put(updated);persist();}
+      else {const addReq=stores.paymentDocuments.add(updated);addReq.onsuccess=()=>{updated.id=addReq.result;persist();};}
+      if(updated.checkId!=null){
+       const checkReq=stores.checks.get(Number(updated.checkId));
+       checkReq.onsuccess=()=>{if(checkReq.result)stores.checks.put({...checkReq.result,amount:updated.amount,number:updated.checkNum||updated.info||checkReq.result.number});};
+      }
      };
      if(doc.invoiceId==null){finish(null);return;}
      const invReq=stores.invoices.get(doc.invoiceId);
