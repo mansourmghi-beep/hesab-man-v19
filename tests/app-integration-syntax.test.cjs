@@ -53,3 +53,26 @@ test('v21 backup module loads before the app and replaces destructive legacy imp
   assert.match(html, /اطلاعات قبلی دستگاه حفظ شد/);
   assert.doesNotMatch(html, /\/\/ clear and re-import/);
 });
+
+
+test('invoice center exposes four independent invoice lists and keeps purchase lists protected', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.match(html, /data-page="invoices"/);
+  for (const kind of ['sale', 'purchase', 'saleReturn', 'purchaseReturn']) {
+    assert.ok(html.includes('id="invoicePanel-' + kind + '"'), 'missing invoice panel ' + kind);
+    assert.ok(html.includes('id="invoiceTab-' + kind + '"'), 'missing invoice tab ' + kind);
+    assert.ok(html.includes('id="reportInvoices-' + kind + '"'), 'missing invoice list ' + kind);
+  }
+  assert.match(html, /function setInvoiceTab\(type\)/);
+  assert.match(html, /\['purchase','purchaseReturn'\]\.includes\(type\)&&!purchaseReportsUnlocked/);
+  assert.match(html, /let arr=invoices\.filter\(i=>i\.type===type\)/);
+  assert.doesNotMatch(html, /id="reportPurchasesPanel"/);
+});
+
+test('historical invoice rows resolve the current product name and stock movement shows resulting stock', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.match(html, /function invoiceItemDisplayName\(item\)/);
+  assert.match(html, /escapeCategoryHtml\(invoiceItemDisplayName\(it\)\)/);
+  assert.match(html, /موجودی: \$\{currentStock\.toLocaleString\('fa-IR'\)\}/);
+  assert.match(html, /تغییر: \$\{qty>0\? '\+' : ''\}/);
+});
