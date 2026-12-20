@@ -720,16 +720,6 @@
       </div>
       <div class="card"><div class="section-title" style="margin-top:0">هزینه‌های ثبت‌شده</div><div id="storeExpensesList"></div></div>
     </div>
-    <div id="reportPurchasesPanel" class="hidden">
-      <div id="purchaseReportLock" class="card"><p class="text-muted">فاکتورهای خرید محرمانه هستند و برای مشاهده رمز چهاررقمی لازم است.</p><button class="btn btn-primary btn-block" onclick="unlockPurchaseReports()">نمایش فاکتورهای خرید</button></div>
-      <div id="purchaseReportUnlocked" class="hidden"><div class="card" style="padding:10px"><button class="btn btn-outline btn-block" onclick="lockPurchaseReports()">مخفی کردن فاکتورهای خرید</button></div>
-      <div class="card">
-        <div class="section-title" style="margin-top:0">فاکتورهای خرید و برگشت از خرید</div>
-        <input type="text" class="search-box" id="invoicePurchasesSearch" placeholder="جستجوی نام تأمین‌کننده یا شماره فاکتور..." oninput="renderInvoiceReport('purchase')" />
-        <select id="invoicePurchasesSort" onchange="renderInvoiceReport('purchase')"><option value="new">جدیدترین ابتدا</option><option value="old">قدیمی‌ترین ابتدا</option><option value="high">بیشترین مبلغ</option><option value="low">کمترین مبلغ</option></select>
-        <div id="reportPurchases"></div>
-      </div></div>
-    </div>
   </div>
 
   <!-- About / Version -->
