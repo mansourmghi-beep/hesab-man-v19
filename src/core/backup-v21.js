@@ -8,7 +8,7 @@
   const STORE_NAMES = [
     'products', 'parties', 'invoices', 'checks', 'staffNotes',
     'paymentDocuments', 'staffPersonalExpenses', 'storeExpenses',
-    'stockMovements', 'operationReceipts'
+    'stockMovements', 'operationReceipts', 'syncQueue'
   ];
   const LEGACY_ARRAY_STORES = [
     'products', 'parties', 'invoices', 'checks', 'staffNotes',
@@ -33,9 +33,10 @@
 
   function normalizeBackup(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new TypeError('Invalid backup document');
-    if (input.schemaVersion === 2 && input.stores && typeof input.stores === 'object') {
+    if ((input.schemaVersion === 2 || input.schemaVersion === 3) && input.stores && typeof input.stores === 'object') {
       const stores = {};
       for (const name of STORE_NAMES) {
+        if (name === 'syncQueue' && input.stores[name] === undefined && input.schemaVersion === 2) { stores[name] = []; continue; }
         if (!Array.isArray(input.stores[name])) throw new TypeError('Missing or invalid store: ' + name);
         stores[name] = input.stores[name];
       }
@@ -51,6 +52,7 @@
       }
       stores.stockMovements = [];
       stores.operationReceipts = [];
+      stores.syncQueue = [];
       // A v1 backup did not contain the stock ledger. Preserve the only
       // trustworthy stock snapshot as explicit legacy opening movements.
       for (const product of stores.products) {
@@ -97,8 +99,8 @@
     await done;
     return {
       app: 'HesabMan',
-      schemaVersion: 2,
-      databaseVersion: 5,
+      schemaVersion: 3,
+      databaseVersion: 6,
       exportedAt: new Date().toISOString(),
       stores
     };
