@@ -65,6 +65,6 @@ test('deleting an independent party payment does not modify invoices',async()=>{
  await require('../src/core/financial-ledger-v21.js').deletePaymentDocumentAtomic(db,11,'payment-delete-independent-op');
  assert.equal(await read(db,'paymentDocuments',11),undefined);
  assert.equal((await all(db,'invoices')).length,0);
- assert.equal((await all(db,'syncQueue')).length,1);
+ assert.equal((await all(db,'syncQueue')).length,2);
  db.close();
 });
