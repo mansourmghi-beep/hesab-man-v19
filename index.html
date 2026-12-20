@@ -2254,13 +2254,18 @@
       document.getElementById('pd-method').value=d.method||'cash';
     }
     async function savePaymentEdit(id) {
-      const d=paymentDocuments.find(x=>x.id===id), amount=Number(document.getElementById('pd-amount').value), jalali=document.getElementById('pd-date').value.trim(), date=parseJalaliDate(jalali);
-      if(!amount||amount<0)return toast('مبلغ معتبر وارد کنید'); if(!date)return toast('تاریخ شمسی را به شکل ۱۴۰۵/۰۸/۲۱ وارد کنید');
-      d.amount=amount; d.method=document.getElementById('pd-method').value; d.date=date; d.jalaliDate=jalali; const paymentInfo=document.getElementById('pd-info').value; d.checkNum=d.method==='check'?paymentInfo:''; d.info=d.method!=='check'?paymentInfo:''; d.note=document.getElementById('pd-note').value;
-      await put('paymentDocuments',d); paymentDocuments=paymentDocuments.map(x=>Number(x.id)===Number(id)?d:x);
-      const inv=invoices.find(x=>x.id===d.invoiceId); if(inv){inv.paidAmount=paymentDocuments.filter(x=>Number(x.invoiceId)===Number(inv.id)).reduce((sum,x)=>sum+Number(x.amount||0),0);inv.balance=Math.max(0,(inv.total||0)-inv.paidAmount);inv.payMethod=inv.paidAmount<Number(inv.total||0)?'credit':d.method;inv.checkNum=d.method==='check'?d.checkNum:'';inv.payInfo=d.method!=='check'?d.info:'';for(const pd of paymentDocuments.filter(x=>x.invoiceId===inv.id)){pd.pendingSettlement=inv.type==='sale'&&inv.paidAmount<Number(inv.total||0);await put('paymentDocuments',pd);}await put('invoices',inv);}
-      if(d.checkId){const linkedCheck=checks.find(c=>Number(c.id)===Number(d.checkId));if(linkedCheck){linkedCheck.amount=amount;linkedCheck.number=d.checkNum||d.info||linkedCheck.number;linkedCheck.issueDate=d.jalaliDate||dateValueToJalali(d.date);linkedCheck.date=d.date;await put('checks',linkedCheck);}}
-      await loadAll();closeModal();renderPayments();toast('سند پرداختی ویرایش شد');
+      const d=paymentDocuments.find(x=>Number(x.id)===Number(id)); if(!d)return;
+      const amount=Number(document.getElementById('pd-amount').value),jalali=document.getElementById('pd-date').value.trim(),date=parseJalaliDate(jalali);
+      if(!Number.isFinite(amount)||amount<0)return toast('مبلغ معتبر وارد کنید');if(!date)return toast('تاریخ شمسی را به شکل ۱۴۰۵/۰۸/۲۱ وارد کنید');
+      const method=document.getElementById('pd-method').value,paymentInfo=document.getElementById('pd-info').value;
+      const replacement={...d,amount,method,date,jalaliDate:jalali,checkNum:method==='check'?paymentInfo:'',info:method!=='check'?paymentInfo:'',note:document.getElementById('pd-note').value};
+      try{
+        const api=window.HesabManFinancialLedger;
+        if(!api?.upsertPaymentDocumentAtomic)throw new Error('Atomic payment module unavailable');
+        const op='payment-edit-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+        await api.upsertPaymentDocumentAtomic(db,id,replacement,op);
+        await loadAll();closeModal();renderPayments();toast('سند پرداختی ویرایش و در صف همگام‌سازی ثبت شد');
+      }catch(error){console.error('Atomic payment edit failed',error);toast('ویرایش انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
 
     // ========== View / Delete Invoice ==========
@@ -2299,15 +2304,19 @@
       showModal(`<h3>ثبت دریافت بابت فاکتور فروش</h3><div class="text-sm">مبلغ نهایی: ${formatMoney(inv.total)} · دریافتی قبلی: ${formatMoney(inv.paidAmount||0)} · مانده: ${formatMoney(remaining)}</div><label>مبلغ دریافتی جدید</label><input type="number" id="sp-amount" min="1" max="${remaining}" value="${remaining}"><label>روش دریافت</label><select id="sp-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option></select><label>تاریخ شمسی</label><input id="sp-date" value="${jalaliToday()}"><label>توضیح</label><input id="sp-info"><div class="flex"><button class="btn btn-primary flex-1" onclick="saveSalePayment(${id})">ثبت دریافت</button><button class="btn btn-outline" onclick="viewInvoice(${id})">انصراف</button></div>`);
     }
     async function saveSalePayment(id) {
-      const inv=invoices.find(x=>x.id===id); if(!inv||inv.type!=='sale')return;
+      const inv=invoices.find(x=>Number(x.id)===Number(id)); if(!inv||inv.type!=='sale')return;
       const amount=Number(document.getElementById('sp-amount').value), method=document.getElementById('sp-method').value, jalali=document.getElementById('sp-date').value.trim(), date=parseJalaliDate(jalali), info=document.getElementById('sp-info').value.trim();
       const remaining=Math.max(0,Number(inv.total||0)-Number(inv.paidAmount||0));
       if(!Number.isFinite(amount)||amount<=0||amount>remaining)return toast('مبلغ باید بیشتر از صفر و حداکثر برابر مانده فاکتور باشد');
       if(!date)return toast('تاریخ شمسی معتبر وارد کنید');
-      const newPaid=Number(inv.paidAmount||0)+amount; inv.paidAmount=newPaid; inv.balance=Math.max(0,Number(inv.total||0)-newPaid); inv.payMethod=newPaid<Number(inv.total||0)?'credit':method; await put('invoices',inv);
-      await add('paymentDocuments',{...ensurePaymentForInvoice({...inv,paidAmount:amount,payMethod:method,date}),amount,method,info,note:'دریافت تکمیلی',pendingSettlement:newPaid<Number(inv.total||0),date,jalaliDate:jalali,invoiceId:inv.id,invoiceType:'sale'});
-      for(const d of paymentDocuments.filter(x=>x.invoiceId===id)) { d.pendingSettlement=newPaid<Number(inv.total||0); await put('paymentDocuments',d); }
-      await loadAll(); viewInvoice(id); toast(newPaid>=Number(inv.total||0)?'فاکتور تسویه شد و وارد محاسبات مالی شد':'دریافت ثبت شد؛ فاکتور همچنان در انتظار تسویه است');
+      try{
+        const api=window.HesabManFinancialLedger;
+        if(!api?.upsertPaymentDocumentAtomic)throw new Error('Atomic payment module unavailable');
+        const doc={...ensurePaymentForInvoice({...inv,paidAmount:amount,payMethod:method,date}),amount,method,info,note:'دریافت تکمیلی',pendingSettlement:true,date,jalaliDate:jalali,invoiceId:inv.id,invoiceType:'sale'};
+        const op='sale-payment-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+        await api.upsertPaymentDocumentAtomic(db,null,doc,op);
+        await loadAll();viewInvoice(id);toast('دریافت ثبت شد و در صف همگام‌سازی قرار گرفت');
+      }catch(error){console.error('Atomic sale payment failed',error);toast('ثبت دریافت انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
 
     function editInvoice(id) {
