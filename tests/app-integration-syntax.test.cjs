@@ -18,6 +18,8 @@ test('application loads the shared storage modules before its main script', () =
   const html = fs.readFileSync('index.html', 'utf8');
   const atomic = html.indexOf('src/core/atomic-indexeddb.js');
   const migration = html.indexOf('src/core/stock-ledger-migration.js');
+  const syncMigration = html.indexOf('src/core/sync-outbox-migration.js');
+  const syncOutbox = html.indexOf('src/core/sync-outbox-v21.js');
   const purchase = html.indexOf('src/core/purchase-commit-v21.js');
   const product = html.indexOf('src/core/product-commit-v21.js');
   const sale = html.indexOf('src/core/sale-commit-v21.js');
@@ -26,14 +28,14 @@ test('application loads the shared storage modules before its main script', () =
   const partyLedger = html.indexOf('src/core/party-ledger-v21.js');
   const financialLedger = html.indexOf('src/core/financial-ledger-v21.js');
   const inline = html.indexOf('<script>');
-  assert.ok(atomic >= 0 && migration > atomic && purchase > migration && product > purchase && sale > product && returns > sale && lifecycle > returns && partyLedger > lifecycle && financialLedger > partyLedger && inline > financialLedger);
+  assert.ok(atomic >= 0 && migration > atomic && syncMigration > migration && syncOutbox > syncMigration && purchase > syncOutbox && product > purchase && sale > product && returns > sale && lifecycle > returns && partyLedger > lifecycle && financialLedger > partyLedger && inline > financialLedger);
 });
 
 test('v21 app uses the v5 database and the service worker caches its modules', () => {
   const html = fs.readFileSync('index.html', 'utf8');
   const sw = fs.readFileSync('sw.js', 'utf8');
-  assert.match(html, /const DB_VERSION = 5;/);
-  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js']) {
+  assert.match(html, /const DB_VERSION = 6;/);
+  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'sync-outbox-migration.js', 'sync-outbox-v21.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js']) {
     assert.ok(sw.includes(asset), 'service worker cache is missing ' + asset);
   }
 });
