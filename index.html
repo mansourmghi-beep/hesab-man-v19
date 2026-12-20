@@ -744,6 +744,7 @@
   <script src="src/core/invoice-lifecycle-v21.js"></script>
   <script src="src/core/party-ledger-v21.js"></script>
   <script src="src/core/financial-ledger-v21.js"></script>
+  <script src="src/core/backup-v21.js"></script>
   <script>
     // ========== Local app access password ==========
     // Password verifier only; business records remain in the existing IndexedDB format.
@@ -2388,54 +2389,40 @@
 
     // ========== Backup ==========
     async function exportBackup() {
-      const data = {
-        version: 1,
-        exportedAt: new Date().toISOString(),
-        products,
-        parties,
-        invoices,
-        checks,
-        staffNotes,
-        staffPersonalExpenses,
-        storeExpenses,
-        paymentDocuments
-      };
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `hesab-man-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast('بک‌آپ دانلود شد');
+      try {
+        if (!window.HesabManBackupV21?.exportBackup) throw new Error('Backup module unavailable');
+        const data = await window.HesabManBackupV21.exportBackup(db);
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `hesab-man-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast('بک‌آپ کامل دستگاه دانلود شد');
+      } catch (err) {
+        console.error('Backup export failed', err);
+        toast('ساخت بک‌آپ ناموفق بود؛ اطلاعات دستگاه تغییر نکرد');
+      }
     }
 
     async function importBackup(e) {
       const file = e.target.files[0];
       if (!file) return;
       try {
+        if (file.size > 25 * 1024 * 1024) throw new Error('حجم فایل بک‌آپ بیش از ۲۵ مگابایت است');
         const text = await file.text();
         const data = JSON.parse(text);
-        if (!data.products) throw new Error('فایل نامعتبر');
-        // clear and re-import
-        for (const storeName of ['products', 'parties', 'invoices', 'checks', 'staffNotes', 'staffPersonalExpenses', 'storeExpenses', 'paymentDocuments']) {
-          const all = await getAll(storeName);
-          for (const item of all) await remove(storeName, item.id);
-        }
-        for (const p of (data.products || [])) await add('products', p);
-        for (const p of (data.parties || [])) await add('parties', p);
-        for (const i of (data.invoices || [])) await add('invoices', i);
-        for (const c of (data.checks || [])) await add('checks', c);
-        for (const s of (data.staffNotes || [])) await add('staffNotes', s);
-        for (const x of (data.staffPersonalExpenses || [])) await add('staffPersonalExpenses', x);
-        for (const x of (data.storeExpenses || [])) await add('storeExpenses', x);
-        for (const d of (data.paymentDocuments || [])) await add('paymentDocuments', d);
+        if (!window.HesabManBackupV21?.restoreBackupAtomic) throw new Error('Backup module unavailable');
+        window.HesabManBackupV21.validateBackup(data);
+        if (!confirm('بازیابی، اطلاعات فعلی این دستگاه را با اطلاعات فایل جایگزین می‌کند. ابتدا از دستگاه فعلی بک‌آپ بگیرید. ادامه می‌دهید؟')) return;
+        const result = await window.HesabManBackupV21.restoreBackupAtomic(db, data);
         await loadAll();
-        toast('بازیابی با موفقیت انجام شد');
+        toast(`بازیابی امن انجام شد؛ ${result.restoredRecords} رکورد از ${result.restoredStores} بخش`);
         showPage('dashboard');
       } catch (err) {
-        toast('خطا در خواندن فایل');
-        console.error(err);
+        console.error('Backup restore failed', err);
+        toast('بازیابی انجام نشد؛ اطلاعات قبلی دستگاه حفظ شد');
       }
       e.target.value = '';
     }
