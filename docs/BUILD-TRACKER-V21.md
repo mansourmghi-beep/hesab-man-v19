@@ -87,6 +87,10 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 ### 2.1 ثبت فاکتور خرید و افزایش موجودی
 - [x] Existing implementation: purchase checkout calls `commitPurchaseV21`; invoice, product stock increments, purchase stock movements, payment documents, operation receipt, and sync outbox entry are written in one IndexedDB transaction.
 - [x] Existing automated evidence: `tests/purchase-commit-v21.test.cjs` covers atomic successful purchase, missing-product rollback, idempotent retry, and invalid quantity rejection. Existing successful CI evidence is retained; no unchanged tests rerun.
-- [ ] User acceptance in preview: on both phone and Windows, create a fresh zero-stock test product, register a purchase invoice for it, and verify invoice persistence, exact stock increase, and visible purchase movement after re-entry.
-- Status: **Implemented; existing automated evidence available; awaiting user acceptance.**
+- [x] User acceptance in preview: user registered a purchase invoice for quantity 1 on both phone and Windows; stock changed from 0 to 1 on each device.
+- [x] User acceptance in preview: invoice persisted after exit/re-entry, purchase movement was visible in the stock ledger, and stock remained exactly 1 (no duplicate increase) on both devices.
+- Status: **Closed — implementation, existing automated evidence, and user acceptance recorded (2026-12-21).**
 
+
+
+- 2026-12-21 — Subsection 2.1 ثبت فاکتور خرید و افزایش موجودی accepted by user on both phone and Windows: quantity 1 increased stock from 0 to 1; invoice and movement persisted after re-entry; stock did not increase again. Closed.
