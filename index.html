@@ -2181,14 +2181,14 @@
       const method=document.getElementById('pt-method').value;
       const info=document.getElementById('pt-info').value.trim();
       const note=document.getElementById('pt-note').value.trim();
-      await add('paymentDocuments',{
-        kind:'partyPayment',partyId:Number(partyId),partyName:party.name,
-        direction,amount,method,date,jalaliDate:jalali,info,note,
-        invoiceId:null,invoiceType:party.type==='customer'?'sale':'purchase'
-      });
-      await loadAll();
-      openPartyLedger(partyId);
-      toast('گردش مالی ثبت شد');
+      try {
+        const api=window.HesabManFinancialLedger;
+        if(!api?.upsertPaymentDocumentAtomic)throw new Error('Atomic payment module unavailable');
+        const doc={kind:'partyPayment',partyId:Number(partyId),partyName:party.name,direction,amount,method,date,jalaliDate:jalali,info,note,invoiceId:null,invoiceType:party.type==='customer'?'sale':'purchase'};
+        const op='party-payment-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+        await api.upsertPaymentDocumentAtomic(db,null,doc,op);
+        await loadAll();openPartyLedger(partyId);toast('گردش مالی ثبت و در صف همگام‌سازی قرار گرفت');
+      } catch(error) { console.error('Atomic party transaction failed',error);toast('ثبت گردش مالی انجام نشد؛ اطلاعات قبلی حفظ شد'); }
     }
 
     function renderInvoiceReport(type) {
