@@ -146,3 +146,14 @@ The product-entry and visible-history changes are integrated in the experimental
 - Added eight automated return workflow tests and extended app integration checks for script load order and service-worker caching. Service-worker cache is now `hesab-man-v26`.
 - GitHub Actions run #54: 51 storage/app tests + 12 financial tests = 63 passed, 0 failed. Run: https://github.com/mansourmghi-beep/hesab-man-v19/actions/runs/50558253254
 - Browser validation on real iOS Safari and Windows Chrome remains outstanding; no public staging link is claimed by this change.
+
+
+## Atomic invoice edit and void integration (20 Dec 2026)
+
+- Connected the actual invoice edit form to `src/core/invoice-lifecycle-v21.js`; only stock deltas are applied, with invoice, products, movement ledger, payment-document balance updates, and operation receipt committed in one transaction.
+- Edit validation preserves paid amounts, counts only eligible cash/settled-check documents, prevents the invoice total dropping below recognized payments, and prevents quantities falling below already-returned quantities.
+- Replaced physical invoice deletion for sale/purchase invoices with soft void. Original invoice history remains, compensating stock movement is written, and voided invoices are excluded from the sales/purchase report and dashboard totals. Voiding is refused if active linked payments or return invoices exist, or if stock would become negative.
+- Return invoices are not physically deletable through this action; their audit trail is preserved.
+- Service worker cache: `hesab-man-v27`.
+- GitHub Actions run #63: 60 storage/app tests + 12 financial tests = 72 passed, 0 failed. https://github.com/mansourmghi-beep/hesab-man-v19/actions/runs/50559522948
+- Browser validation on real iOS Safari and Windows Chrome remains outstanding; no public staging link is claimed.
