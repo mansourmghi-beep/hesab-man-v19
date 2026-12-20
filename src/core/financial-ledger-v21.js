@@ -122,5 +122,55 @@
   }).then(()=>result);
  }
 
- return {setCheckStatusAtomic,upsertPaymentDocumentAtomic,recomputeInvoice,recognized};
+
+ function deletePaymentDocumentAtomic(db,paymentId,operationId){
+  if(paymentId==null||!operationId)return Promise.reject(new TypeError('Payment id and operationId are required'));
+  let result;
+  return runAtomic(db,['paymentDocuments','invoices','checks','operationReceipts','syncQueue'],stores=>{
+   const receipt=stores.operationReceipts.get(operationId);
+   receipt.onsuccess=()=>{
+    if(receipt.result){result={...receipt.result,duplicate:true};return;}
+    const docReq=stores.paymentDocuments.get(Number(paymentId));
+    docReq.onsuccess=()=>{
+     const doc=docReq.result;
+     if(!doc||doc.voided){stores.paymentDocuments.transaction.abort();return;}
+     const commit=(invoice,check)=>{
+      stores.paymentDocuments.delete(Number(paymentId));
+      if(check)stores.checks.delete(Number(check.id));
+      const baseRevision=Number.isInteger(doc.syncRevision)?doc.syncRevision:0;
+      const localRevision=baseRevision+1;
+      const checkRevision=check?(Number.isInteger(check.syncRevision)?check.syncRevision:0)+1:null;
+      const savedInvoice=invoice||null;
+      result={paymentId:Number(paymentId),invoiceId:savedInvoice?.id??null,checkId:check?.id??null};
+      stores.operationReceipts.put({operationId,paymentId:Number(paymentId),invoiceId:savedInvoice?.id??null,operationType:'payment-delete'});
+      enqueue(stores.syncQueue,{operationId,entityType:'paymentDocument',entityId:Number(paymentId),operationType:'payment-delete',baseRevision,localRevision,payload:{id:Number(paymentId),deleted:true,syncRevision:localRevision,invoice:savedInvoice,deletedCheck:check?{id:Number(check.id),deleted:true,syncRevision:checkRevision}:null}});
+      if(check)enqueue(stores.syncQueue,{operationId:operationId+'-check-delete',entityType:'check',entityId:Number(check.id),operationType:'check-delete',baseRevision:Number.isInteger(check.syncRevision)?check.syncRevision:0,localRevision:checkRevision,payload:{id:Number(check.id),deleted:true,syncRevision:checkRevision}});
+     };
+     const checkReq=doc.checkId==null?null:stores.checks.get(Number(doc.checkId));
+     const afterCheck=check=>{
+      if(doc.invoiceId==null){commit(null,check||null);return;}
+      const invReq=stores.invoices.get(Number(doc.invoiceId));
+      invReq.onsuccess=()=>{
+       if(!invReq.result){stores.invoices.transaction.abort();return;}
+       const docsReq=stores.paymentDocuments.getAll();
+       docsReq.onsuccess=()=>{
+        const checksReq=stores.checks.getAll();
+        checksReq.onsuccess=()=>{
+         try{
+          const docs=docsReq.result.filter(d=>Number(d.id)!==Number(paymentId));
+          const checks=checksReq.result.filter(c=>!check||Number(c.id)!==Number(check.id));
+          commit(recomputeInvoice(invReq.result,docs,checks),check||null);
+         }catch(_){stores.invoices.transaction.abort();}
+        };
+       };
+      };
+     };
+     if(checkReq)checkReq.onsuccess=()=>afterCheck(checkReq.result||null);
+     else afterCheck(null);
+    };
+   };
+  }).then(()=>result);
+ }
+
+ return {setCheckStatusAtomic,upsertPaymentDocumentAtomic,deletePaymentDocumentAtomic,recomputeInvoice,recognized};
 });
