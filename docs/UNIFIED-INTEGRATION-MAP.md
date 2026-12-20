@@ -126,4 +126,4 @@ The migration and purchase write path are integrated and pass automated tests. T
 - Updated the PWA cache to `hesab-man-v24` and included the product service.
 - Added three focused tests for product creation/opening stock, manual adjustment and idempotency.
 
-The product-entry and visible-history changes are integrated in the experimental branch. The new full CI run for these latest product changes is pending verification; do not treat them as accepted until that run passes and a browser staging build is tested.
+The product-entry and visible-history changes are integrated in the experimental branch. GitHub Actions run #40 (run ID `50556991885`) verified the product-entry and visible-history changes: 38 atomic/migration/purchase/product/app-integration tests passed, plus 12 financial tests (50 total, 0 failures). This remains Node + fake-indexeddb verification; a browser staging build and real-device test are still required.
