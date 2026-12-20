@@ -44,8 +44,8 @@ This checklist is the persistent completion ledger for the user-approved, one-su
 ### 1.5 گردش انبار
 - [x] Existing implementation: stock ledger store and product-form movement writes exist.
 - [x] Existing automated evidence: migration and product movement tests exist in the existing test suite.
-- [ ] User acceptance of visible movement history in preview.
-- Status: **Implemented in code; user-facing acceptance pending.**
+- [x] User acceptance in preview: user confirmed the opening movement (+17) is visible on both phone and Windows.
+- Status: **Closed — implementation, automated evidence, and user acceptance recorded (2026-12-20).**
 
 ### 1.6 حذف ایمن کالا
 - [x] Existing implementation: deletion refuses products with non-zero stock or invoice history; successful deletion queues a tombstone.
@@ -78,3 +78,4 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 - 2026-12-20 — Subsection 1.2 ویرایش کالا accepted by user on both phone and laptop; edits and data persisted after exit/re-entry. Closed.
 - 2026-12-20 — Subsection 1.3 دسته‌بندی accepted by user on both phone and Windows: category creation, rename propagation to both products, safe category removal without deleting products, and persistence after exit/re-entry all passed.
 - 2026-12-20 — Subsection 1.4 موجودی اولیه accepted by user on both phone and Windows: opening stock = 17 displayed correctly and persisted after exit/re-entry.
+- 2026-12-20 — Subsection 1.5 گردش انبار accepted by user on both phone and Windows: the opening movement (+17) is visible in recent stock movements.
