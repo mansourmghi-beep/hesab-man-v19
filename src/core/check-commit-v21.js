@@ -19,6 +19,11 @@
      const allDocs=docsReq.result;
      const oldReq=checkId==null?null:stores.checks.get(Number(checkId));
      const apply=old=>{
+      if(!old&&replacement.id==null){
+       const createReq=stores.checks.add(replacement);
+       createReq.onsuccess=()=>{replacement.id=createReq.result;apply(null);};
+       return;
+      }
       const id=old?.id??replacement.id;
       const linked=allDocs.find(d=>Number(d.checkId)===Number(id))||
        (old?.paymentDocumentId?allDocs.find(d=>Number(d.id)===Number(old.paymentDocumentId)):null);
