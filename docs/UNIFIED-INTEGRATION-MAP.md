@@ -86,3 +86,33 @@ Why purchase first: it exercises product identity, invoice lines, stock-in movem
 
 ## 6. Next implementation task
 Implement and test the canonical v5 schema migration and safe opening-stock reconciliation in the isolated branch. Do not yet refactor all invoice operations in one large change. Then connect the purchase UI as the first vertical slice.
+
+
+## Progress update — 2026-12-20
+
+### Completed in the experimental branch
+- Added a browser-loadable atomic IndexedDB helper while retaining its CommonJS test interface.
+- Added the v4-to-v5 migration helper. It preserves all existing stores and product rows, creates `stockMovements` and `operationReceipts`, and records each non-zero legacy `products.stock` value as one opening movement. It deliberately does not invent old invoice history.
+- Updated the live v21 app to request IndexedDB version 5 and invoke the migration during `onupgradeneeded`. If the migration module is unavailable, the upgrade is cancelled instead of proceeding partially.
+- Added the migration and purchase modules to the service-worker asset list and bumped the cache name to `hesab-man-v23`.
+- Connected the existing purchase-invoice form to an atomic purchase service. Invoice, product balances, stock movements, payment documents and idempotency receipt are committed in one transaction. Missing products abort the complete operation.
+- Added mixed cash/check amount validation against the invoice total.
+- Added automated parsing checks for the app's inline JavaScript and script load order.
+
+### Verified CI
+GitHub Actions run #33, run ID `50556833794`, completed successfully:
+- 35 tests in `npm run test:atomic`: 35 passed, 0 failed.
+- 12 financial ledger tests: 12 passed, 0 failed.
+- Total: 47 automated tests passed.
+
+This remains Node + fake-indexeddb verification. It does not prove execution in iOS Safari or Windows Chrome/PWA.
+
+### Remaining before the first user test build
+- Browser-native IndexedDB migration test on a real browser profile containing v4 data.
+- Publish this branch to an explicitly isolated staging URL after confirming Pages deployment permissions.
+- User-facing purchase scenario: add a product, record opening stock, record a purchase, reload, and inspect stock plus movement history.
+- Add a visible stock movement/history screen; the ledger is currently being written but is not yet surfaced in the UI.
+- Integrate sale, returns, edits/voids, and full financial flows against the same live schema.
+
+### Current gate status
+The migration and purchase write path are integrated and pass automated tests. The first user-visible vertical slice is not yet accepted: there is no verified staging URL for this exact commit and no real-device test yet.
