@@ -2287,6 +2287,7 @@
       const inv = invoices.find(x => x.id === id);
       if (!inv) return toast('فاکتور پیدا نشد');
       const party = inv.partyId ? parties.find(p => p.id === inv.partyId) : null;
+      const originalInvoice = inv.originalInvoiceId ? invoices.find(x => Number(x.id) === Number(inv.originalInvoiceId)) : null;
       const itemsHtml = (inv.items || []).map(it => `
         <div class="invoice-item">
           <div>
@@ -2297,8 +2298,9 @@
         </div>
       `).join('');
       showModal(`
-        <h3>${inv.type === 'sale' ? 'فاکتور فروش' : 'فاکتور خرید'}${inv.invoiceNumber ? ' · شماره ' + inv.invoiceNumber : ''}</h3>
+        <h3>فاکتور ${invoiceKindLabel(inv.type)}${inv.invoiceNumber ? ' · شماره ' + inv.invoiceNumber : ''}</h3>
         ${inv.voided ? '<div class="card" style="padding:8px;color:var(--danger);font-weight:700">این فاکتور باطل شده است؛ فقط برای مشاهده سوابق نگهداری می‌شود.</div>' : ''}
+        ${originalInvoice ? `<div class="card" style="padding:10px;margin:8px 0"><div class="text-sm">فاکتور مرجع: <b>${invoiceKindLabel(originalInvoice.type)} · شماره ${originalInvoice.invoiceNumber || originalInvoice.id}</b></div><button class="btn btn-outline btn-sm mt-2" onclick="viewInvoice(${originalInvoice.id})">مشاهده فاکتور اصلی</button></div>` : ''}
         <div class="text-muted text-sm mb-2">${formatDate(inv.date)}${party ? ' · ' + party.name : ''}</div>
         ${itemsHtml}
         ${Number(inv.discountAmount||0)>0 ? `<div class="text-muted text-sm">جمع کالاها: ${formatMoney(inv.subtotal ?? (inv.items||[]).reduce((s,it)=>s+it.qty*it.price,0))}</div><div class="text-muted text-sm">تخفیف: − ${formatMoney(inv.discountAmount)}</div>` : ''}
