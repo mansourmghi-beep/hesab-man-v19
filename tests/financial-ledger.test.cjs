@@ -4,8 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 require('fake-indexeddb/auto');
 
-const { setCheckStatusAtomic, editPaymentAtomic, voidPaymentAtomic } =
-  require('../src/core/financial-ledger-prototype.js');
+const { editPaymentAtomic, voidPaymentAtomic } = require('../src/core/financial-ledger-prototype.js');
+const { setCheckStatusAtomic } = require('../src/core/financial-ledger-v21.js');
 
 function openDb(name) {
   return new Promise((resolve, reject) => {
@@ -14,7 +14,7 @@ function openDb(name) {
       req.result.createObjectStore('checks', { keyPath: 'id' });
       req.result.createObjectStore('paymentDocuments', { keyPath: 'id' });
       req.result.createObjectStore('invoices', { keyPath: 'id' });
-      req.result.createObjectStore('receipts', { keyPath: 'operationId' });
+      req.result.createObjectStore('operationReceipts', { keyPath: 'operationId' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -50,12 +50,12 @@ async function setup(name, invoiceTotal = 100) {
 
 test('pending check is not recognized; passing it settles mixed cash/check invoice', async () => {
   const db = await setup('fin-check-pass');
-  await setCheckStatusAtomic(db, 20, 'passed', '1405/09/28', 'check-pass-1');
+  await setCheckStatusAtomic(db, 20, 'paid', '1405/09/28', 'check-pass-1');
   const invoice = await get(db, 'invoices', 1);
   assert.equal(invoice.paidAmount, 100);
   assert.equal(invoice.balance, 0);
   assert.equal(invoice.settled, true);
-  assert.equal((await get(db, 'checks', 20)).status, 'passed');
+  assert.equal((await get(db, 'checks', 20)).status, 'paid');
   db.close();
 });
 
