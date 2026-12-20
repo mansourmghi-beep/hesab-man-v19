@@ -54,7 +54,7 @@ This checklist is the persistent completion ledger for the user-approved, one-su
 - Status: **Implemented; previous automated tests passed; not yet user-accepted.**
 
 ## Preview / delivery gate
-- [ ] Confirm an accessible isolated preview deployment for the working branch.
+- [x] Confirm an isolated preview deployment for the working branch (GitHub Actions run 50618680993 succeeded).
 - [ ] Give the user separate mobile and Windows opening instructions.
 - [ ] Do not call any subsection complete until the user has tested and accepted it.
 
@@ -64,10 +64,10 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 
 ## Isolated preview deployment setup
 - [x] Added `.github/workflows/deploy-mvp-preview.yml` to deploy only this working branch through GitHub Pages.
-- [ ] Deployment access/environment approval is not yet confirmed.
-- Latest deployment workflow run: [50617490872](https://github.com/mansourmghi-beep/hesab-man-v19/actions/runs/50617490872).
-- Observed result: failed before any runner steps were recorded (runner_id 0; no step logs). Cause is not confirmed, so do not claim a successful deployment or provide a live preview URL yet.
-- No successful application tests were rerun as part of this deployment setup.
+- [x] User added `hesab-man-21-inventory-audit-testplan` to the `github-pages` environment allowlist.
+- Latest deployment workflow run: [50618680993](https://github.com/mansourmghi-beep/hesab-man-v19/actions/runs/50618680993) — **success**; checkout, Pages configuration, artifact upload, and deploy steps all completed successfully.
+- Expected Pages site: `https://mansourmghi-beep.github.io/hesab-man-v19/` (user-side opening/acceptance still pending).
+- No application tests were rerun; existing successful test evidence remains unchanged.
 
 
 - User reports that the `github-pages` environment deployment branch allowlist has now been updated to include `hesab-man-21-inventory-audit-testplan`. A new push is being used to retry the isolated preview workflow; acceptance remains pending until GitHub reports deployment success.
