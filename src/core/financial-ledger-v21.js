@@ -73,5 +73,50 @@
    };
   }).then(()=>result);
  }
- return {setCheckStatusAtomic,recomputeInvoice,recognized};
+
+ function upsertPaymentDocumentAtomic(db,paymentId,replacement,operationId){
+  if(!replacement||!operationId)return Promise.reject(new TypeError('Payment document and operationId are required'));
+  let result;
+  return runAtomic(db,['paymentDocuments','invoices','checks','operationReceipts','syncQueue'],stores=>{
+   const receipt=stores.operationReceipts.get(operationId);
+   receipt.onsuccess=()=>{
+    if(receipt.result){result=receipt.result;return;}
+    const commit=(old,doc)=>{
+     const finish=(invoice)=>{
+      if(invoice)stores.invoices.put(invoice);
+      const baseRevision=Number.isInteger(old?.syncRevision)?old.syncRevision:0;
+      const localRevision=baseRevision+1;
+      const updated={...doc,syncRevision:localRevision};
+      if(old)stores.paymentDocuments.put(updated);
+      else {const addReq=stores.paymentDocuments.add(updated);addReq.onsuccess=()=>{updated.id=addReq.result;};}
+      const checkReq=updated.checkId==null?null:stores.checks.get(Number(updated.checkId));
+      if(checkReq)checkReq.onsuccess=()=>{if(checkReq.result)stores.checks.put({...checkReq.result,amount:updated.amount,number:updated.checkNum||updated.info||checkReq.result.number});};
+      result={paymentId:updated.id??null,invoiceId:invoice?.id??null};
+      stores.operationReceipts.put({operationId,paymentId:updated.id??null,invoiceId:invoice?.id??null});
+      enqueue(stores.syncQueue,{operationId,entityType:'paymentDocument',entityId:updated.id??('new-'+operationId),operationType:old?'payment-edit':'payment-create',baseRevision,localRevision,payload:{paymentDocument:updated,invoice}});
+     };
+     if(doc.invoiceId==null){finish(null);return;}
+     const invReq=stores.invoices.get(doc.invoiceId);
+     invReq.onsuccess=()=>{
+      if(!invReq.result){stores.invoices.transaction.abort();return;}
+      const docsReq=stores.paymentDocuments.getAll();
+      docsReq.onsuccess=()=>{
+       const docs=docsReq.result.filter(d=>!old||Number(d.id)!==Number(old.id));
+       docs.push(doc);
+       const checksReq=stores.checks.getAll();
+       checksReq.onsuccess=()=>{
+        try{finish(recomputeInvoice(invReq.result,docs,checksReq.result));}
+        catch(_){stores.invoices.transaction.abort();}
+       };
+      };
+     };
+    };
+    if(paymentId==null){commit(null,{...replacement});return;}
+    const oldReq=stores.paymentDocuments.get(paymentId);
+    oldReq.onsuccess=()=>{const old=oldReq.result;if(!old||old.voided){stores.paymentDocuments.transaction.abort();return;}if(Number(old.invoiceId??0)!==Number(replacement.invoiceId??0)){stores.paymentDocuments.transaction.abort();return;}commit(old,{...old,...replacement,id:old.id});};
+   };
+  }).then(()=>result);
+ }
+
+ return {setCheckStatusAtomic,upsertPaymentDocumentAtomic,recomputeInvoice,recognized};
 });
