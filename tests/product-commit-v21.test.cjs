@@ -10,6 +10,7 @@ function openDb(name) {
     const request = indexedDB.open(name, 6);
     request.onupgradeneeded = () => {
       request.result.createObjectStore('products', { keyPath: 'id', autoIncrement: true });
+      request.result.createObjectStore('invoices', { keyPath: 'id', autoIncrement: true });
       request.result.createObjectStore('stockMovements', { keyPath: 'id', autoIncrement: true });
       request.result.createObjectStore('operationReceipts', { keyPath: 'operationId' });
       const queue = request.result.createObjectStore('syncQueue', { keyPath: 'id', autoIncrement: true });
