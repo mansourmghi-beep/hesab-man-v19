@@ -70,6 +70,34 @@ test('editing product stock writes only the difference as a manual adjustment', 
   db.close();
 });
 
+
+test('editing product details without changing stock preserves stock and ledger', async () => {
+  const db = await openDb('v21-product-edit-details-only');
+  const created = await commitProductV21(db, {
+    name: 'Test phone item', category: 'آزمایشی', buyPrice: 100, salePrice: 150,
+    stock: 10, description: 'before'
+  }, null, 'product-details-create');
+  await commitProductV21(db, {
+    name: 'Test phone item edited', category: 'کالای آزمایشی',
+    buyPrice: 110, salePrice: 170, stock: 10, description: 'after'
+  }, created.productId, 'product-details-edit');
+  const products = await getAll(db, 'products');
+  const movements = await getAll(db, 'stockMovements');
+  const queue = await getAll(db, 'syncQueue');
+  assert.equal(products[0].name, 'Test phone item edited');
+  assert.equal(products[0].category, 'کالای آزمایشی');
+  assert.equal(products[0].buyPrice, 110);
+  assert.equal(products[0].salePrice, 170);
+  assert.equal(products[0].description, 'after');
+  assert.equal(products[0].stock, 10);
+  assert.equal(movements.length, 1);
+  assert.equal(movements[0].movementType, 'opening');
+  assert.equal(movements[0].delta, 10);
+  assert.equal(queue.length, 2);
+  assert.equal(queue[1].operationType, 'product-update');
+  db.close();
+});
+
 test('repeating a product save operation does not create duplicate opening stock', async () => {
   const db = await openDb('v21-product-idempotent');
   const data = { name: 'Necklace', stock: 5 };
