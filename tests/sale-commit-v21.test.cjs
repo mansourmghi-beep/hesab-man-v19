@@ -16,12 +16,13 @@ test('sale atomically deducts stock and writes invoice, movement, payment docume
  const db=await openDb('v21-sale-success');await put(db,'products',{id:1,name:'A',stock:10});await put(db,'products',{id:2,name:'B',stock:5});
  const out=await commitSaleV21(db,{type:'sale',total:120,paidAmount:120,partyId:9,items:[{productId:1,qty:2},{productId:1,qty:1},{productId:2,qty:2}]},[{amount:120,method:'cash'}],'sale-op-1');
  assert.equal(out.duplicate,false);assert.deepEqual((await all(db,'products')).map(x=>x.stock),[7,3]);assert.equal((await all(db,'invoices')).length,1);
- assert.deepEqual((await all(db,'stockMovements')).map(x=>x.delta),[-3,-2]);assert.equal((await all(db,'paymentDocuments'))[0].invoiceId,out.invoiceId);assert.equal((await all(db,'operationReceipts')).length,1);db.close();
+ assert.deepEqual((await all(db,'stockMovements')).map(x=>x.delta),[-3,-2]);assert.equal((await all(db,'paymentDocuments'))[0].invoiceId,out.invoiceId);assert.equal((await all(db,'operationReceipts')).length,1);
+ const queue=await all(db,'syncQueue');assert.equal(queue.length,1);assert.equal(queue[0].operationType,'sale');assert.equal(queue[0].entityId,String(out.invoiceId));assert.equal(queue[0].payload.type,'sale');assert.equal(queue[0].baseRevision,0);assert.equal(queue[0].localRevision,1);db.close();
 });
 test('insufficient stock aborts every sale write',async()=>{
  const db=await openDb('v21-sale-insufficient');await put(db,'products',{id:1,name:'A',stock:2});
  await assert.rejects(commitSaleV21(db,{type:'sale',total:50,items:[{productId:1,qty:3}]},[{amount:50,method:'cash'}],'sale-op-short'));
- assert.equal((await all(db,'products'))[0].stock,2);for(const n of ['invoices','stockMovements','paymentDocuments','operationReceipts'])assert.equal((await all(db,n)).length,0);db.close();
+ assert.equal((await all(db,'products'))[0].stock,2);for(const n of ['invoices','stockMovements','paymentDocuments','operationReceipts','syncQueue'])assert.equal((await all(db,n)).length,0);db.close();
 });
 test('missing product aborts sale without partial writes',async()=>{
  const db=await openDb('v21-sale-missing');await put(db,'products',{id:1,name:'A',stock:5});
@@ -31,7 +32,7 @@ test('missing product aborts sale without partial writes',async()=>{
 test('same sale operation is idempotent',async()=>{
  const db=await openDb('v21-sale-idempotent');await put(db,'products',{id:1,name:'A',stock:8});const inv={type:'sale',total:20,items:[{productId:1,qty:2}]};
  const a=await commitSaleV21(db,inv,[],'sale-op-repeat'),b=await commitSaleV21(db,inv,[],'sale-op-repeat');
- assert.equal(b.duplicate,true);assert.equal(b.invoiceId,a.invoiceId);assert.equal((await all(db,'products'))[0].stock,6);assert.equal((await all(db,'invoices')).length,1);assert.equal((await all(db,'stockMovements')).length,1);db.close();
+ assert.equal(b.duplicate,true);assert.equal(b.invoiceId,a.invoiceId);assert.equal((await all(db,'products'))[0].stock,6);assert.equal((await all(db,'invoices')).length,1);assert.equal((await all(db,'stockMovements')).length,1);assert.equal((await all(db,'syncQueue')).length,1);db.close();
 });
 test('invalid sale quantity is rejected before writes',async()=>{
  const db=await openDb('v21-sale-invalid');await assert.rejects(commitSaleV21(db,{type:'sale',total:10,items:[{productId:1,qty:0}]},[],'sale-op-invalid'));assert.equal((await all(db,'invoices')).length,0);db.close();
