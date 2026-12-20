@@ -533,6 +533,10 @@
   <div class="page" id="page-products">
     <input type="text" class="search-box" id="productSearch" placeholder="جستجوی کالا..." oninput="renderProducts()" />
     <div class="flex mb-2"><button class="btn btn-primary flex-1" onclick="openProductModal()">+ کالای جدید</button><button class="btn btn-outline flex-1" onclick="openCategoryManager()">مدیریت دسته‌بندی‌ها</button></div>
+    <div class="card mb-2">
+      <div class="section-title" style="margin-top:0">گردش انبار اخیر</div>
+      <div id="stockMovementsList" class="text-sm"></div>
+    </div>
     <div id="productsList" class="grid-products"></div>
   </div>
 
@@ -734,6 +738,7 @@
   <script src="src/core/atomic-indexeddb.js"></script>
   <script src="src/core/stock-ledger-migration.js"></script>
   <script src="src/core/purchase-commit-v21.js"></script>
+  <script src="src/core/product-commit-v21.js"></script>
   <script>
     // ========== Local app access password ==========
     // Password verifier only; business records remain in the existing IndexedDB format.
@@ -927,6 +932,8 @@
     let saleCart = [];
     let purchaseCart = [];
     let purchaseSaveInProgress = false;
+    let productSaveInProgress = false;
+    let stockMovements = [];
 
     // ========== Helpers ==========
     function formatMoney(n) {
@@ -1076,6 +1083,7 @@
       staffPersonalExpenses = await getAll('staffPersonalExpenses');
       storeExpenses = await getAll('storeExpenses');
       paymentDocuments = await getAll('paymentDocuments');
+      stockMovements = await getAll('stockMovements');
       for (const c of checks) { if(!c.paymentDocumentId && !paymentDocuments.some(d=>Number(d.checkId)===Number(c.id))) { const supplier=parties.find(p=>Number(p.id)===Number(c.partyId)&&p.type==='supplier'); if(supplier){ await syncCheckPaymentDocument(c); paymentDocuments=await getAll('paymentDocuments'); checks=await getAll('checks'); } } }
       for (const inv of invoices) {
         if (!['sale','purchase'].includes(inv.type) || paymentDocuments.some(d => Number(d.invoiceId) === Number(inv.id))) continue;
@@ -1105,7 +1113,30 @@
     }
 
     // ========== Products ==========
+    function renderStockMovements() {
+      const el = document.getElementById('stockMovementsList');
+      if (!el) return;
+      const rows = [...stockMovements].sort((a,b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)).slice(0, 15);
+      if (!rows.length) {
+        el.innerHTML = '<div class="text-muted">هنوز گردش انباری ثبت نشده است.</div>';
+        return;
+      }
+      const labels = { opening: 'موجودی افتتاحیه', purchase: 'خرید', sale: 'فروش', saleReturn: 'برگشت از فروش', purchaseReturn: 'برگشت از خرید', 'manual-adjustment': 'اصلاح دستی' };
+      el.innerHTML = rows.map(m => {
+        const product = products.find(p => Number(p.id) === Number(m.productId));
+        const qty = Number(m.delta || 0);
+        const sign = qty > 0 ? '+' : '';
+        const date = m.createdAt ? new Date(m.createdAt).toLocaleString('fa-IR') : '';
+        return `<div class="list-item">
+          <div style="min-width:0"><div style="font-weight:600">${escapeCategoryHtml(product?.name || ('کالای #' + m.productId))}</div>
+          <div class="text-muted">${labels[m.movementType] || 'گردش انبار'} · ${escapeCategoryHtml(date)}</div></div>
+          <div style="font-weight:700;white-space:nowrap;color:${qty < 0 ? '#b91c1c' : '#047857'}">${sign}${qty.toLocaleString('fa-IR')}</div>
+        </div>`;
+      }).join('');
+    }
+
     function renderProducts() {
+      renderStockMovements();
       const q = (document.getElementById('productSearch')?.value || '').trim().toLowerCase();
       let list = products;
       if (q) list = products.filter(p => p.name.toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q));
@@ -1192,8 +1223,9 @@
     }
 
     async function saveProduct(id) {
+      if (productSaveInProgress) return toast('کالا در حال ذخیره است');
       const name = document.getElementById('p-name').value.trim();
-      if (!name) return toast('نام کالا را وارد کنید');
+      if (!name) return toast('نام را وارد کنید');
       const data = {
         name,
         category: document.getElementById('p-cat-select').value === '__new__' ? document.getElementById('p-cat-new').value.trim() : document.getElementById('p-cat-select').value.trim(),
@@ -1202,16 +1234,23 @@
         stock: Number(document.getElementById('p-stock').value) || 0,
         description: document.getElementById('p-description').value.trim()
       };
-      if (id) {
-        data.id = id;
-        await put('products', data);
-      } else {
-        await add('products', data);
+      productSaveInProgress = true;
+      try {
+        if (!window.HesabManProductCommit || !window.HesabManProductCommit.commitProductV21) {
+          throw new Error('موتور ثبت کالا بارگذاری نشده است');
+        }
+        const operationId = 'product-' + (window.crypto?.randomUUID ? window.crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+        await window.HesabManProductCommit.commitProductV21(db, data, id || null, operationId);
+        await loadAll();
+        closeModal();
+        renderProducts();
+        toast('کالا ذخیره شد');
+      } catch (error) {
+        console.error('Atomic product save failed:', error);
+        toast('ذخیره کالا انجام نشد؛ اطلاعات قبلی حفظ شد');
+      } finally {
+        productSaveInProgress = false;
       }
-      await loadAll();
-      closeModal();
-      renderProducts();
-      toast('کالا ذخیره شد');
     }
 
     async function deleteProduct(id) {
