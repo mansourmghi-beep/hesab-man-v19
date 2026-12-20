@@ -739,6 +739,7 @@
   <script src="src/core/stock-ledger-migration.js"></script>
   <script src="src/core/purchase-commit-v21.js"></script>
   <script src="src/core/product-commit-v21.js"></script>
+  <script src="src/core/sale-commit-v21.js"></script>
   <script>
     // ========== Local app access password ==========
     // Password verifier only; business records remain in the existing IndexedDB format.
@@ -932,6 +933,7 @@
     let saleCart = [];
     let purchaseCart = [];
     let purchaseSaveInProgress = false;
+    let saleSaveInProgress = false;
     let productSaveInProgress = false;
     let stockMovements = [];
 
@@ -1381,52 +1383,49 @@
     }
 
     async function saveSaleInvoice() {
+      if (saleSaveInProgress) return toast('فاکتور در حال ثبت است');
+      if (!saleCart.length) return toast('هیچ کالایی به فاکتور اضافه نشده است');
       const subtotal = saleCart.reduce((s, c) => s + c.qty * c.price, 0);
       const discountAmount = Math.max(0, Number(document.getElementById('sale-discount')?.value || 0));
       if (!Number.isFinite(discountAmount) || discountAmount > subtotal) return toast('مبلغ تخفیف نمی‌تواند بیشتر از جمع فاکتور باشد');
       const total = subtotal - discountAmount;
       const dateStr = parseJalaliDate(document.getElementById('sale-date')?.value) || null;
       const payMethod = document.getElementById('sale-pay-method')?.value || 'cash';
-      if(!dateStr) return toast('تاریخ شمسی معتبر وارد کنید (مثلاً ۱۴۰۵/۰۸/۲۱)');
-      const paid=Number(document.getElementById('sale-paid-amount')?.value||0);
-      if(!Number.isFinite(paid)||paid<0||paid>total) return toast('مبلغ دریافتی باید بین صفر و مبلغ نهایی فاکتور باشد');
-      if(payMethod!=='credit'&&paid<total) return toast('برای روش‌های پرداخت عادی، مبلغ دریافتی باید برابر مبلغ نهایی باشد؛ برای بیعانه یا قسط، نسیه / بدهکار را انتخاب کنید');
+      if (!dateStr) return toast('تاریخ شمسی معتبر وارد کنید (مثلاً ۱۴۰۵/۰۸/۲۱)');
+      let paid = Number(document.getElementById('sale-paid-amount')?.value || 0);
+      if (payMethod === 'credit') paid = Number(document.getElementById('sale-paid-amount')?.value || 0);
+      if (!Number.isFinite(paid) || paid < 0 || paid > total) return toast('مبلغ دریافتی باید بین صفر و مبلغ نهایی فاکتور باشد');
+      if (payMethod !== 'credit' && payMethod !== 'mixed' && paid < total) return toast('برای روش‌های پرداخت عادی، مبلغ دریافتی باید برابر مبلغ نهایی باشد؛ برای بیعانه یا قسط، نسیه / بدهکار را انتخاب کنید');
       const inv = {
-        type: 'sale',
-        date: dateStr || Date.now(),
-        invoiceNumber: document.getElementById('sale-invoice-number')?.value.trim() || '',
-        items: saleCart.map(c => ({ productId: c.productId, name: c.name, price: c.price, costPrice: c.costPrice || 0, qty: c.qty })),
-        subtotal,
-        discountAmount,
-        subtotal,
-        discountAmount,
-        total,
-        paidAmount: Math.max(0,paid),
-        payMethod,
+        type: 'sale', date: dateStr, invoiceNumber: document.getElementById('sale-invoice-number')?.value.trim() || '',
+        items: saleCart.map(c => ({ productId:c.productId, name:c.name, price:c.price, costPrice:c.costPrice || 0, qty:c.qty })),
+        subtotal, discountAmount, total, paidAmount:paid, payMethod,
         payInfo: payMethod==='credit' ? (document.getElementById('sale-credit-receipt-info')?.value || '') : (document.getElementById('sale-pay-info')?.value || ''),
         initialReceiptMethod: payMethod==='credit' ? (document.getElementById('sale-credit-receipt-method')?.value || 'cash') : payMethod,
-        checkNum: document.getElementById('sale-check-num')?.value || '',
-        checkDue: document.getElementById('sale-check-due')?.value || '',
-        note: document.getElementById('sale-note')?.value || ''
+        checkNum:document.getElementById('sale-check-num')?.value || '', checkDue:document.getElementById('sale-check-due')?.value || '',
+        note:document.getElementById('sale-note')?.value || ''
       };
-      // update stock
-      for (const item of inv.items) {
-        const p = products.find(x => x.id === item.productId);
-        if (p) {
-          p.stock = (p.stock || 0) - item.qty;
-          await put('products', p);
-        }
-      }
-      inv.partyId = Number(document.getElementById('sale-party')?.value) || null; inv.partyName = parties.find(p=>p.id===inv.partyId)?.name || '';
-      inv.id = await add('invoices', inv);
-      await addInvoicePaymentDocs(inv,'sale');
-      saleCart = [];
-      await loadAll();
-      closeModal();
-      updateSaleCartBar();
-      renderSaleProducts();
-      toast('فاکتور فروش ثبت شد');
-      showPage('dashboard');
+      inv.partyId=Number(document.getElementById('sale-party')?.value)||null;
+      inv.partyName=parties.find(p=>p.id===inv.partyId)?.name||'';
+      const paymentTemplates=[];
+      if(payMethod==='credit'){
+        if(paid>0) paymentTemplates.push({...ensurePaymentForInvoice({...inv,payMethod:inv.initialReceiptMethod,paidAmount:paid}),amount:paid,method:inv.initialReceiptMethod,info:inv.payInfo,pendingSettlement:paid<total,note:'بیعانه هنگام ثبت فاکتور'});
+      } else if(payMethod==='mixed'){
+        const cash=Number(document.getElementById('sale-mixed-cash')?.value||0), chk=Number(document.getElementById('sale-mixed-check')?.value||0);
+        if(!Number.isFinite(cash)||!Number.isFinite(chk)||cash<0||chk<0||cash+chk!==total) return toast('مجموع نقد و چک باید دقیقاً برابر مبلغ فاکتور باشد');
+        if(cash>0) paymentTemplates.push({...ensurePaymentForInvoice({...inv,payMethod:'cash',paidAmount:cash}),amount:cash,method:'cash'});
+        if(chk>0) paymentTemplates.push({...ensurePaymentForInvoice({...inv,payMethod:'check',paidAmount:chk}),amount:chk,method:'check',checkNum:document.getElementById('sale-mixed-check-num')?.value||'',checkDue:document.getElementById('sale-mixed-check-due')?.value||''});
+      } else if(paid>0) paymentTemplates.push({...ensurePaymentForInvoice(inv),pendingSettlement:false});
+      saleSaveInProgress=true;
+      try {
+        if(!window.HesabManSaleCommit?.commitSaleV21) throw new Error('موتور ثبت اتمیک فروش بارگذاری نشده است');
+        const operationId='sale-'+(window.crypto?.randomUUID?window.crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+        await window.HesabManSaleCommit.commitSaleV21(db,inv,paymentTemplates,operationId);
+        saleCart=[];await loadAll();closeModal();updateSaleCartBar();renderSaleProducts();toast('فاکتور فروش ثبت شد');showPage('dashboard');
+      } catch(error) {
+        console.error('Atomic sale commit failed:',error);
+        toast(error?.name==='AbortError'?'موجودی کافی نیست یا یکی از کالاها حذف شده؛ فاکتور ثبت نشد':'ثبت فاکتور انجام نشد؛ اطلاعات قبلی حفظ شد');
+      } finally { saleSaveInProgress=false; }
     }
 
     // ========== Purchase Cart ==========
