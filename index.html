@@ -1228,14 +1228,20 @@
       const newName=prompt('نام جدید دسته‌بندی:',oldName); if(newName===null)return;
       const name=newName.trim(); if(!name)return toast('نام دسته‌بندی خالی نباشد');
       if(name.toLocaleLowerCase('fa')!==oldName.toLocaleLowerCase('fa') && categories.some(c=>c.toLocaleLowerCase('fa')===name.toLocaleLowerCase('fa'))) return toast('این دسته‌بندی از قبل وجود دارد');
-      for(const prod of products){if(String(prod.category||'').trim().toLocaleLowerCase('fa')===oldName.toLocaleLowerCase('fa')){prod.category=name;await put('products',prod);}}
-      await loadAll();renderProducts();openCategoryManager();toast('نام دسته‌بندی اصلاح شد');
+      try{
+        const op='category-rename-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+        const result=await window.HesabManProductCommit.updateProductCategoryBatchV21(db,oldName,name,op);
+        await loadAll();renderProducts();openCategoryManager();toast('نام دسته‌بندی اصلاح شد؛ '+result.changedCount+' کالا به‌روزرسانی شد');
+      }catch(error){console.error(error);toast('تغییر دسته‌بندی انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
     async function removeCategory(index){
       const categories=getProductCategories();const name=categories[index];if(!name)return;
       if(!confirm(`دسته‌بندی «${name}» حذف شود؟ کالاهای آن بدون دسته‌بندی می‌شوند.`))return;
-      for(const prod of products){if(String(prod.category||'').trim().toLocaleLowerCase('fa')===name.toLocaleLowerCase('fa')){prod.category='';await put('products',prod);}}
-      await loadAll();renderProducts();openCategoryManager();toast('دسته‌بندی حذف شد');
+      try{
+        const op='category-remove-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+        const result=await window.HesabManProductCommit.updateProductCategoryBatchV21(db,name,'',op);
+        await loadAll();renderProducts();openCategoryManager();toast('دسته‌بندی حذف شد؛ '+result.changedCount+' کالا بدون دسته‌بندی شد');
+      }catch(error){console.error(error);toast('حذف دسته‌بندی انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
 
     async function saveProduct(id) {
@@ -1270,12 +1276,12 @@
     }
 
     async function deleteProduct(id) {
-      if (!confirm('حذف این کالا؟')) return;
-      await remove('products', id);
-      await loadAll();
-      closeModal();
-      renderProducts();
-      toast('حذف شد');
+      if (!confirm('حذف کالا فقط وقتی ممکن است که موجودی صفر باشد و در هیچ فاکتوری سابقه نداشته باشد. ادامه می‌دهید؟')) return;
+      try {
+        const op='product-delete-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
+        await window.HesabManProductCommit.deleteProductV21(db,Number(id),op);
+        await loadAll();closeModal();renderProducts();toast('کالا حذف و در صف همگام‌سازی ثبت شد');
+      } catch(error) { console.error(error);toast('کالا حذف نشد؛ موجودی باید صفر باشد و سابقه فاکتور نداشته باشد'); }
     }
 
     // ========== Sale Cart ==========
