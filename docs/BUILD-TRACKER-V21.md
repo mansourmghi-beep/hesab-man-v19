@@ -50,8 +50,8 @@ This checklist is the persistent completion ledger for the user-approved, one-su
 ### 1.6 حذف ایمن کالا
 - [x] Existing implementation: deletion refuses products with non-zero stock or invoice history; successful deletion queues a tombstone.
 - [x] Existing automated evidence: refusal cases and successful tombstone are tested.
-- [ ] User acceptance in preview.
-- Status: **Implemented; previous automated tests passed; not yet user-accepted.**
+- [x] User acceptance in preview: user verified on both phone and Windows that a product with stock = 1 cannot be deleted; after selling the final unit (stock = 0), it still cannot be deleted because it has invoice history.
+- Status: **Closed — implementation, automated evidence, and user acceptance recorded (2026-12-20).**
 
 ## Preview / delivery gate
 - [x] Confirm an isolated preview deployment for the working branch (GitHub Actions run 50618680993 succeeded).
@@ -79,3 +79,4 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 - 2026-12-20 — Subsection 1.3 دسته‌بندی accepted by user on both phone and Windows: category creation, rename propagation to both products, safe category removal without deleting products, and persistence after exit/re-entry all passed.
 - 2026-12-20 — Subsection 1.4 موجودی اولیه accepted by user on both phone and Windows: opening stock = 17 displayed correctly and persisted after exit/re-entry.
 - 2026-12-20 — Subsection 1.5 گردش انبار accepted by user on both phone and Windows: the opening movement (+17) is visible in recent stock movements.
+- 2026-12-20 — Subsection 1.6 حذف ایمن کالا accepted by user on both phone and Windows: deletion was blocked with non-zero stock, and remained blocked at zero stock after the product acquired sales-invoice history.
