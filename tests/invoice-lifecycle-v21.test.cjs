@@ -153,3 +153,16 @@ test('void without payment remains direct and linked return guard remains active
  assert.equal((await all(db,'invoices'))[0].voided,true);
  db.close();
 });
+
+test('anonymous cash sale can be refunded and voided without a named party account',async()=>{
+ const db=await fixture('life-refund-anonymous','sale',7);
+ await seed(db,'invoices',{id:5,type:'sale',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
+ await seed(db,'paymentDocuments',{id:1,invoiceId:5,amount:30,method:'cash'});
+ await recordInvoiceRefundV21(db,5,{amount:30,method:'cash',date:1000},'refund-anonymous');
+ await voidInvoiceV21(db,5,'void-anonymous');
+ assert.equal((await all(db,'invoices'))[0].voided,true);
+ const refund=(await all(db,'paymentDocuments')).find(d=>d.kind==='invoiceRefund');
+ assert.equal(refund.partyId,null);assert.equal(refund.amount,30);
+ assert.equal((await all(db,'products'))[0].stock,10);
+ db.close();
+});
