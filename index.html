@@ -2269,7 +2269,7 @@
       const salesInvoices=grossSalesInvoices-salesReturns;
       const oldCollections=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||(d.invoiceType==='sale'&&invoices.some(i=>Number(i.id)===Number(d.invoiceId)&&Number(i.date||0)<b.start)))).reduce((a,d)=>a+Number(d.amount||0),0);
       const grossSettledSales=invoices.filter(i=>!i.voided&&i.type==='sale'&&saleIsSettled(i)&&dateInPeriod(saleSettlementTimestamp(i),b)).reduce((a,i)=>a+Number(i.total||0),0);
-      const settledSalesReturns=invoices.filter(i=>!i.voided&&i.type==='saleReturn'&&dateInPeriod(i.date,b)&&saleIsSettled(invoices.find(x=>Number(x.id)===Number(i.originalInvoiceId))||{type:'sale',paidAmount:0,total:1})).reduce((a,i)=>a+Number(i.total||0),0);
+      const settledSalesReturns=invoices.filter(i=>{const original=invoices.find(x=>Number(x.id)===Number(i.originalInvoiceId));return !i.voided&&i.type==='saleReturn'&&dateInPeriod(i.date,b)&&original&&original.type==='sale'&&saleIsSettled(original);}).reduce((a,i)=>a+Number(i.total||0),0);
       const settledSales=grossSettledSales-settledSalesReturns;
       const net=receipts-supplierPayments-expenses;
       const label={day:'امروز',week:'این هفته',month:'این ماه',year:'این سال'}[period];
