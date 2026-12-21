@@ -48,3 +48,25 @@ test('legacy check document without a check row uses its explicit status fallbac
  assert.equal(checkIsRecognized(doc({method:'check',checkStatus:'pending'}),[]),false);
  assert.equal(checkIsRecognized(doc({method:'check',checkStatus:'passed'}),[]),true);
 });
+
+test('sale return reduces an unpaid customer receivable',()=>{
+ const data=computePartyAccountData(party('customer'),[inv('sale'),inv('saleReturn',{id:11,total:30})],[],[]);
+ assert.equal(data.balance,70);
+ assert.equal(data.entries.find(e=>e.invoiceId===11).signed,-30);
+});
+test('sale return after original sale was paid creates customer credit, not a cash refund',()=>{
+ const docs=[doc({amount:100})];
+ const data=computePartyAccountData(party('customer'),[inv('sale'),inv('saleReturn',{id:11,total:30})],docs,[]);
+ assert.equal(data.balance,-30);
+ assert.equal(data.entries.find(e=>e.invoiceId===11).signed,-30);
+});
+test('editing sale-return amount changes customer balance from the invoice total without duplicate payment documents',()=>{
+ const docs=[doc({amount:100})];
+ const original=[inv('sale'),inv('saleReturn',{id:11,total:30})];
+ const before=computePartyAccountData(party('customer'),original,docs,[]);
+ const edited=[inv('sale'),inv('saleReturn',{id:11,total:20})];
+ const after=computePartyAccountData(party('customer'),edited,docs,[]);
+ assert.equal(before.balance,-30);
+ assert.equal(after.balance,-20);
+ assert.equal(docs.length,1);
+});
