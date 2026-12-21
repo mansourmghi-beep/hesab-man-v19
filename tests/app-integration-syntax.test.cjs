@@ -86,3 +86,15 @@ test('sale-return invoices remain editable but do not expose a void action and e
   assert.match(html,/بازپرداخت وجه نقد فقط با ثبت پرداخت واقعی انجام می‌شود/);
   assert.match(html,/onclick="editInvoice\(\$\{inv\.id\}\)">ویرایش فاکتور/);
 });
+
+test('store balance separates gross sales, sale returns, net sales, and actual cash receipts',()=>{
+  const html=fs.readFileSync('index.html','utf8');
+  assert.match(html,/const grossSalesInvoices=invoices\.filter\(i=>!i\.voided&&i\.type==='sale'/);
+  assert.match(html,/const salesReturns=invoices\.filter\(i=>!i\.voided&&i\.type==='saleReturn'/);
+  assert.match(html,/const salesInvoices=grossSalesInvoices-salesReturns/);
+  assert.match(html,/const settledSales=grossSettledSales-settledSalesReturns/);
+  assert.match(html,/فروش ناخالص فاکتورها/);
+  assert.match(html,/برگشت از فروش/);
+  assert.match(html,/فروش خالص پس از برگشت/);
+  assert.match(html,/خالص گردش پول/);
+});
