@@ -170,12 +170,13 @@
         const amount=Number(refund.amount);
         if(previous+amount>paid+0.0001){s.invoices.transaction.abort();return;}
         const doc={kind:'invoiceRefund',direction:'pay',refundForInvoiceId:Number(invoiceId),partyId:Number(inv.partyId),partyName:inv.partyName||'',amount,method:refund.method,date:Number(refund.date),jalaliDate:refund.jalaliDate||'',info:refund.info||'',note:refund.note||'',voided:false,operationId};
-        const add=s.paymentDocuments.add(doc);
+        const refundId='refund-'+operationId;
+        const saved={...doc,id:refundId};
+        const add=s.paymentDocuments.add(saved);
         add.onsuccess=()=>{
-         const saved={...doc,id:add.result};
-         s.operationReceipts.add({operationId,invoiceId:Number(invoiceId),refundId:add.result,operationType:'invoice-refund',createdAt:new Date().toISOString()});
-         enqueue(s.syncQueue,{operationId,entityType:'paymentDocument',entityId:add.result,operationType:'invoice-refund',baseRevision:0,localRevision:1,payload:{paymentDocument:saved}});
-         result={invoiceId:Number(invoiceId),refundId:add.result,amount,duplicate:false};
+         s.operationReceipts.add({operationId,invoiceId:Number(invoiceId),refundId,operationType:'invoice-refund',createdAt:new Date().toISOString()});
+         enqueue(s.syncQueue,{operationId,entityType:'paymentDocument',entityId:refundId,operationType:'invoice-refund',baseRevision:0,localRevision:1,payload:{paymentDocument:saved}});
+         result={invoiceId:Number(invoiceId),refundId,amount,duplicate:false};
         };
        };
       };
