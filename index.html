@@ -2071,6 +2071,9 @@
     }
     function periodTotals(start, end) {
       const relevant = invoices.filter(i => {
+        // Voided invoices remain in the audit history, but must not contribute to
+        // operational sales or profit totals.
+        if (i.voided) return false;
         const reportDate=i.type==='sale'?saleSettlementTimestamp(i):Number(i.date||0);
         return reportDate>=start&&reportDate<end&&(i.type!=='sale'||saleIsSettled(i))&&(i.type!=='saleReturn'||saleIsSettled(invoices.find(x=>x.id===i.originalInvoiceId)||{type:'sale',paidAmount:0,total:1}));
       });
