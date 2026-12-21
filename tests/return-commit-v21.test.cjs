@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 require('fake-indexeddb/auto');
 const { commitReturnV21 } = require('../src/core/return-commit-v21.js');
+const { computePartyAccountData } = require('../src/core/party-ledger-v21.js');
 
 function openDb(name) {
   return new Promise((resolve,reject) => {
@@ -69,4 +70,17 @@ test('duplicate product lines are aggregated before return limit validation',asy
  const db=await fixture('v21-return-duplicate-lines','sale',0);
  await assert.rejects(commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:3},{productId:1,qty:3}]},'return-duplicate','sale'));
  assert.equal((await all(db,'products'))[0].stock,0);assert.equal((await all(db,'invoices')).length,1);db.close();
+});
+
+test('committed sale return enters customer account as receivable reduction or credit without cash movement',async()=>{
+ const db=await fixture('v21-return-financial-customer','sale',2);
+ await put(db,'invoices',{id:10,type:'sale',partyId:1,total:100,paidAmount:100,items:[{productId:1,qty:5}]});
+ await commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,partyId:1,partyName:'Customer A',items:[{productId:1,qty:2}],total:30},'return-sale-financial','sale');
+ const invoices=await all(db,'invoices');
+ const paid=computePartyAccountData({id:1,type:'customer'},invoices,[{id:1,invoiceId:10,partyId:1,amount:100,method:'cash',date:2}],[]);
+ const unpaid=computePartyAccountData({id:1,type:'customer'},invoices,[],[]);
+ assert.equal(paid.balance,-30,'paid original sale must leave a 30-unit customer credit');
+ assert.equal(unpaid.balance,70,'unpaid original sale must have its receivable reduced from 100 to 70');
+ assert.equal((await all(db,'paymentDocuments')).length,0,'return itself must not pretend cash was paid out');
+ db.close();
 });
