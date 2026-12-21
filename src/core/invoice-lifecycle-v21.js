@@ -70,6 +70,13 @@
        for(const item of(row.items||[]))returned.set(Number(item.productId),(returned.get(Number(item.productId))||0)+Number(item.qty||0));
       }
       if(kind==='void'&&!isReturn&&linkedReturns.length){tx.abort();return;}
+      if(!isReturn&&kind==='edit'&&linkedReturns.length){
+       // A source invoice must continue to cover every quantity already returned.
+       // Otherwise editing the source would leave historical return documents orphaned.
+       for(const [productId,returnedQty] of returned){
+        if(returnedQty>(after.get(productId)||0)){tx.abort();return;}
+       }
+      }
       if(isReturn){
        const source=all.find(x=>Number(x.id)===Number(old.originalInvoiceId));
        const expectedSourceType=old.type==='saleReturn'?'sale':'purchase';
