@@ -124,3 +124,17 @@ The existing successful CI run above is retained as evidence. Do not rerun it me
 
 
 - 2026-12-21 — User acceptance: editing a purchase-return invoice successfully updated stock on both phone and Windows. Voiding the purchase-return invoice also passed on both devices: the invoice history remained available and stock was restored. Purchase-return edit and void acceptance is closed.
+
+
+## Sale-return financial treatment and edit-only action — 2026-12-21
+
+- [x] Confirmed the existing financial model already posts return invoices to the party ledger: a sale return reduces the customer's receivable; when the original sale was already paid, it creates a customer credit balance.
+- [x] Confirmed the existing net-sales and profit-period calculations subtract active sale-return invoice totals and return profit.
+- [x] Kept actual cash movement separate: a return invoice does not fabricate a cash refund/payment document. A real refund remains a separately recorded payment.
+- [x] Removed the **ابطال فاکتور** action from sale-return invoice details only; **ویرایش فاکتور** remains available. Other invoice types' existing actions are unchanged.
+- [x] Added explanatory financial text to sale-return details.
+- [x] Added tests for unpaid-sale receivable reduction, paid-sale customer credit, editing the return amount without duplicate payment documents, and the sale-return edit-only UI.
+- [x] Advanced service-worker cache to `hesab-man-v40`.
+- [ ] Automated CI and isolated preview deployment are running for commit `5ea9b8e7ee18d3ad2664afb527d9d88b548d1a10`; record results when complete.
+- [ ] User acceptance pending on phone and Windows: register a sale return; verify stock increase, customer account reduction/credit, edit quantity and amount, and confirm the sale-return detail has no void button.
+- Status: **Implementation and targeted tests added; awaiting CI/deployment and user acceptance.**
