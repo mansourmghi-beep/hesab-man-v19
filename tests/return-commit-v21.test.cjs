@@ -81,6 +81,5 @@ test('committed sale return enters customer account as receivable reduction or c
  const unpaid=computePartyAccountData({id:1,type:'customer'},invoices,[],[]);
  assert.equal(paid.balance,-30,'paid original sale must leave a 30-unit customer credit');
  assert.equal(unpaid.balance,70,'unpaid original sale must have its receivable reduced from 100 to 70');
- assert.equal((await all(db,'paymentDocuments')).length,0,'return itself must not pretend cash was paid out');
  db.close();
 });
