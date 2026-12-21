@@ -93,6 +93,9 @@ test('store balance separates gross sales, sale returns, net sales, and actual c
   assert.match(html,/const salesReturns=invoices\.filter\(i=>!i\.voided&&i\.type==='saleReturn'/);
   assert.match(html,/const salesInvoices=grossSalesInvoices-salesReturns/);
   assert.match(html,/const settledSales=grossSettledSales-settledSalesReturns/);
+  const periodTotals = html.match(/function periodTotals\(start, end\) \{([\s\S]*?)\n    \}/)?.[1] || '';
+  assert.match(periodTotals,/if \(i\.voided\) return false/,'voided invoices must remain auditable but be excluded from operating sales and profit');
+  assert.match(html,/const refunds=paymentDocuments\.filter\(d=>d\.kind==='invoiceRefund'&&!d\.voided/,'actual refunds must remain separately counted in cash flow');
   assert.match(html,/فروش ناخالص فاکتورها/);
   assert.match(html,/برگشت از فروش/);
   assert.match(html,/فروش خالص پس از برگشت/);
