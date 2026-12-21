@@ -1,4 +1,4 @@
-const CACHE = 'hesab-man-v39';
+const CACHE = 'hesab-man-v40';
 const ASSETS = [
   './',
   './index.html',
