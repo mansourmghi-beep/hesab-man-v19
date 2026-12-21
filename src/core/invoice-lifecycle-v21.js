@@ -97,11 +97,16 @@
       }
       const docsReq=s.paymentDocuments.getAll();
       docsReq.onsuccess=()=>{
-       const docs=docsReq.result.filter(d=>Number(d.invoiceId)===Number(invoiceId));
+       const allDocs=docsReq.result;
+       const docs=allDocs.filter(d=>Number(d.invoiceId)===Number(invoiceId));
+       const refundDocs=allDocs.filter(d=>d.kind==='invoiceRefund'&&Number(d.refundForInvoiceId)===Number(invoiceId)&&!d.voided);
        if(kind==='void'&&docs.some(d=>!d.voided)){tx.abort();return;}
        const checksReq=s.checks.getAll();
        checksReq.onsuccess=()=>{
        const paid=paidFromDocs(docs,old,checksReq.result);
+       const refunded=refundDocs.reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
+       const pendingCheck=docs.some(d=>!d.voided&&(d.method==='check'||d.checkId!=null)&&!((()=>{const ch=checksReq.result.find(x=>Number(x.id)===Number(d.checkId));const st=ch?ch.status:(d.checkStatus||d.status);return st==='paid'||st==='passed';})()));
+       if(kind==='void'&&old.type==='sale'&&(pendingCheck||Math.abs(refunded-paid)>0.0001)){tx.abort();return;}
        if(kind==='edit'&&Number(replacement.total||0)+0.0001<paid){tx.abort();return;}
        const target=kind==='edit'?after:new Map();
        const ids=new Set([...before.keys(),...target.keys()]);
@@ -141,7 +146,46 @@
     };
   }).then(()=>output);
  }
+ function recordInvoiceRefundV21(db,invoiceId,refund,operationId){
+  if(!operationId||typeof operationId!=='string')return Promise.reject(new TypeError('operationId is required'));
+  if(!refund||!Number.isFinite(Number(refund.amount))||Number(refund.amount)<=0||!['cash','card','card2card','transfer'].includes(refund.method)||!Number.isFinite(Number(refund.date)))return Promise.reject(new TypeError('Invalid invoice refund'));
+  let result={invoiceId:Number(invoiceId),duplicate:false};
+  return runAtomic(db,['invoices','paymentDocuments','checks','operationReceipts','syncQueue'],s=>{
+   const receipt=s.operationReceipts.get(operationId);
+   receipt.onsuccess=()=>{
+    if(receipt.result){result={...receipt.result,duplicate:true};return;}
+    const invReq=s.invoices.get(Number(invoiceId));
+    invReq.onsuccess=()=>{
+     const inv=invReq.result;
+     if(!inv||inv.voided||inv.type!=='sale'||inv.partyId==null){s.invoices.transaction.abort();return;}
+     const docsReq=s.paymentDocuments.getAll();
+     docsReq.onsuccess=()=>{
+      const docs=docsReq.result.filter(d=>Number(d.invoiceId)===Number(invoiceId));
+      if(docs.some(d=>!d.voided&&(d.method==='check'||d.checkId!=null)&&!((()=>{const ch=checks.find(x=>Number(x.id)===Number(d.checkId));const st=ch?ch.status:(d.checkStatus||d.status);return st==='paid'||st==='passed';})()))){s.invoices.transaction.abort();return;}
+      const checksReq=s.checks.getAll();
+      checksReq.onsuccess=()=>{
+       const paid=paidFromDocs(docs,inv,checksReq.result);
+       const allRefundReq=s.paymentDocuments.getAll();
+       allRefundReq.onsuccess=()=>{
+        const previous=allRefundReq.result.filter(d=>d.kind==='invoiceRefund'&&Number(d.refundForInvoiceId)===Number(invoiceId)&&!d.voided).reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
+        const amount=Number(refund.amount);
+        if(previous+amount>paid+0.0001){s.invoices.transaction.abort();return;}
+        const doc={kind:'invoiceRefund',direction:'pay',refundForInvoiceId:Number(invoiceId),partyId:Number(inv.partyId),partyName:inv.partyName||'',amount,method:refund.method,date:Number(refund.date),jalaliDate:refund.jalaliDate||'',info:refund.info||'',note:refund.note||'',voided:false,operationId};
+        const add=s.paymentDocuments.add(doc);
+        add.onsuccess=()=>{
+         const saved={...doc,id:add.result};
+         s.operationReceipts.add({operationId,invoiceId:Number(invoiceId),refundId:add.result,operationType:'invoice-refund',createdAt:new Date().toISOString()});
+         enqueue(s.syncQueue,{operationId,entityType:'paymentDocument',entityId:add.result,operationType:'invoice-refund',baseRevision:0,localRevision:1,payload:{paymentDocument:saved}});
+         result={invoiceId:Number(invoiceId),refundId:add.result,amount,duplicate:false};
+        };
+       };
+      };
+     };
+    };
+   };
+  }).then(()=>result);
+ }
  function editInvoiceV21(db,id,replacement,operationId){return lifecycle(db,'edit',id,replacement,operationId);}
  function voidInvoiceV21(db,id,operationId){return lifecycle(db,'void',id,null,operationId);}
- return {editInvoiceV21,voidInvoiceV21};
+ return {editInvoiceV21,voidInvoiceV21,recordInvoiceRefundV21};
 });
