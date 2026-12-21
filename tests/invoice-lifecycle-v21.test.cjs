@@ -88,3 +88,23 @@ test('void sale return is rejected when reversing it would make stock negative',
  assert.equal((await all(db,'invoices')).find(x=>x.id===6).voided,undefined);
  assert.equal((await all(db,'syncQueue')).length,0);db.close();
 });
+
+test('editing a sale source invoice cannot reduce quantity below linked sale returns',async()=>{
+ const db=await fixture('life-edit-sale-source-return-limit','sale',7);
+ await seed(db,'invoices',{id:6,type:'saleReturn',originalInvoiceId:5,items:[{productId:1,qty:2,price:10}],total:20});
+ await assert.rejects(editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:1,price:10}],total:10},'edit-sale-source-under-return'));
+ assert.equal((await all(db,'products'))[0].stock,7);
+ assert.equal((await all(db,'invoices')).find(x=>x.id===5).items[0].qty,3);
+ assert.equal((await all(db,'syncQueue')).length,0);
+ db.close();
+});
+
+test('editing a purchase source invoice cannot reduce quantity below linked purchase returns',async()=>{
+ const db=await fixture('life-edit-purchase-source-return-limit','purchase',13);
+ await seed(db,'invoices',{id:6,type:'purchaseReturn',originalInvoiceId:5,items:[{productId:1,qty:2,price:10}],total:20});
+ await assert.rejects(editInvoiceV21(db,5,{type:'purchase',items:[{productId:1,qty:1,price:10}],total:10},'edit-purchase-source-under-return'));
+ assert.equal((await all(db,'products'))[0].stock,13);
+ assert.equal((await all(db,'invoices')).find(x=>x.id===5).items[0].qty,3);
+ assert.equal((await all(db,'syncQueue')).length,0);
+ db.close();
+});
