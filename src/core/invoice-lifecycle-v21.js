@@ -161,9 +161,10 @@
      const docsReq=s.paymentDocuments.getAll();
      docsReq.onsuccess=()=>{
       const docs=docsReq.result.filter(d=>Number(d.invoiceId)===Number(invoiceId));
-      if(docs.some(d=>!d.voided&&(d.method==='check'||d.checkId!=null)&&!((()=>{const ch=checks.find(x=>Number(x.id)===Number(d.checkId));const st=ch?ch.status:(d.checkStatus||d.status);return st==='paid'||st==='passed';})()))){s.invoices.transaction.abort();return;}
       const checksReq=s.checks.getAll();
       checksReq.onsuccess=()=>{
+       const pending=docs.some(d=>!d.voided&&(d.method==='check'||d.checkId!=null)&&!((()=>{const ch=checksReq.result.find(x=>Number(x.id)===Number(d.checkId));const st=ch?ch.status:(d.checkStatus||d.status);return st==='paid'||st==='passed';})()));
+       if(pending){s.invoices.transaction.abort();return;}
        const paid=paidFromDocs(docs,inv,checksReq.result);
        const allRefundReq=s.paymentDocuments.getAll();
        allRefundReq.onsuccess=()=>{
