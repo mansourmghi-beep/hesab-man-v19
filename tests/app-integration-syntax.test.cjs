@@ -78,3 +78,11 @@ test('historical invoice rows resolve the current product name and stock movemen
     assert.match(html, /موجودی فعلی:/);
   assert.match(html, /تغییر:/);
 });
+
+test('sale-return invoices remain editable but do not expose a void action and explain their account effect',()=>{
+  const html=fs.readFileSync('index.html','utf8');
+  assert.match(html,/inv\.type!=='saleReturn'\?\s*`<button class="btn btn-danger flex-1" onclick="deleteInvoice\(\$\{inv\.id\}\)">ابطال فاکتور<\/button>`\s*:\s*''/);
+  assert.match(html,/اثر مالی برگشت: این مبلغ از بدهی مشتری کم می‌شود/);
+  assert.match(html,/بازپرداخت وجه نقد فقط با ثبت پرداخت واقعی انجام می‌شود/);
+  assert.match(html,/onclick="editInvoice\(\$\{inv\.id\}\)">ویرایش فاکتور/);
+});
