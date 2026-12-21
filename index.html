@@ -2222,6 +2222,15 @@
       } catch(error) { console.error('Atomic party transaction failed',error);toast('ثبت گردش مالی انجام نشد؛ اطلاعات قبلی حفظ شد'); }
     }
 
+    function invoiceSortDateValue(value) {
+      if (typeof value === 'number' && Number.isFinite(value)) return value;
+      if (value === null || value === undefined || value === '') return 0;
+      const numeric = Number(value);
+      if (Number.isFinite(numeric)) return numeric;
+      const parsed = Date.parse(String(value));
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+
     function renderInvoiceReport(type) {
       if(!['sale','purchase','saleReturn','purchaseReturn'].includes(type))return;
       if(['purchase','purchaseReturn'].includes(type)&&!purchaseReportsUnlocked)return;
@@ -2231,7 +2240,7 @@
       const sort=document.getElementById(sortId)?.value||'new';
       let arr=invoices.filter(i=>i.type===type);
       if(q)arr=arr.filter(i=>String(i.id).includes(q)||String(i.invoiceNumber||'').toLowerCase().includes(q)||invoicePartyName(i).toLowerCase().includes(q)||invoiceKindLabel(i.type).toLowerCase().includes(q)||(i.items||[]).some(it=>invoiceItemDisplayName(it).toLowerCase().includes(q)));
-      arr.sort((a,b)=>sort==='old'?Number(a.date||0)-Number(b.date||0):sort==='high'?(Number(b.total||0)-Number(a.total||0)):sort==='low'?(Number(a.total||0)-Number(b.total||0)):Number(b.date||0)-Number(a.date||0));
+      arr.sort((a,b)=>{if(sort==='high')return Number(b.total||0)-Number(a.total||0);if(sort==='low')return Number(a.total||0)-Number(b.total||0);const delta=invoiceSortDateValue(a.date)-invoiceSortDateValue(b.date);return (sort==='old'?delta:-delta)||(Number(a.id||0)-Number(b.id||0));});
       target.innerHTML=arr.length?arr.map(i=>{
         const unsettled=i.type==='sale'&&!saleIsSettled(i);
         const displayedAmount=unsettled?Math.max(0,Number(i.total||0)-Number(i.paidAmount||0)):Number(i.total||0);
