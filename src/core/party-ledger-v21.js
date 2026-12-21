@@ -30,6 +30,11 @@
   }
   for(const doc of paymentDocuments){
    if(doc.voided||Number(doc.partyId)!==Number(party.id)||!checkIsRecognized(doc,checks))continue;
+   if(doc.kind==='invoiceRefund'){
+    const amount=Number(doc.amount||0);if(!amount)continue;
+    entries.push({date:Number(doc.date||0),signed:0,title:'استرداد وجه بابت فاکتور باطل‌شده',ref:'سند استرداد فاکتور '+doc.refundForInvoiceId,invoiceId:Number(doc.refundForInvoiceId),amount,note:doc.note||doc.info||'',method:doc.method,source:'refund',voided:false});
+    continue;
+   }
    if(doc.kind==='partyPayment'){
     const amount=Number(doc.amount||0);if(!amount)continue;
     const signed=isSupplier?(doc.direction==='pay'?-amount:amount):isCustomer?(doc.direction==='receive'?-amount:amount):(doc.direction==='pay'?-amount:amount);
