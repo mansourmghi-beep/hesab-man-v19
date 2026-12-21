@@ -157,7 +157,7 @@
     const invReq=s.invoices.get(Number(invoiceId));
     invReq.onsuccess=()=>{
      const inv=invReq.result;
-     if(!inv||inv.voided||inv.type!=='sale'||inv.partyId==null){s.invoices.transaction.abort();return;}
+     if(!inv||inv.voided||inv.type!=='sale'){s.invoices.transaction.abort();return;}
      const docsReq=s.paymentDocuments.getAll();
      docsReq.onsuccess=()=>{
       const docs=docsReq.result.filter(d=>Number(d.invoiceId)===Number(invoiceId));
@@ -169,7 +169,7 @@
         const previous=allRefundReq.result.filter(d=>d.kind==='invoiceRefund'&&Number(d.refundForInvoiceId)===Number(invoiceId)&&!d.voided).reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
         const amount=Number(refund.amount);
         if(previous+amount>paid+0.0001){s.invoices.transaction.abort();return;}
-        const doc={kind:'invoiceRefund',direction:'pay',refundForInvoiceId:Number(invoiceId),partyId:Number(inv.partyId),partyName:inv.partyName||'',amount,method:refund.method,date:Number(refund.date),jalaliDate:refund.jalaliDate||'',info:refund.info||'',note:refund.note||'',voided:false,operationId};
+        const doc={kind:'invoiceRefund',direction:'pay',refundForInvoiceId:Number(invoiceId),partyId:inv.partyId==null?null:Number(inv.partyId),partyName:inv.partyName||'',amount,method:refund.method,date:Number(refund.date),jalaliDate:refund.jalaliDate||'',info:refund.info||'',note:refund.note||'',voided:false,operationId};
         const refundId='refund-'+operationId;
         const saved={...doc,id:refundId};
         const add=s.paymentDocuments.add(saved);
