@@ -100,7 +100,7 @@
        const allDocs=docsReq.result;
        const docs=allDocs.filter(d=>Number(d.invoiceId)===Number(invoiceId));
        const refundDocs=allDocs.filter(d=>d.kind==='invoiceRefund'&&Number(d.refundForInvoiceId)===Number(invoiceId)&&!d.voided);
-       if(kind==='void'&&docs.some(d=>!d.voided)){tx.abort();return;}
+       if(kind==='void'&&old.type!=='sale'&&docs.some(d=>!d.voided)){tx.abort();return;}
        const checksReq=s.checks.getAll();
        checksReq.onsuccess=()=>{
        const paid=paidFromDocs(docs,old,checksReq.result);
@@ -163,8 +163,6 @@
       const docs=docsReq.result.filter(d=>Number(d.invoiceId)===Number(invoiceId));
       const checksReq=s.checks.getAll();
       checksReq.onsuccess=()=>{
-       const pending=docs.some(d=>!d.voided&&(d.method==='check'||d.checkId!=null)&&!((()=>{const ch=checksReq.result.find(x=>Number(x.id)===Number(d.checkId));const st=ch?ch.status:(d.checkStatus||d.status);return st==='paid'||st==='passed';})()));
-       if(pending){s.invoices.transaction.abort();return;}
        const paid=paidFromDocs(docs,inv,checksReq.result);
        const allRefundReq=s.paymentDocuments.getAll();
        allRefundReq.onsuccess=()=>{
