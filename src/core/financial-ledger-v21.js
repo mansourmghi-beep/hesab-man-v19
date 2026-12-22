@@ -14,6 +14,8 @@
   if(doc.method!=='check'&&doc.checkId==null)return true;
   const linked=doc.checkId==null?null:checks.find(c=>Number(c.id)===Number(doc.checkId));
   const status=linked?linked.status:doc.checkStatus;
+  // A check issued to a supplier counts immediately; clearing only changes its status.
+  if(doc.direction==='pay'||doc.invoiceType==='purchase')return status!=='returned';
   return status==='paid'||status==='passed';
  }
  function recomputeInvoice(invoice,documents,checks=[]){
