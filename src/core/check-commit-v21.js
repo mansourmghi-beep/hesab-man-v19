@@ -7,10 +7,24 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(atomic,outbox){
  'use strict';
  const runAtomic=atomic&&atomic.runAtomic,enqueue=outbox&&outbox.enqueue;
+ function checkRecognized(doc,checks){
+  if(doc.voided)return false;
+  if(doc.method!=='check'&&doc.checkId==null)return true;
+  const linked=doc.checkId==null?null:checks.find(c=>Number(c.id)===Number(doc.checkId));
+  const status=linked?linked.status:doc.checkStatus;
+  return status==='paid'||status==='passed';
+ }
+ function recomputeInvoice(invoice,documents,checks){
+  const paidAmount=documents.filter(d=>Number(d.invoiceId)===Number(invoice.id)&&checkRecognized(d,checks))
+   .reduce((sum,d)=>sum+Number(d.amount||0),0);
+  const total=Number(invoice.total||0);
+  if(paidAmount>total+0.0001)throw new RangeError('Payments exceed invoice total');
+  return {...invoice,paidAmount,balance:Math.max(0,total-paidAmount),settled:paidAmount>=total-0.0001};
+ }
  function commitCheckV21(db,checkId,replacement,party,operationId){
   if(!replacement||!operationId)return Promise.reject(new TypeError('Check and operationId are required'));
   let result;
-  return runAtomic(db,['checks','paymentDocuments','syncQueue','operationReceipts'],stores=>{
+  return runAtomic(db,['checks','paymentDocuments','invoices','syncQueue','operationReceipts'],stores=>{
    const rr=stores.operationReceipts.get(operationId);
    rr.onsuccess=()=>{
     if(rr.result){result={...rr.result,duplicate:true};return;}
@@ -28,30 +42,49 @@
       const linked=allDocs.find(d=>Number(d.checkId)===Number(id))||
        (old?.paymentDocumentId?allDocs.find(d=>Number(d.id)===Number(old.paymentDocumentId)):null);
       const isSupplier=party&&party.type==='supplier';
-      let doc=linked||null;
+      const isCustomer=party&&party.type==='customer';
+      let doc=linked||null,invoice=null;
       const issueDate=replacement.issueDate||replacement.date||Date.now();
       const dueLabel=replacement.dueDate||'';
-      if(doc&&doc.invoiceId&&doc.kind!=='partyPayment'){
-       doc={...doc,amount:Number(replacement.amount||0),method:'check',checkNum:replacement.number||'',checkDue:dueLabel,date:Number(replacement.date||doc.date||Date.now()),checkId:Number(id),note:replacement.note||doc.note||''};
-       stores.paymentDocuments.put(doc);
-      }else if(isSupplier){
-       const data={kind:'partyPayment',partyId:Number(party.id),partyName:party.name,direction:'pay',amount:Number(replacement.amount||0),method:'check',date:Number(replacement.date||Date.now()),jalaliDate:issueDate,info:replacement.number||'',note:[replacement.note,dueLabel?'سررسید: '+dueLabel:''].filter(Boolean).join(' · '),invoiceId:null,invoiceType:'purchase',checkId:Number(id),checkNum:replacement.number||'',checkDue:dueLabel};
-       if(doc){doc={...doc,...data};stores.paymentDocuments.put(doc);}
-       else {const addReq=stores.paymentDocuments.add(data);addReq.onsuccess=()=>{doc={...data,id:addReq.result};finish(old,id,doc);};return;}
-      }else if(doc&&doc.kind==='partyPayment'){
-       stores.paymentDocuments.delete(doc.id);doc=null;
+      const status=replacement.status||old?.status||'pending';
+      const finish=(savedDoc,updatedInvoice=null)=>{
+       const baseRevision=Number.isInteger(old?.syncRevision)?old.syncRevision:0,localRevision=baseRevision+1;
+       const saved={...(old||{}),...replacement,id,status,syncRevision:localRevision};
+       if(savedDoc)saved.paymentDocumentId=savedDoc.id;
+       else delete saved.paymentDocumentId;
+       stores.checks.put(saved);
+       if(updatedInvoice)stores.invoices.put(updatedInvoice);
+       result={checkId:id,duplicate:false};
+       stores.operationReceipts.put({operationId,checkId:id,operationType:old?'check-update':'check-create'});
+       enqueue(stores.syncQueue,{operationId,entityType:'check',entityId:id,operationType:old?'check-update':'check-create',baseRevision,localRevision,payload:{check:saved,paymentDocument:savedDoc,invoice:updatedInvoice}});
+      };
+      if(doc&&doc.invoiceId!=null&&doc.kind!=='partyPayment'){
+       const updatedDoc={...doc,amount:Number(replacement.amount||0),method:'check',checkNum:replacement.number||'',checkDue:dueLabel,date:Number(replacement.date||doc.date||Date.now()),checkId:Number(id),checkStatus:status,checkStatusDate:replacement.statusDate||doc.checkStatusDate||'',note:replacement.note||doc.note||''};
+       const invoiceReq=stores.invoices.get(Number(doc.invoiceId));
+       invoiceReq.onsuccess=()=>{
+        if(!invoiceReq.result){stores.invoices.transaction.abort();return;}
+        const checksReq=stores.checks.getAll();
+        checksReq.onsuccess=()=>{
+         try{
+          const updatedChecks=checksReq.result.map(c=>Number(c.id)===Number(id)?{...c,...replacement,id,status}:c);
+          const updatedDocs=allDocs.map(d=>Number(d.id)===Number(doc.id)?updatedDoc:d);
+          invoice=recomputeInvoice(invoiceReq.result,updatedDocs,updatedChecks);
+          stores.paymentDocuments.put(updatedDoc);
+          finish(updatedDoc,invoice);
+         }catch(_){stores.invoices.transaction.abort();}
+        };
+       };
+       return;
       }
-      finish(old,id,doc);
-     };
-     const finish=(old,id,doc)=>{
-      const baseRevision=Number.isInteger(old?.syncRevision)?old.syncRevision:0,localRevision=baseRevision+1;
-      const saved={...(old||{}),...replacement,id,syncRevision:localRevision};
-      if(doc)saved.paymentDocumentId=doc.id;
-      else delete saved.paymentDocumentId;
-      stores.checks.put(saved);
-      result={checkId:id,duplicate:false};
-      stores.operationReceipts.put({operationId,checkId:id,operationType:old?'check-update':'check-create'});
-      enqueue(stores.syncQueue,{operationId,entityType:'check',entityId:id,operationType:old?'check-update':'check-create',baseRevision,localRevision,payload:{check:saved,paymentDocument:doc}});
+      if(isSupplier||isCustomer){
+       const data={kind:'partyPayment',partyId:Number(party.id),partyName:party.name,direction:isSupplier?'pay':'receive',amount:Number(replacement.amount||0),method:'check',date:Number(replacement.date||Date.now()),jalaliDate:issueDate,info:replacement.number||'',note:[replacement.note,dueLabel?'سررسید: '+dueLabel:''].filter(Boolean).join(' · '),invoiceId:null,invoiceType:isSupplier?'purchase':'sale',checkId:Number(id),checkNum:replacement.number||'',checkDue:dueLabel,checkStatus:status,checkStatusDate:replacement.statusDate||''};
+       if(doc){doc={...doc,...data};stores.paymentDocuments.put(doc);finish(doc);return;}
+       const addReq=stores.paymentDocuments.add(data);
+       addReq.onsuccess=()=>{doc={...data,id:addReq.result};finish(doc);};
+       return;
+      }
+      if(doc&&doc.kind==='partyPayment'){stores.paymentDocuments.delete(doc.id);doc=null;}
+      finish(doc);
      };
      if(oldReq)oldReq.onsuccess=()=>{if(!oldReq.result){stores.checks.transaction.abort();return;}apply(oldReq.result);};
      else apply(null);
