@@ -22,9 +22,17 @@ test('linked cash payment reduces the related invoice balance once in party ledg
  const data=computePartyAccountData(party('supplier'),[inv('purchase')],[doc()],[]);
  assert.equal(data.balance,70);assert.equal(data.entries.length,2);
 });
-test('pending and returned checks are not recognized; passed or paid checks are',()=>{
- for(const status of ['pending','returned'])assert.equal(checkIsRecognized(doc({method:'check',checkId:4}),[{id:4,status}]),false);
- for(const status of ['passed','paid'])assert.equal(checkIsRecognized(doc({method:'check',checkId:4}),[{id:4,status}]),true);
+test('customer checks remain recognized only after clearing',()=>{
+ for(const status of ['pending','returned'])assert.equal(checkIsRecognized(doc({method:'check',checkId:4,direction:'receive'}),[{id:4,status}]),false);
+ for(const status of ['passed','paid'])assert.equal(checkIsRecognized(doc({method:'check',checkId:4,direction:'receive'}),[{id:4,status}]),true);
+});
+test('supplier-issued checks reduce debt immediately, stay stable when passed, and reverse when returned',()=>{
+ const payment=doc({kind:'partyPayment',invoiceId:null,method:'check',checkId:4,direction:'pay'});
+ const balance=status=>computePartyAccountData(party('supplier'),[inv('purchase')],[payment],[{id:4,status}]).balance;
+ assert.equal(balance('pending'),70);
+ assert.equal(balance('passed'),70);
+ assert.equal(balance('paid'),70);
+ assert.equal(balance('returned'),100);
 });
 test('linked check record is authoritative over stale payment-document status',()=>{
  const payment=doc({method:'check',checkId:4,checkStatus:'passed'});
@@ -35,10 +43,11 @@ test('voided payment and voided invoice are excluded without deleting their sour
  const data=computePartyAccountData(party('supplier'),[inv('purchase'),inv('purchase',{id:11,voided:true})],[doc({voided:true})],[]);
  assert.equal(data.balance,100);assert.equal(data.entries.length,1);
 });
-test('independent supplier check affects party ledger only after clearing',()=>{
+test('independent supplier check is a payment from pending; returned status reverses it',()=>{
  const payment=doc({kind:'partyPayment',invoiceId:null,method:'check',checkId:7,direction:'pay'});
- assert.equal(computePartyAccountData(party('supplier'),[],[payment],[{id:7,status:'pending'}]).balance,0);
+ assert.equal(computePartyAccountData(party('supplier'),[],[payment],[{id:7,status:'pending'}]).balance,-30);
  assert.equal(computePartyAccountData(party('supplier'),[],[payment],[{id:7,status:'paid'}]).balance,-30);
+ assert.equal(computePartyAccountData(party('supplier'),[],[payment],[{id:7,status:'returned'}]).balance,0);
 });
 test('sale and purchase invoice-linked payment signs remain compatible with current party convention',()=>{
  assert.equal(computePartyAccountData(party('supplier'),[inv('sale')],[doc()],[]).balance,0);
