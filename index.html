@@ -2265,7 +2265,7 @@
     function renderStoreBalance(period='day'){
       activeBalancePeriod=period; const b=storePeriodBounds(period);
       const receipts=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||d.invoiceType==='sale')).reduce((a,d)=>a+Number(d.amount||0),0);
-      const supplierPayments=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='pay')||d.invoiceType==='purchase')).reduce((a,d)=>a+Number(d.amount||0),0);
+      const supplierPayments=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='pay')||d.invoiceType==='purchase')&&(d.method!=='check'||(checks.find(c=>Number(c.id)===Number(d.checkId))?.status||d.checkStatus)!=='returned')).reduce((a,d)=>a+Number(d.amount||0),0);
       const expenses=storeExpenses.filter(x=>dateInPeriod(x.date,b)).reduce((a,x)=>a+Number(x.amount||0),0);
       const grossSalesInvoices=invoices.filter(i=>!i.voided&&i.type==='sale'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
       const salesReturns=invoices.filter(i=>!i.voided&&i.type==='saleReturn'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
