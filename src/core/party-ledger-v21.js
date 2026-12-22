@@ -8,6 +8,8 @@
   if(doc.method!=='check')return true;
   const linked=doc.checkId==null?null:checks.find(c=>Number(c.id)===Number(doc.checkId));
   const status=linked?linked.status:(doc.checkStatus||doc.status);
+  // Supplier-issued checks are payments when handed over; only a returned check reverses them.
+  if(doc.direction==='pay'||doc.invoiceType==='purchase')return status!=='returned';
   return status==='paid'||status==='passed';
  }
  function computePartyAccountData(party,invoices,paymentDocuments,checks){
