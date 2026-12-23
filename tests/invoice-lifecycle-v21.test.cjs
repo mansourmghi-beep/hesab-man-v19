@@ -177,52 +177,49 @@ test('pending supplier check is recognized immediately and invoice paid amount i
  db.close();
 });
 
-test('voiding a purchase invoice detaches a pending supplier check without changing its real status or losing supplier credit',async()=>{
+test('voiding a purchase invoice removes its payment from active accounts and deletes the linked check',async()=>{
+ const {computePartyAccountData}=require('../src/core/party-ledger-v21.js');
  const db=await fixture('life-purchase-pending-check-void','purchase',13);
  await seed(db,'invoices',{id:5,type:'purchase',partyId:22,partyName:'Supplier',invoiceNumber:'P-5',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
  await seed(db,'paymentDocuments',{id:41,invoiceId:5,invoiceType:'purchase',direction:'pay',partyId:22,partyName:'Supplier',amount:30,method:'check',checkId:51,checkStatus:'pending'});
  await seed(db,'checks',{id:51,amount:30,status:'pending',direction:'pay',invoiceId:5,paymentDocumentId:41});
  await voidInvoiceV21(db,5,'purchase-void-pending-check');
- const inv=(await all(db,'invoices'))[0],doc=(await all(db,'paymentDocuments'))[0],check=(await all(db,'checks'))[0];
+ const inv=(await all(db,'invoices'))[0],doc=(await all(db,'paymentDocuments'))[0];
  assert.equal(inv.voided,true);assert.equal((await all(db,'products'))[0].stock,10);
- assert.equal(doc.kind,'partyPayment');assert.equal(doc.invoiceId,null);assert.equal(doc.sourceInvoiceId,5);assert.equal(doc.direction,'pay');
- assert.equal(check.status,'pending');assert.equal(check.invoiceId,null);assert.equal(check.sourceInvoiceId,5);
- assert.equal((await all(db,'syncQueue')).filter(x=>x.operationType==='payment-detached-from-void-invoice').length,1);
+ assert.equal(doc.voided,true);assert.equal(doc.voidReason,'purchase-invoice-voided');assert.equal(doc.invoiceId,5);
+ assert.equal((await all(db,'checks')).length,0);
+ const ledger=computePartyAccountData({id:22,type:'supplier'},await all(db,'invoices'),await all(db,'paymentDocuments'),await all(db,'checks'));
+ assert.equal(ledger.balance,0);
+ const ops=(await all(db,'syncQueue')).map(x=>x.operationType);
+ assert.ok(ops.includes('payment-voided-with-invoice'));assert.ok(ops.includes('check-delete-with-invoice'));
  db.close();
 });
 
-test('supplier check detached from void purchase keeps pass informational and return financially effective',async()=>{
+test('voided purchase check cannot continue to change supplier account after deletion',async()=>{
  const {computePartyAccountData}=require('../src/core/party-ledger-v21.js');
- const {setCheckStatusAtomic}=require('../src/core/financial-ledger-v21.js');
  const db=await fixture('life-purchase-detached-check-status','purchase',13);
  await seed(db,'invoices',{id:5,type:'purchase',partyId:22,partyName:'Supplier',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
  await seed(db,'paymentDocuments',{id:51,invoiceId:5,invoiceType:'purchase',direction:'pay',partyId:22,partyName:'Supplier',amount:30,method:'check',checkId:52,checkStatus:'pending'});
  await seed(db,'checks',{id:52,status:'pending',direction:'pay',invoiceId:5,paymentDocumentId:51});
  await voidInvoiceV21(db,5,'purchase-detach-check-status');
- const balance=async()=>computePartyAccountData({id:22,type:'supplier'},await all(db,'invoices'),await all(db,'paymentDocuments'),await all(db,'checks')).balance;
- assert.equal(await balance(),-30);
- await setCheckStatusAtomic(db,52,'passed','1405/09/30','detached-check-passed');
- assert.equal(await balance(),-30);
- await setCheckStatusAtomic(db,52,'returned','1405/10/01','detached-check-returned');
- assert.equal(await balance(),0);
- assert.equal((await all(db,'checks'))[0].status,'returned');
+ const balance=computePartyAccountData({id:22,type:'supplier'},await all(db,'invoices'),await all(db,'paymentDocuments'),await all(db,'checks')).balance;
+ assert.equal(balance,0);assert.equal((await all(db,'checks')).length,0);
+ assert.equal((await all(db,'paymentDocuments'))[0].voided,true);
  db.close();
 });
 
-test('voiding a cash-paid purchase preserves full and excess supplier advance without requiring a fake refund',async()=>{
+test('voiding a cash-paid purchase removes full and excess payments from active accounts',async()=>{
  const db=await fixture('life-purchase-advance-void','purchase',13);
  await seed(db,'invoices',{id:5,type:'purchase',partyId:22,partyName:'Supplier',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
  await seed(db,'paymentDocuments',{id:71,invoiceId:5,invoiceType:'purchase',direction:'pay',partyId:22,partyName:'Supplier',amount:40,method:'cash'});
  await voidInvoiceV21(db,5,'purchase-void-advance');
- assert.equal((await all(db,'invoices'))[0].voided,true);
- assert.equal((await all(db,'products'))[0].stock,10);
- const doc=(await all(db,'paymentDocuments'))[0];
- assert.equal(doc.kind,'partyPayment');assert.equal(doc.invoiceId,null);assert.equal(doc.amount,40);assert.equal(doc.direction,'pay');assert.equal(doc.sourceInvoiceId,5);
+ assert.equal((await all(db,'invoices'))[0].voided,true);assert.equal((await all(db,'products'))[0].stock,10);
+ const doc=(await all(db,'paymentDocuments'))[0];assert.equal(doc.voided,true);assert.equal(doc.amount,40);assert.equal(doc.invoiceId,5);
  db.close();
 });
 
 
-test('voided purchase keeps prior real supplier refunds as an independent net party balance',async()=>{
+test('voided purchase also removes previously recorded supplier refunds from active account totals',async()=>{
  const {computePartyAccountData}=require('../src/core/party-ledger-v21.js');
  const db=await fixture('life-purchase-refund-detach','purchase',13);
  await seed(db,'invoices',{id:5,type:'purchase',partyId:22,partyName:'Supplier',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
@@ -230,11 +227,10 @@ test('voided purchase keeps prior real supplier refunds as an independent net pa
  await recordInvoiceRefundV21(db,5,{amount:10,method:'transfer',date:1001},'purchase-partial-refund');
  await voidInvoiceV21(db,5,'purchase-void-net-advance');
  const docs=await all(db,'paymentDocuments');
- assert.equal(docs.find(d=>d.id===71).kind,'partyPayment');
- const refund=docs.find(d=>d.kind==='partyPayment'&&d.sourceDocumentKind==='invoiceRefund');
- assert.equal(refund.direction,'receive');assert.equal(refund.amount,10);
+ assert.equal(docs.find(d=>d.id===71).voided,true);
+ assert.equal(docs.find(d=>d.kind==='invoiceRefund').voided,true);
  const ledger=computePartyAccountData({id:22,type:'supplier'},await all(db,'invoices'),docs,await all(db,'checks'));
- assert.equal(ledger.balance,-30);
+ assert.equal(ledger.balance,0);
  db.close();
 });
 
