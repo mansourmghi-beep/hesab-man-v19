@@ -176,3 +176,18 @@ test('pending supplier check is recognized immediately and invoice paid amount i
  assert.equal(inv.paidAmount,30);assert.equal(inv.balance,0);assert.equal(inv.settled,true);
  db.close();
 });
+
+test('purchase invoice can be voided after its supplier check is returned; audit records remain',async()=>{
+ const db=await fixture('life-purchase-returned-check-void','purchase',13);
+ await seed(db,'paymentDocuments',{id:41,invoiceId:5,invoiceType:'purchase',direction:'pay',amount:30,method:'check',checkId:51,checkStatus:'pending'});
+ await seed(db,'checks',{id:51,amount:30,status:'pending',direction:'pay',invoiceId:5,paymentDocumentId:41});
+ await assert.rejects(voidInvoiceV21(db,5,'purchase-void-pending-check'));
+ await seed(db,'checks',{id:51,amount:30,status:'returned',direction:'pay',invoiceId:5,paymentDocumentId:41});
+ await seed(db,'paymentDocuments',{id:41,invoiceId:5,invoiceType:'purchase',direction:'pay',amount:30,method:'check',checkId:51,checkStatus:'returned'});
+ await voidInvoiceV21(db,5,'purchase-void-returned-check');
+ assert.equal((await all(db,'invoices'))[0].voided,true);
+ assert.equal((await all(db,'products'))[0].stock,10);
+ assert.equal((await all(db,'paymentDocuments')).length,1);
+ assert.equal((await all(db,'checks')).length,1);
+ db.close();
+});
