@@ -1615,13 +1615,13 @@
         if (!special) paidInput.value = Math.max(0,purchaseCart.reduce((s,x)=>s+x.qty*x.price,0)-Number(document.getElementById('purchase-discount')?.value||0));
       }
       if (method === 'mixed') {
-        box.innerHTML = `<div class="form-row"><label>مبلغ نقدی</label><input id="purchase-mixed-cash" type="number" min="0" value="0"></div><div class="form-row"><label>مبلغ چک</label><input id="purchase-mixed-check" type="number" min="0" value="0"></div><div class="form-row"><label>شماره چک</label><input id="purchase-check-num"></div><div class="form-row"><label>تاریخ صدور چک (شمسی)</label><input id="purchase-check-issue" inputmode="numeric" value="${jalaliToday()}"></div><div class="form-row"><label>تاریخ سررسید چک (شمسی)</label><input id="purchase-check-due" inputmode="numeric"></div><div class="text-muted text-sm">مانده فاکتور به‌صورت بدهی نزد تأمین‌کننده باقی می‌ماند؛ مبلغ اضافه چک، بستانکاری شما خواهد بود.</div>`;
+        box.innerHTML = `<div class="form-row"><label>مبلغ نقدی</label><input id="purchase-mixed-cash" type="number" min="0" value="0"></div><div class="form-row"><label>مبلغ چک</label><input id="purchase-mixed-check" type="number" min="0" value="0"></div><div class="form-row"><label>شماره چک</label><input id="purchase-check-num"></div><div class="form-row"><label>تاریخ صدور چک (شمسی)</label><input id="purchase-check-issue" type="text" value="${jalaliToday()}"></div><div class="form-row"><label>تاریخ سررسید چک (شمسی)</label><input id="purchase-check-due" type="text"></div><div class="text-muted text-sm">مانده فاکتور به‌صورت بدهی نزد تأمین‌کننده باقی می‌ماند؛ مبلغ اضافه چک، بستانکاری شما خواهد بود.</div>`;
       } else if (method === 'check') {
         box.innerHTML = `
           <div class="form-row"><label>مبلغ چک</label><input id="purchase-check-amount" type="number" min="1" value="${Math.max(0,purchaseCart.reduce((s,x)=>s+x.qty*x.price,0)-Number(document.getElementById('purchase-discount')?.value||0))}" /></div>
           <div class="form-row"><label>شماره چک</label><input id="purchase-check-num" /></div>
-          <div class="form-row"><label>تاریخ صدور چک (شمسی)</label><input id="purchase-check-issue" inputmode="numeric" value="${jalaliToday()}" /></div>
-          <div class="form-row"><label>تاریخ سررسید چک (شمسی)</label><input id="purchase-check-due" inputmode="numeric" /></div>
+          <div class="form-row"><label>تاریخ صدور چک (شمسی)</label><input id="purchase-check-issue" type="text" value="${jalaliToday()}" /></div>
+          <div class="form-row"><label>تاریخ سررسید چک (شمسی)</label><input id="purchase-check-due" type="text" /></div>
           <div class="text-muted text-sm">اگر مبلغ چک از فاکتور بیشتر باشد، اضافه آن به‌عنوان بستانکاری شما نزد تأمین‌کننده ثبت می‌شود.</div>
         `;
       } else if (method === 'card' || method === 'card2card' || method === 'transfer') {
@@ -2445,9 +2445,42 @@
       const inv=invoices.find(x=>Number(x.id)===Number(id)); if(!inv || inv.voided || !['sale','purchase','saleReturn','purchaseReturn'].includes(inv.type))return;
       const isReturn=['saleReturn','purchaseReturn'].includes(inv.type);
       const partyOpts=parties.map(p=>`<option value="${p.id}" ${p.id===inv.partyId?'selected':''}>${escapeCategoryHtml(p.name)}</option>`).join('');
-      const rows=(inv.items||[]).map((it,n)=>`<div class="card" style="padding:10px"><b>${escapeCategoryHtml(invoiceItemDisplayName(it))}</b><div class="flex"><div class="flex-1"><label>تعداد</label><input type="number" min="0" id="ei-q-${n}" value="${it.qty}"></div><div class="flex-1"><label>قیمت واحد (تومان)</label><input type="number" min="0" id="ei-p-${n}" value="${it.price}"></div></div></div>`).join('');
-      showModal(`<h3>ویرایش ${invoiceKindLabel(inv.type)}</h3>${isReturn?'<div class="text-muted">فاکتور مرجع قابل تغییر نیست؛ تعداد برگشتی همچنان به سقف فاکتور اصلی محدود است.</div>':`<label>طرف‌حساب</label><select id="ei-party"><option value="">بدون طرف‌حساب</option>${partyOpts}</select>`}<label>تاریخ شمسی</label><input id="ei-date" value="${jalaliParts(inv.date)}"><label>اقلام فاکتور</label>${rows}<label>تخفیف کل فاکتور (تومان)</label><input type="number" min="0" id="ei-discount" value="${inv.discountAmount||0}">${!isReturn?`<div class="text-muted text-sm">روش پرداخت و اسناد تسویه از بخش اسناد مالی مدیریت می‌شوند تا ویرایش فاکتور باعث تغییر یا حذف ناخواسته پرداخت و چک نشود.</div>`:''}<label>توضیحات</label><input id="ei-note" value="${escapeCategoryHtml(inv.note||'')}"><div class="flex"><button class="btn btn-primary flex-1" onclick="saveInvoiceEdit(${id})">ذخیره تغییرات</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
-       if(!isReturn)document.getElementById('ei-party').value=inv.partyId||'';
+      const itemRows=(inv.items||[]).map((it,n)=>{
+        const qty=Number(it.qty||0),price=Number(it.price||0);
+        return `<div class="card" style="padding:10px;margin-bottom:8px">
+          <div class="flex" style="justify-content:space-between;align-items:center;gap:8px"><b>${n+1}. ${escapeCategoryHtml(invoiceItemDisplayName(it))}</b><span class="text-sm text-muted">جمع ردیف: ${formatMoney(qty*price)} تومان</span></div>
+          <div class="text-sm text-muted">${it.sku?'کد کالا: '+escapeCategoryHtml(it.sku)+' · ':''}${it.unit? 'واحد: '+escapeCategoryHtml(it.unit):''}</div>
+          <div class="flex" style="gap:8px;margin-top:8px"><div class="flex-1"><label>تعداد</label><input type="number" min="0" step="any" id="ei-q-${n}" value="${qty}"></div><div class="flex-1"><label>قیمت واحد (تومان)</label><input type="number" min="0" id="ei-p-${n}" value="${price}"></div></div>
+        </div>`;
+      }).join('');
+      const docs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(inv.id)&&!d.voided);
+      const checkRows=docs.map(d=>{
+        const ch=checks.find(c=>Number(c.id)===Number(d.checkId)||Number(c.paymentDocumentId)===Number(d.id));
+        return `<div class="text-sm" style="padding:5px 0;border-top:1px solid var(--border)">${escapeCategoryHtml(paymentMethodLabel(d.method))}: ${formatMoney(d.amount)} تومان${d.method==='check'?' · چک '+escapeCategoryHtml(d.checkNum||ch?.number||'')+' · سررسید '+escapeCategoryHtml(d.checkDue||ch?.dueDate||'')+' · وضعیت '+(ch?.status==='returned'?'برگشتی':ch?.status==='paid'||ch?.status==='passed'?'پاس‌شده':'در انتظار'):''}</div>`;
+      }).join('');
+      const supplierName=inv.partyName||parties.find(p=>Number(p.id)===Number(inv.partyId))?.name||'بدون طرف‌حساب';
+      const subtotal=Number(inv.subtotal??(inv.items||[]).reduce((sum,it)=>sum+Number(it.qty||0)*Number(it.price||0),0));
+      showModal(`
+        <h3>ویرایش ${invoiceKindLabel(inv.type)}</h3>
+        <div class="card" style="padding:12px;margin-bottom:10px">
+          <b>مشخصات کامل فاکتور</b>
+          <div class="text-sm" style="margin-top:6px">شماره فاکتور: ${escapeCategoryHtml(inv.invoiceNumber||inv.number||String(inv.id))}</div>
+          <div class="text-sm">نوع: ${invoiceKindLabel(inv.type)} · تاریخ ثبت: ${escapeCategoryHtml(jalaliParts(inv.date))}</div>
+          <div class="text-sm">طرف‌حساب: ${escapeCategoryHtml(supplierName)}</div>
+          <div class="text-sm">تعداد ردیف کالا: ${(inv.items||[]).length} · جمع قبل از تخفیف: ${formatMoney(subtotal)} تومان</div>
+          <div class="text-sm">تخفیف: ${formatMoney(inv.discountAmount||0)} تومان · مبلغ نهایی فعلی: <b>${formatMoney(inv.total??(subtotal-Number(inv.discountAmount||0)))} تومان</b></div>
+          ${inv.originalInvoiceId?'<div class="text-sm">شماره فاکتور مرجع: '+escapeCategoryHtml(String(inv.originalInvoiceId))+'</div>':''}
+          ${inv.note?'<div class="text-sm">توضیحات فعلی: '+escapeCategoryHtml(inv.note)+'</div>':''}
+        </div>
+        ${isReturn?'<div class="text-muted">فاکتور مرجع قابل تغییر نیست؛ تعداد برگشتی همچنان به سقف فاکتور اصلی محدود است.</div>':`<label>طرف‌حساب</label><select id="ei-party"><option value="">بدون طرف‌حساب</option>${partyOpts}</select>`}
+        <label>تاریخ شمسی فاکتور</label><input id="ei-date" type="text" value="${escapeCategoryHtml(jalaliParts(inv.date))}" placeholder="۱۴۰۵/۰۸/۲۱">
+        <label>اقلام فاکتور — نام کالا، تعداد، قیمت واحد و جمع هر ردیف</label>${itemRows||'<div class="text-muted">قلمی در فاکتور ثبت نشده است.</div>'}
+        <label>تخفیف کل فاکتور (تومان)</label><input type="number" min="0" id="ei-discount" value="${inv.discountAmount||0}">
+        ${!isReturn?`<div class="card" style="padding:10px;margin:10px 0"><b>اسناد پرداخت متصل</b>${checkRows||'<div class="text-sm text-muted">سند پرداختی برای این فاکتور ثبت نشده است.</div>'}<div class="text-sm text-muted" style="margin-top:6px">روش پرداخت و اسناد تسویه از بخش اسناد مالی مدیریت می‌شوند تا ویرایش فاکتور باعث تغییر یا حذف ناخواسته پرداخت و چک نشود.</div></div>`:''}
+        <label>توضیحات</label><input id="ei-note" value="${escapeCategoryHtml(inv.note||'')}">
+        <div class="flex"><button class="btn btn-primary flex-1" onclick="saveInvoiceEdit(${id})">ذخیره تغییرات</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>
+      `);
+      if(!isReturn)document.getElementById('ei-party').value=inv.partyId||'';
     }
     async function saveInvoiceEdit(id) {
       if(invoiceLifecycleBusy)return;
