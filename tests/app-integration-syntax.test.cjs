@@ -233,34 +233,34 @@ test('stock movement history is independently collapsible and scrollable',()=>{
 
 test('sales performance counts unpaid invoices by invoice date and subtracts returns and voids',()=>{
  const html=fs.readFileSync('index.html','utf8');
- const scripts=[...html.matchAll(/<script[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
- const source=scripts.join('\\n');
+ const scripts=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
+ const source=scripts.join('\n');
  const profitStart=source.indexOf('function invoiceProfit(inv) {');
- const profitEnd=source.indexOf('\\n    function saleIsSettled',profitStart);
+ const profitEnd=source.indexOf('\n    function saleIsSettled',profitStart);
  const totalsStart=source.indexOf('function periodTotals(start, end) {');
- const totalsEnd=source.indexOf('\\n    let activeReportTab',totalsStart);
+ const totalsEnd=source.indexOf('\n    let activeReportTab',totalsStart);
  assert.ok(profitStart>=0&&profitEnd>profitStart&&totalsStart>=0&&totalsEnd>totalsStart);
  const context={invoices:[
   {id:1,type:'sale',date:1000,total:600,paidAmount:0,discountAmount:0,items:[{productId:1,qty:3,price:200,costPrice:100}]},
   {id:2,type:'saleReturn',originalInvoiceId:1,date:2000,total:200,profitAmount:100,items:[{productId:1,qty:1,price:200,costPrice:100}]},
   {id:3,type:'sale',date:2000,total:500,voided:true,items:[{productId:1,qty:1,price:500,costPrice:100}]}
  ],products:[]};
- const result=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\\n'+source.slice(totalsStart,totalsEnd)+'\\nperiodTotals(0,3000)',context);
+ const result=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\n'+source.slice(totalsStart,totalsEnd)+'\nperiodTotals(0,3000)',context);
  assert.equal(result.sales,400);assert.equal(result.profit,200);
- const saleOnly=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\\n'+source.slice(totalsStart,totalsEnd)+'\\nperiodTotals(0,1500)',context);
+ const saleOnly=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\n'+source.slice(totalsStart,totalsEnd)+'\nperiodTotals(0,1500)',context);
  assert.equal(saleOnly.sales,600);assert.equal(saleOnly.profit,300);
- const returnOnly=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\\n'+source.slice(totalsStart,totalsEnd)+'\\nperiodTotals(1500,3000)',context);
+ const returnOnly=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\n'+source.slice(totalsStart,totalsEnd)+'\nperiodTotals(1500,3000)',context);
  assert.equal(returnOnly.sales,-200);assert.equal(returnOnly.profit,-100);
 });
 test('pending customer checks are excluded from actual cash receipts until passed',()=>{
  const html=fs.readFileSync('index.html','utf8');
- const scripts=[...html.matchAll(/<script[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
- const source=scripts.join('\\n');
+ const scripts=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
+ const source=scripts.join('\n');
  const start=source.indexOf('function isActualReceiptDocument(d){');
- const end=source.indexOf('\\n    function renderStoreBalance',start);
+ const end=source.indexOf('\n    function renderStoreBalance',start);
  assert.ok(start>=0&&end>start);
  const context={checks:[{id:7,status:'pending'},{id:8,status:'passed'}],invoices:[{id:1,voided:false},{id:2,voided:true}],isLegacyVoidedPurchasePayment:()=>false};
- const result=vm.runInNewContext(source.slice(start,end)+'\\n['+
+ const result=vm.runInNewContext(source.slice(start,end)+'\n['+
   'isActualReceiptDocument({invoiceId:1,invoiceType:"sale",method:"cash",amount:10}),'+
   'isActualReceiptDocument({invoiceId:1,invoiceType:"sale",method:"check",checkId:7,amount:20}),'+
   'isActualReceiptDocument({invoiceId:1,invoiceType:"sale",method:"check",checkId:8,amount:30}),'+
