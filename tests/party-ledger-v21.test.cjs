@@ -79,3 +79,10 @@ test('editing sale-return amount changes customer balance from the invoice total
  assert.equal(after.balance,-20);
  assert.equal(docs.length,1);
 });
+
+test('supplier overpayment becomes store credit rather than negative invoice debt',()=>{
+ const payment=doc({kind:'invoicePayment',method:'check',invoiceId:10,amount:600,invoiceType:'purchase',direction:'pay',checkId:4});
+ const data=computePartyAccountData(party('supplier'),[inv('purchase',{total:500})],[payment],[{id:4,status:'pending'}]);
+ assert.equal(data.balance,-100);
+ assert.equal(data.entries.reduce((s,e)=>s+e.signed,0),-100);
+});
