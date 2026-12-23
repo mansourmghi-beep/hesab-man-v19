@@ -31,7 +31,8 @@
    if(signed)entries.push({date:Number(inv.date||0),signed,title:inv.type,ref:'فاکتور '+(inv.invoiceNumber||inv.id),invoiceId:inv.id,amount:Math.abs(signed),note:inv.note||'',source:'invoice'});
   }
   for(const doc of paymentDocuments){
-   if(doc.voided||Number(doc.partyId)!==Number(party.id)||!checkIsRecognized(doc,checks))continue;
+   if(doc.voided||doc.scope==='personal'||Number(doc.partyId)!==Number(party.id)||!checkIsRecognized(doc,checks))continue;
+   if(doc.sourceInvoiceId!=null&&doc.sourceInvoiceType==='purchase'){const source=invoices.find(x=>Number(x.id)===Number(doc.sourceInvoiceId));if(source?.voided&&source.type==='purchase')continue;}
    if(doc.kind==='invoiceRefund'){
     const amount=Number(doc.amount||0);if(!amount)continue;
     const sourceInvoice=invoices.find(x=>Number(x.id)===Number(doc.refundForInvoiceId));
