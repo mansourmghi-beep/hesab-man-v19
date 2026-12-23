@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');const assert=require('node:assert/strict');require('fake-indexeddb/auto');
 const {editInvoiceV21,voidInvoiceV21,recordInvoiceRefundV21}=require('../src/core/invoice-lifecycle-v21.js');
-function open(name){return new Promise((resolve,reject)=>{const r=indexedDB.open(name,6);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('products',{keyPath:'id'});d.createObjectStore('invoices',{keyPath:'id'});d.createObjectStore('stockMovements',{keyPath:'id',autoIncrement:true});d.createObjectStore('operationReceipts',{keyPath:'operationId'});d.createObjectStore('paymentDocuments',{keyPath:'id'});d.createObjectStore('checks',{keyPath:'id'});const q=d.createObjectStore('syncQueue',{keyPath:'id',autoIncrement:true});q.createIndex('byOperationId','operationId',{unique:true});q.createIndex('byStatus','status');q.createIndex('byCreatedAt','createdAt');q.createIndex('byEntity','entityKey');};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+function open(name){return new Promise((resolve,reject)=>{const r=indexedDB.open(name,6);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('products',{keyPath:'id'});d.createObjectStore('invoices',{keyPath:'id'});d.createObjectStore('stockMovements',{keyPath:'id',autoIncrement:true});d.createObjectStore('operationReceipts',{keyPath:'operationId'});d.createObjectStore('paymentDocuments',{keyPath:'id',autoIncrement:true});d.createObjectStore('checks',{keyPath:'id',autoIncrement:true});const q=d.createObjectStore('syncQueue',{keyPath:'id',autoIncrement:true});q.createIndex('byOperationId','operationId',{unique:true});q.createIndex('byStatus','status');q.createIndex('byCreatedAt','createdAt');q.createIndex('byEntity','entityKey');};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 function seed(db,store,v){return new Promise((res,rej)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(v);tx.oncomplete=res;tx.onabort=()=>rej(tx.error);});}
 function all(db,store){return new Promise((res,rej)=>{const tx=db.transaction(store),r=tx.objectStore(store).getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 async function fixture(name,type='sale',stock=10){const db=await open(name);await seed(db,'products',{id:1,stock});await seed(db,'invoices',{id:5,type,items:[{productId:1,qty:3,price:10}],total:30,paidAmount:0});return db;}
@@ -205,5 +205,42 @@ test('paid purchase can be voided only after exact supplier refund, including ex
  assert.equal(docs.length,2);
  const refund=docs.find(d=>d.kind==='invoiceRefund');
  assert.equal(refund.direction,'receive');assert.equal(refund.amount,40);
+ db.close();
+});
+
+
+test('invoice payment method change archives old payment and creates one replacement atomically',async()=>{
+ const db=await fixture('life-edit-payment-reclassify','purchase',10);
+ await seed(db,'paymentDocuments',{id:1,invoiceId:5,invoiceType:'purchase',direction:'pay',amount:30,method:'cash'});
+ await editInvoiceV21(db,5,{type:'purchase',items:[{productId:1,qty:3,price:10}],total:30,payMethod:'card',paymentPlan:{method:'card',entries:[{method:'card',amount:30,info:'کارت'}]}},'edit-payment-reclassify');
+ const docs=await all(db,'paymentDocuments');
+ assert.equal(docs.length,2);
+ assert.equal(docs.find(d=>d.id===1).voided,true);
+ assert.equal(docs.find(d=>!d.voided).method,'card');
+ assert.equal(docs.find(d=>!d.voided).amount,30);
+ const invoice=(await all(db,'invoices'))[0];assert.equal(invoice.paidAmount,30);assert.equal(invoice.settled,true);
+ const queued=await all(db,'syncQueue');assert.ok(queued.some(x=>x.operationType==='payment-reclassified'));assert.ok(queued.some(x=>x.operationType==='payment-create'));
+ db.close();
+});
+
+test('supplier check must be returned before it can be reclassified to another payment method',async()=>{
+ const db=await fixture('life-edit-pending-check-reclassify','purchase',10);
+ await seed(db,'paymentDocuments',{id:1,invoiceId:5,invoiceType:'purchase',direction:'pay',amount:30,method:'check',checkId:9,checkStatus:'pending'});
+ await seed(db,'checks',{id:9,status:'pending',paymentDocumentId:1});
+ await assert.rejects(editInvoiceV21(db,5,{type:'purchase',items:[{productId:1,qty:3,price:10}],total:30,payMethod:'cash',paymentPlan:{method:'cash',entries:[{method:'cash',amount:30}]}},'edit-pending-check-reclassify'));
+ assert.equal((await all(db,'paymentDocuments'))[0].voided,undefined);
+ assert.equal((await all(db,'checks'))[0].status,'pending');
+ await seed(db,'checks',{id:10,status:'returned',paymentDocumentId:1});
+ await editInvoiceV21(db,5,{type:'purchase',items:[{productId:1,qty:3,price:10}],total:30,payMethod:'cash',paymentPlan:{method:'cash',entries:[{method:'cash',amount:30}]}},'edit-returned-check-reclassify');
+ const docs=await all(db,'paymentDocuments');assert.equal(docs.find(d=>d.id===1).voided,true);assert.equal(docs.find(d=>!d.voided).method,'cash');
+ db.close();
+});
+
+test('sale check replacement remains pending and is not counted as received cash',async()=>{
+ const db=await fixture('life-edit-sale-check-reclassify','sale',10);
+ await editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:3,price:10}],total:30,payMethod:'check',paymentPlan:{method:'check',entries:[{method:'check',amount:30,checkNum:'123',issueDate:1,dueDate:2,issueDateText:'1405/01/01',dueDateText:'1405/02/01'}]}},'edit-sale-check');
+ const invoice=(await all(db,'invoices'))[0];assert.equal(invoice.paidAmount,0);assert.equal(invoice.balance,30);
+ const docs=await all(db,'paymentDocuments');assert.equal(docs.length,1);assert.equal(docs[0].method,'check');assert.equal(docs[0].checkStatus,'pending');
+ const checks=await all(db,'checks');assert.equal(checks.length,1);assert.equal(checks[0].number,'123');assert.equal(checks[0].paymentDocumentId,docs[0].id);
  db.close();
 });
