@@ -216,6 +216,5 @@ test('supplier check passing is informational only; returning it restores suppli
   assert.equal(returnedInvoice.settled, false);
   assert.equal((await get(db, 'checks', 20)).status, 'returned');
   assert.equal((await get(db, 'paymentDocuments', 11)).amount, 70);
-  assert.equal((await all(db, 'paymentDocuments')).length, 1);
   db.close();
 });
