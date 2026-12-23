@@ -2518,6 +2518,14 @@
     async function deleteInvoice(id) {
       const inv=invoices.find(x=>Number(x.id)===Number(id));if(!inv)return;
       if(inv.voided)return toast('این فاکتور قبلاً باطل شده است');
+      const linkedReturns=invoices.filter(x=>!x.voided&&Number(x.originalInvoiceId)===Number(id));
+      if(linkedReturns.length)return toast('این فاکتور برگشت مرتبط دارد؛ ابتدا اسناد برگشت را تعیین تکلیف کنید.');
+      const linkedDocs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(id)&&!d.voided);
+      if(inv.type==='purchase'&&linkedDocs.length){
+        const hasPendingCheck=linkedDocs.some(d=>d.method==='check'&&!['paid','passed','returned'].includes(checks.find(ch=>Number(ch.id)===Number(d.checkId))?.status||d.checkStatus||'pending'));
+        if(hasPendingCheck)return toast('این فاکتور چک در انتظار دارد؛ ابتدا وضعیت چک را در بخش چک‌ها تعیین تکلیف کنید.');
+        return toast('برای ابطال فاکتور خرید، پرداخت‌های ثبت‌شده باید با برگشت واقعی وجه از تأمین‌کننده تعیین تکلیف شوند؛ سند پرداخت را حذف نکنید.');
+      }
       if(!confirm(`فاکتور ${invoiceKindLabel(inv.type)} باطل شود؟ سابقه آن حفظ و موجودی انبار به‌صورت خودکار اصلاح می‌شود.`))return;
       if(invoiceLifecycleBusy)return;invoiceLifecycleBusy=true;
       try{
