@@ -34,7 +34,9 @@
    if(doc.voided||Number(doc.partyId)!==Number(party.id)||!checkIsRecognized(doc,checks))continue;
    if(doc.kind==='invoiceRefund'){
     const amount=Number(doc.amount||0);if(!amount)continue;
-    entries.push({date:Number(doc.date||0),signed:0,title:'استرداد وجه بابت فاکتور باطل‌شده',ref:'سند استرداد فاکتور '+doc.refundForInvoiceId,invoiceId:Number(doc.refundForInvoiceId),amount,note:doc.note||doc.info||'',method:doc.method,source:'refund',voided:false});
+    const sourceInvoice=invoices.find(x=>Number(x.id)===Number(doc.refundForInvoiceId));
+    const signed=isSupplier&&sourceInvoice&&!sourceInvoice.voided&&sourceInvoice.type==='purchase'&&doc.direction==='receive'?amount:0;
+    entries.push({date:Number(doc.date||0),signed,title:'استرداد وجه از تأمین‌کننده / به مشتری',ref:'سند استرداد فاکتور '+doc.refundForInvoiceId,invoiceId:Number(doc.refundForInvoiceId),amount,note:doc.note||doc.info||'',method:doc.method,source:'refund',voided:false});
     continue;
    }
    if(doc.kind==='partyPayment'){
