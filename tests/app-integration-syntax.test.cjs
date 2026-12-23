@@ -115,6 +115,7 @@ test('store balance separates gross sales, sale returns, net sales, and actual c
   assert.match(html,/فروش خالص پس از برگشت/);
   assert.match(html,/خالص جریان پول/);
   assert.match(html,/function isActualReceiptDocument/);
+ assert.match(html,/قیمت خرید فعلی ثبت‌شده برای هر کالا/,'inventory value must be labeled as an estimate based on current buy price');
   assert.match(html,/return status==='paid'\|\|status==='passed'/,'pending customer checks must not be treated as actual cash receipts');
   assert.match(html,/const supplierChecksIssued=supplierPaymentDocs\.filter/,'supplier checks must be separated from cash and bank outflows');
   assert.match(html,/سود \/ زیان پس از هزینه مغازه/);
