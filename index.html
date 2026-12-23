@@ -535,10 +535,10 @@
   <div class="page" id="page-products">
     <input type="text" class="search-box" id="productSearch" placeholder="جستجوی کالا..." oninput="renderProducts()" />
     <div class="flex mb-2"><button class="btn btn-primary flex-1" onclick="openProductModal()">+ کالای جدید</button><button class="btn btn-outline flex-1" onclick="openCategoryManager()">مدیریت دسته‌بندی‌ها</button></div>
-    <div class="card mb-2">
-      <div class="section-title" style="margin-top:0">گردش انبار اخیر</div>
-      <div id="stockMovementsList" class="text-sm"></div>
-    </div>
+    <details class="card mb-2">
+      <summary style="cursor:pointer;font-weight:700;padding:4px 0">گردش انبار اخیر</summary>
+      <div id="stockMovementsList" class="text-sm" style="max-height:240px;overflow-y:auto;overscroll-behavior:contain;padding-top:10px"></div>
+    </details>
     <div id="productsList" class="grid-products"></div>
   </div>
 
@@ -649,6 +649,7 @@
       <button class="btn btn-outline flex-1" id="invoiceTab-saleReturn" onclick="setInvoiceTab('saleReturn')">برگشت از فروش</button>
       <button class="btn btn-outline flex-1" id="invoiceTab-purchaseReturn" onclick="setInvoiceTab('purchaseReturn')">برگشت از خرید</button>
     </div>
+    <label class="text-sm" style="display:flex;align-items:center;gap:8px;margin:0 0 10px"><input id="showVoidedInvoices" type="checkbox" onchange="toggleVoidedInvoices(this.checked)"> نمایش سوابق فاکتورهای باطل‌شده</label>
     <div id="invoicePanel-sale">
       <div class="card">
         <div class="section-title" style="margin-top:0">فاکتورهای فروش</div>
@@ -691,13 +692,15 @@
   <div class="page" id="page-reports">
     <div class="card">
       <div class="section-title" style="margin-top:0">فروش و سود خودکار</div>
+      <div class="flex" style="flex-wrap:wrap;gap:8px;margin-bottom:10px">
+        <button class="btn btn-primary flex-1" id="profitPeriod-day" onclick="renderProfitPeriod('day')">روزانه</button>
+        <button class="btn btn-outline flex-1" id="profitPeriod-week" onclick="renderProfitPeriod('week')">هفتگی</button>
+        <button class="btn btn-outline flex-1" id="profitPeriod-month" onclick="renderProfitPeriod('month')">ماهانه</button>
+        <button class="btn btn-outline flex-1" id="profitPeriod-year" onclick="renderProfitPeriod('year')">سالانه</button>
+      </div>
       <div class="stats">
-        <div class="stat-card"><div class="num" id="profit-day-sales">۰</div><div class="label">فروش امروز</div></div>
-        <div class="stat-card"><div class="num" id="profit-day-net">۰</div><div class="label">سود امروز</div></div>
-        <div class="stat-card"><div class="num" id="profit-month-sales">۰</div><div class="label">فروش ماه</div></div>
-        <div class="stat-card"><div class="num" id="profit-month-net">۰</div><div class="label">سود ماه</div></div>
-        <div class="stat-card"><div class="num" id="profit-year-sales">۰</div><div class="label">فروش سال</div></div>
-        <div class="stat-card"><div class="num" id="profit-year-net">۰</div><div class="label">سود سال</div></div>
+        <div class="stat-card"><div class="num" id="profit-period-sales">۰</div><div class="label">فروش خالص این بازه</div></div>
+        <div class="stat-card"><div class="num" id="profit-period-net">۰</div><div class="label">سود ناخالص این بازه</div></div>
       </div>
       <p class="text-muted">محاسبه بر اساس فاکتورهای فروش، بهای خرید ثبت‌شده برای هر قلم و برگشت از فروش است. برای فاکتورهای قدیمی، بهای خرید فعلی کالا مبنا قرار می‌گیرد.</p>
     </div>
@@ -1121,14 +1124,16 @@
     }
     function syncPurchasePinSettingUI(){const b=document.getElementById('purchasePinToggle');if(b)b.textContent=purchasePinEnabled?'قفل خرید: روشن (رمز لازم است)':'قفل خرید: خاموش (بدون رمز)';}
     function togglePurchasePinSetting(){
-      purchasePinEnabled=!purchasePinEnabled;
-      localStorage.setItem(PURCHASE_PIN_ENABLED_KEY,purchasePinEnabled?'true':'false');
-      purchasePageUnlocked=!purchasePinEnabled;purchasePricesVisible=!purchasePinEnabled;
-      purchaseReportsUnlocked=!purchasePinEnabled;
-      syncPurchasePrivacyUI();syncPurchaseReportUI();syncPurchasePinSettingUI();
-      if(purchasePinEnabled){document.getElementById('purchaseCartBar')?.classList.remove('show');lockProductBuyPrice();lockInventoryValues();}
-      else {renderPurchaseProducts();updatePurchaseCartBar();renderInvoiceReport('purchase');renderInvoiceReport('purchaseReturn');}
-      toast(purchasePinEnabled?'قفل دستی خرید فعال شد':'قفل دستی خرید غیرفعال شد');
+      requirePrivacyPin('برای روشن یا خاموش کردن قفل خرید، رمز چهاررقمی را وارد کنید',()=>{
+        purchasePinEnabled=!purchasePinEnabled;
+        localStorage.setItem(PURCHASE_PIN_ENABLED_KEY,purchasePinEnabled?'true':'false');
+        purchasePageUnlocked=!purchasePinEnabled;purchasePricesVisible=!purchasePinEnabled;
+        purchaseReportsUnlocked=!purchasePinEnabled;
+        syncPurchasePrivacyUI();syncPurchaseReportUI();syncPurchasePinSettingUI();
+        if(purchasePinEnabled){document.getElementById('purchaseCartBar')?.classList.remove('show');lockProductBuyPrice();lockInventoryValues();}
+        else {renderPurchaseProducts();updatePurchaseCartBar();renderInvoiceReport('purchase');renderInvoiceReport('purchaseReturn');}
+        toast(purchasePinEnabled?'قفل دستی خرید فعال شد':'قفل دستی خرید غیرفعال شد');
+      });
     }
         function unlockInventoryValues(){const reveal=()=>{document.getElementById('inventorySecretPanel').classList.add('hidden');document.getElementById('inventorySecretValues').classList.remove('hidden');const cost=products.reduce((sum,p)=>sum+Math.max(0,Number(p.stock||0))*Math.max(0,Number(p.buyPrice||0)),0);const sale=products.reduce((sum,p)=>sum+Math.max(0,Number(p.stock||0))*Math.max(0,Number(p.salePrice||0)),0);document.getElementById('inventory-cost-value').textContent=formatMoney(cost);document.getElementById('inventory-sale-value').textContent=formatMoney(sale);document.getElementById('inventory-potential-profit').textContent=formatMoney(sale-cost);};if(!purchasePinEnabled){reveal();return;}requirePrivacyPin('مشاهده ارزش مالی موجودی انبار',reveal);}
     function lockInventoryValues(){const panel=document.getElementById('inventorySecretPanel');const vals=document.getElementById('inventorySecretValues');if(panel&&vals){panel.classList.remove('hidden');vals.classList.add('hidden');}}
@@ -1840,8 +1845,8 @@
         <div class="form-row"><label>مبلغ</label><input id="chk-amount" type="number" value="${old?.amount||''}"></div>
         <div class="form-row"><label>طرف حساب</label><select id="chk-party"><option value="">—</option>${partyOptions}</select></div>
         <div class="form-row"><label>شماره چک</label><input id="chk-number" value="${escapeCategoryHtml(old?.number||'')}"></div>
-        <div class="form-row"><label>تاریخ صدور (شمسی)</label><input id="chk-issue" inputmode="numeric" placeholder="۱۴۰۵/۰۸/۲۸" value="${dateValueToJalali(old?.issueDate)||jalaliToday()}"></div>
-        <div class="form-row"><label>تاریخ سررسید (شمسی)</label><input id="chk-due" inputmode="numeric" placeholder="۱۴۰۵/۰۹/۲۸" value="${dateValueToJalali(old?.dueDate)||''}"></div>
+        <div class="form-row"><label>تاریخ صدور (شمسی)</label><input id="chk-issue" type="text" placeholder="۱۴۰۵/۰۸/۲۸" value="${dateValueToJalali(old?.issueDate)||jalaliToday()}"></div>
+        <div class="form-row"><label>تاریخ سررسید (شمسی)</label><input id="chk-due" type="text" placeholder="۱۴۰۵/۰۹/۲۸" value="${dateValueToJalali(old?.dueDate)||''}"></div>
         <div class="form-row"><label>توضیحات</label><input id="chk-note" value="${escapeCategoryHtml(old?.note||'')}"></div>
         <div class="flex"><button class="btn btn-primary flex-1" onclick="saveCheck(${id||'null'})">ذخیره</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
       if(old)document.getElementById('chk-party').value=old.partyId||'';
@@ -2150,19 +2155,16 @@
       return docs.length?Math.max(...docs.map(d=>Number(d.date||i.date||0))):Number(i.date||0);
     }
     function periodTotals(start, end) {
-      const relevant = invoices.filter(i => {
-        // Voided invoices remain in the audit history, but must not contribute to
-        // operational sales or profit totals.
-        if (i.voided) return false;
-        const reportDate=i.type==='sale'?saleSettlementTimestamp(i):Number(i.date||0);
-        return reportDate>=start&&reportDate<end&&(i.type!=='sale'||saleIsSettled(i))&&(i.type!=='saleReturn'||saleIsSettled(invoices.find(x=>x.id===i.originalInvoiceId)||{type:'sale',paidAmount:0,total:1}));
-      });
-      const sales = relevant.filter(i => i.type === 'sale').reduce((s,i)=>s+(i.total||0),0) - relevant.filter(i=>i.type==='saleReturn').reduce((s,i)=>s+(i.total||0),0);
-      const profit = relevant.filter(i=>i.type==='sale').reduce((s,i)=>s+invoiceProfit(i),0) - relevant.filter(i=>i.type==='saleReturn').reduce((s,i)=>s+(i.profitAmount ?? invoiceProfit({...i,type:'sale'})),0);
+      const relevant=invoices.filter(i=>!i.voided&&['sale','saleReturn'].includes(i.type)&&Number(i.date||0)>=start&&Number(i.date||0)<end);
+      const sales=relevant.filter(i=>i.type==='sale').reduce((sum,i)=>sum+Number(i.total||0),0)-relevant.filter(i=>i.type==='saleReturn').reduce((sum,i)=>sum+Number(i.total||0),0);
+      const profit=relevant.filter(i=>i.type==='sale').reduce((sum,i)=>sum+invoiceProfit(i),0)-relevant.filter(i=>i.type==='saleReturn').reduce((sum,i)=>sum+Number(i.profitAmount??invoiceProfit({...i,type:'sale'})),0);
       return {sales,profit};
     }
     let activeReportTab = 'ledger';
     let activeInvoiceTab = 'sale';
+    let showVoidedInvoices = false;
+    let activeProfitPeriod = 'day';
+    function toggleVoidedInvoices(show){showVoidedInvoices=!!show;['sale','purchase','saleReturn','purchaseReturn'].forEach(renderInvoiceReport);}
 
     function setReportTab(tab) {
       activeReportTab = tab;
@@ -2321,7 +2323,7 @@
       const target=document.getElementById(targetId);if(!target)return;
       const q=(document.getElementById(searchId)?.value||'').trim().toLowerCase();
       const sort=document.getElementById(sortId)?.value||'new';
-      let arr=invoices.filter(i=>i.type===type);
+      let arr=invoices.filter(i=>i.type===type&&(showVoidedInvoices||!i.voided));
       if(q)arr=arr.filter(i=>String(i.id).includes(q)||String(i.invoiceNumber||'').toLowerCase().includes(q)||invoicePartyName(i).toLowerCase().includes(q)||invoiceKindLabel(i.type).toLowerCase().includes(q)||(i.items||[]).some(it=>invoiceItemDisplayName(it).toLowerCase().includes(q)));
       arr.sort((a,b)=>{if(sort==='high')return Number(b.total||0)-Number(a.total||0);if(sort==='low')return Number(a.total||0)-Number(b.total||0);const delta=invoiceSortDateValue(a.date)-invoiceSortDateValue(b.date);return (sort==='old'?delta:-delta)||(Number(a.id||0)-Number(b.id||0));});
       target.innerHTML=arr.length?arr.map(i=>{
@@ -2342,27 +2344,65 @@
       return {start:start.getTime(),end:end.getTime()};
     }
     function dateInPeriod(ts,b){return Number(ts||0)>=b.start&&Number(ts||0)<b.end;}
+    function renderProfitPeriod(period='day'){
+      activeProfitPeriod=period;const b=storePeriodBounds(period),totals=periodTotals(b.start,b.end);
+      const sales=document.getElementById('profit-period-sales'),profit=document.getElementById('profit-period-net');
+      if(sales)sales.textContent=Number(totals.sales).toLocaleString('fa-IR');
+      if(profit)profit.textContent=Number(totals.profit).toLocaleString('fa-IR');
+      for(const key of ['day','week','month','year']){const btn=document.getElementById('profitPeriod-'+key);if(btn){btn.classList.toggle('btn-primary',key===period);btn.classList.toggle('btn-outline',key!==period);}}
+    }
+    function isActualReceiptDocument(d){
+      if(!d||d.voided||d.scope==='personal'||isLegacyVoidedPurchasePayment(d))return false;
+      if(d.kind==='invoiceRefund')return d.direction==='receive';
+      const isReceipt=(d.kind==='partyPayment'&&d.direction==='receive')||d.invoiceType==='sale';
+      if(!isReceipt)return false;
+      if(d.invoiceId!=null&&invoices.some(i=>Number(i.id)===Number(d.invoiceId)&&i.voided))return false;
+      if(d.method==='check'||d.checkId!=null){
+        const linked=checks.find(c=>Number(c.id)===Number(d.checkId)||(c.paymentDocumentId!=null&&Number(c.paymentDocumentId)===Number(d.id)));
+        const status=linked?.status||d.checkStatus||d.status;
+        return status==='paid'||status==='passed';
+      }
+      return true;
+    }
     function renderStoreBalance(period='day'){
       activeBalancePeriod=period; const b=storePeriodBounds(period);
-      const receipts=paymentDocuments.filter(d=>!d.voided&&d.scope!=='personal'&&!isLegacyVoidedPurchasePayment(d)&&dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||d.invoiceType==='sale'||(d.kind==='invoiceRefund'&&d.direction==='receive'))).reduce((a,d)=>a+Number(d.amount||0),0);
+      const receipts=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&isActualReceiptDocument(d)).reduce((a,d)=>a+Number(d.amount||0),0);
       const supplierPayments=paymentDocuments.filter(d=>!d.voided&&d.scope!=='personal'&&!isLegacyVoidedPurchasePayment(d)&&dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='pay')||d.invoiceType==='purchase')&&(d.method!=='check'||(checks.find(c=>Number(c.id)===Number(d.checkId))?.status||d.checkStatus)!=='returned')).reduce((a,d)=>a+Number(d.amount||0),0);
       const expenses=storeExpenses.filter(x=>dateInPeriod(x.date,b)).reduce((a,x)=>a+Number(x.amount||0),0);
       const grossSalesInvoices=invoices.filter(i=>!i.voided&&i.type==='sale'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
       const salesReturns=invoices.filter(i=>!i.voided&&i.type==='saleReturn'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
       const salesInvoices=grossSalesInvoices-salesReturns;
-      const oldCollections=paymentDocuments.filter(d=>!d.voided&&d.scope!=='personal'&&!isLegacyVoidedPurchasePayment(d)&&dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||(d.invoiceType==='sale'&&invoices.some(i=>Number(i.id)===Number(d.invoiceId)&&Number(i.date||0)<b.start)))).reduce((a,d)=>a+Number(d.amount||0),0);
+      const oldCollections=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&isActualReceiptDocument(d)&&((d.kind==='partyPayment'&&d.direction==='receive')||(d.invoiceType==='sale'&&invoices.some(i=>Number(i.id)===Number(d.invoiceId)&&Number(i.date||0)<b.start)))).reduce((a,d)=>a+Number(d.amount||0),0);
       const grossSettledSales=invoices.filter(i=>!i.voided&&i.type==='sale'&&saleIsSettled(i)&&dateInPeriod(saleSettlementTimestamp(i),b)).reduce((a,i)=>a+Number(i.total||0),0);
-      const settledSalesReturns=invoices.filter(i=>{const original=invoices.find(x=>Number(x.id)===Number(i.originalInvoiceId));return !i.voided&&i.type==='saleReturn'&&dateInPeriod(i.date,b)&&original&&original.type==='sale'&&saleIsSettled(original);}).reduce((a,i)=>a+Number(i.total||0),0);
+      const settledSalesReturns=invoices.filter(i=>{const original=invoices.find(x=>Number(x.id)===Number(i.originalInvoiceId));return !i.voided&&i.type==='saleReturn'&&dateInPeriod(i.date,b)&&original&&!original.voided&&original.type==='sale'&&saleIsSettled(original);}).reduce((a,i)=>a+Number(i.total||0),0);
       const settledSales=grossSettledSales-settledSalesReturns;
       const refunds=paymentDocuments.filter(d=>d.scope!=='personal'&&d.kind==='invoiceRefund'&&!d.voided&&d.direction!=='receive'&&dateInPeriod(d.date,b)).reduce((a,d)=>a+Number(d.amount||0),0);
       const net=receipts-supplierPayments-expenses-refunds;
+      const performance=periodTotals(b.start,b.end);
+      const operatingAfterExpenses=performance.profit-expenses;
       const label={day:'امروز',week:'این هفته',month:'این ماه',year:'این سال'}[period];
       const summary=document.getElementById('storeBalanceSummary');
-      if(summary)summary.innerHTML=`<div class="stats"><div class="stat-card"><div class="num">${formatMoney(grossSalesInvoices)}</div><div class="label">فروش ناخالص فاکتورها</div></div><div class="stat-card"><div class="num">${formatMoney(salesReturns)}</div><div class="label">برگشت از فروش</div></div><div class="stat-card"><div class="num">${formatMoney(salesInvoices)}</div><div class="label">فروش خالص پس از برگشت</div></div><div class="stat-card"><div class="num">${formatMoney(grossSettledSales)}</div><div class="label">فروش ناخالص تسویه‌شده</div></div><div class="stat-card"><div class="num">${formatMoney(settledSalesReturns)}</div><div class="label">برگشت از فروشِ فاکتورهای تسویه‌شده</div></div><div class="stat-card"><div class="num">${formatMoney(settledSales)}</div><div class="label">فروش خالص تسویه‌شده</div></div><div class="stat-card"><div class="num">${formatMoney(receipts)}</div><div class="label">کل دریافتی واقعی</div></div><div class="stat-card"><div class="num">${formatMoney(refunds)}</div><div class="label">استرداد واقعی وجه به مشتری</div></div><div class="stat-card"><div class="num">${formatMoney(oldCollections)}</div><div class="label">وصول طلب فاکتورهای قبل از بازه</div></div><div class="stat-card"><div class="num">${formatMoney(supplierPayments)}</div><div class="label">پرداخت بابت خریدها</div></div><div class="stat-card"><div class="num">${formatMoney(expenses)}</div><div class="label">هزینه مغازه</div></div><div class="stat-card"><div class="num" style="color:${net>=0?'var(--success)':'var(--danger)'}">${formatMoney(net)}</div><div class="label">خالص گردش پول ${label} (دریافتی − پرداخت خرید − هزینه − استرداد)</div></div></div>`;
+      if(summary)summary.innerHTML=`<div class="stats">
+        <div class="stat-card"><div class="num">${formatMoney(grossSalesInvoices)}</div><div class="label">فروش ناخالص فاکتورها</div></div>
+        <div class="stat-card"><div class="num">${formatMoney(salesReturns)}</div><div class="label">برگشت از فروش</div></div>
+        <div class="stat-card"><div class="num">${formatMoney(salesInvoices)}</div><div class="label">فروش خالص پس از برگشت</div></div>
+        <div class="stat-card"><div class="num">${formatMoney(performance.profit)}</div><div class="label">سود ناخالص پس از بهای کالای فروخته‌شده</div></div>
+        <div class="stat-card"><div class="num">${formatMoney(expenses)}</div><div class="label">هزینه‌های ثبت‌شده مغازه</div></div>
+        <div class="stat-card"><div class="num" style="color:${operatingAfterExpenses>=0?'var(--success)':'var(--danger)'}">${formatMoney(operatingAfterExpenses)}</div><div class="label">سود / زیان پس از هزینه مغازه</div></div>
+        <div class="stat-card"><div class="num">${formatMoney(grossSettledSales)}</div><div class="label">فروش ناخالص تسویه‌شده</div></div>
+        <div class="stat-card"><div class="num">${formatMoney(settledSalesReturns)}</div><div class="label">برگشت از فروشِ فاکتورهای تسویه‌شده</div></div>
+        <div class="stat-card"><div class="num">${formatMoney(settledSales)}</div><div class="label">فروش خالص تسویه‌شده</div></div>
+        <div class="stat-card"><div class="num">${formatMoney(receipts)}</div><div class="label">دریافتی واقعی و چک‌های وصول‌شده</div></div>
+        <div class="stat-card"><div class="num">${formatMoney(refunds)}</div><div class="label">استرداد واقعی وجه به مشتری</div></div>
+        <div class="stat-card"><div class="num">${formatMoney(oldCollections)}</div><div class="label">وصول طلب فاکتورهای قبل از بازه</div></div>
+        <div class="stat-card"><div class="num">${formatMoney(supplierPayments)}</div><div class="label">پرداخت بابت خریدها (شامل چک تحویلی)</div></div>
+        <div class="stat-card"><div class="num" style="color:${net>=0?'var(--success)':'var(--danger)'}">${formatMoney(net)}</div><div class="label">خالص جریان پول ${label} (دریافت واقعی − پرداخت خرید − هزینه − استرداد)</div></div>
+      </div>`;
       const list=document.getElementById('storeExpensesList'); if(!list)return;
       const items=storeExpenses.filter(x=>dateInPeriod(x.date,b)).sort((a,c)=>c.date-a.date);
       list.innerHTML=items.length?items.map(x=>`<div class="list-item"><div><b>${escapeCategoryHtml(x.title||'هزینه')}</b><div class="text-muted text-sm">${escapeCategoryHtml(x.category||'—')} · ${x.jalaliDate||jalaliParts(x.date)} · ${paymentMethodLabel(x.method||'cash')}</div>${x.note?`<div class="text-muted text-sm">${escapeCategoryHtml(x.note)}</div>`:''}</div><div style="text-align:left"><b>${formatMoney(x.amount)}</b><div class="flex mt-1"><button class="btn btn-outline btn-sm" onclick="editStoreExpense(${x.id})">ویرایش</button><button class="btn btn-danger btn-sm" onclick="deleteStoreExpense(${x.id})">حذف</button></div></div></div>`).join(''):'<div class="empty-state">در این بازه هزینه‌ای ثبت نشده است</div>';
     }
+
     function openStoreExpenseModal(id=null){
       const old=id?storeExpenses.find(x=>x.id===id):null;
       showModal(`<h3>${old?'ویرایش هزینه':'ثبت هزینه مغازه'}</h3><label>عنوان هزینه</label><input id="se-title" placeholder="مثلاً اجاره، برق، خرید ملزومات" value="${escapeCategoryHtml(old?.title||'')}"><label>دسته‌بندی</label><input id="se-category" placeholder="اجاره، قبض، متفرقه..." value="${escapeCategoryHtml(old?.category||'')}"><label>مبلغ</label><input id="se-amount" type="number" min="1" value="${old?.amount||''}"><label>روش پرداخت</label><select id="se-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option></select><label>تاریخ شمسی</label><input id="se-date" value="${old?.jalaliDate||jalaliToday()}" placeholder="۱۴۰۵/۰۹/۱۰"><label>توضیحات (اختیاری)</label><input id="se-note" value="${escapeCategoryHtml(old?.note||'')}"><div class="flex mt-2"><button class="btn btn-primary flex-1" onclick="saveStoreExpense(${id||'null'})">ذخیره</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
@@ -2382,12 +2422,9 @@
     async function deleteStoreExpense(id){if(!confirm('این هزینه حذف شود؟'))return;try{await window.HesabManRecordCommit.deleteRecordV21(db,'storeExpenses',id,'store-expense-delete-'+Date.now()+'-'+Math.random().toString(36).slice(2));await loadAll();renderStoreBalance(activeBalancePeriod);toast('حذف هزینه در صف همگام‌سازی ثبت شد');}catch(error){console.error(error);toast('حذف هزینه انجام نشد؛ اطلاعات قبلی حفظ شد');}}
 
     function renderReports() {
-      const now = new Date(), dayStart = new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
-      const monthStart = new Date(now.getFullYear(),now.getMonth(),1).getTime(), yearStart = new Date(now.getFullYear(),0,1).getTime();
-      const day = periodTotals(dayStart,dayStart+86400000), month=periodTotals(monthStart,new Date(now.getFullYear(),now.getMonth()+1,1).getTime()), year=periodTotals(yearStart,new Date(now.getFullYear()+1,0,1).getTime());
-      for (const [id,val] of [['day-sales',day.sales],['day-net',day.profit],['month-sales',month.sales],['month-net',month.profit],['year-sales',year.sales],['year-net',year.profit]]) document.getElementById('profit-'+id).textContent = Number(val).toLocaleString('fa-IR');
+      renderProfitPeriod(activeProfitPeriod);
       setReportTab(activeReportTab);
-      if(activeReportTab==='balance') renderStoreBalance('day');
+      if(activeReportTab==='balance') renderStoreBalance(activeBalancePeriod);
     }
 
     function isLegacyVoidedPurchasePayment(d){if(d.sourceInvoiceId==null||d.sourceInvoiceType!=='purchase')return false;const source=invoices.find(i=>Number(i.id)===Number(d.sourceInvoiceId));return !!(source?.voided&&source.type==='purchase');}
