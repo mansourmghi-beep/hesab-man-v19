@@ -1400,6 +1400,8 @@
             <option value="card">کارت</option>
             <option value="card2card">کارت به کارت</option>
             <option value="transfer">حواله</option>
+            <option value="check">چک</option>
+            <option value="mixed">ترکیبی (نقد + چک + مانده نسیه)</option>
             <option value="credit">نسیه / بدهکار</option>
           </select>
         </div>
@@ -1422,8 +1424,7 @@
       const totalEl = document.getElementById('sale-final-total');
       if (totalEl) totalEl.textContent = formatMoney(total);
       const paidEl = document.getElementById('sale-paid-amount');
-      if (paidEl && !salePaidManual && document.getElementById('sale-pay-method')?.value !== 'credit') { paidEl.value = total; paidEl.max = total; } else if (paidEl) paidEl.max = total;
-      else if (paidEl) paidEl.max = total;
+      if (paidEl && document.getElementById('purchase-pay-method')?.value !== 'credit' && document.getElementById('purchase-pay-method')?.value !== 'check' && document.getElementById('purchase-pay-method')?.value !== 'mixed') { paidEl.value = total; paidEl.max = total; } else if (paidEl) paidEl.max = total;
     }
 
     function toggleSalePayDetails() {
@@ -1602,11 +1603,14 @@
       const box = document.getElementById('purchase-pay-details');
       if (!box) return;
       if (method === 'mixed') {
-        box.innerHTML = `<div class="form-row"><label>مبلغ نقدی</label><input id="purchase-mixed-cash" type="number" value="0"></div><div class="form-row"><label>مبلغ چک</label><input id="purchase-mixed-check" type="number" value="0"></div><div class="form-row"><label>شماره چک</label><input id="purchase-check-num"></div><div class="form-row"><label>سررسید چک</label><input type="date" id="purchase-check-due"></div>`;
+        box.innerHTML = `<div class="form-row"><label>مبلغ نقدی</label><input id="purchase-mixed-cash" type="number" min="0" value="0"></div><div class="form-row"><label>مبلغ چک</label><input id="purchase-mixed-check" type="number" min="0" value="0"></div><div class="form-row"><label>شماره چک</label><input id="purchase-check-num"></div><div class="form-row"><label>تاریخ صدور چک (شمسی)</label><input id="purchase-check-issue" inputmode="numeric" value="${jalaliToday()}"></div><div class="form-row"><label>تاریخ سررسید چک (شمسی)</label><input id="purchase-check-due" inputmode="numeric"></div><div class="text-muted text-sm">مانده فاکتور به‌صورت بدهی نزد تأمین‌کننده باقی می‌ماند؛ مبلغ اضافه چک، بستانکاری شما خواهد بود.</div>`;
       } else if (method === 'check') {
         box.innerHTML = `
+          <div class="form-row"><label>مبلغ چک</label><input id="purchase-check-amount" type="number" min="1" value="${document.getElementById('purchase-final-total')?.textContent?.replace(/[^0-9]/g,'')||''}" /></div>
           <div class="form-row"><label>شماره چک</label><input id="purchase-check-num" /></div>
-          <div class="form-row"><label>تاریخ سررسید</label><input type="date" id="purchase-check-due" /></div>
+          <div class="form-row"><label>تاریخ صدور چک (شمسی)</label><input id="purchase-check-issue" inputmode="numeric" value="${jalaliToday()}" /></div>
+          <div class="form-row"><label>تاریخ سررسید چک (شمسی)</label><input id="purchase-check-due" inputmode="numeric" /></div>
+          <div class="text-muted text-sm">اگر مبلغ چک از فاکتور بیشتر باشد، اضافه آن به‌عنوان بستانکاری شما نزد تأمین‌کننده ثبت می‌شود.</div>
         `;
       } else if (method === 'card' || method === 'card2card' || method === 'transfer') {
         box.innerHTML = `<div class="form-row"><label>توضیح پرداخت (شماره کارت / حساب)</label><input id="purchase-pay-info" placeholder="..." /></div>`;
@@ -1636,12 +1640,20 @@
       if(payMethod==='mixed') {
         const cash=Number(document.getElementById('purchase-mixed-cash')?.value||0);
         const chk=Number(document.getElementById('purchase-mixed-check')?.value||0);
-        if(!Number.isFinite(cash)||!Number.isFinite(chk)||cash<0||chk<0||cash+chk>total) return toast('مبالغ نقد و چک باید معتبر باشند و از مبلغ فاکتور بیشتر نشوند');
+        const issue=document.getElementById('purchase-check-issue')?.value.trim()||'';
+        const due=document.getElementById('purchase-check-due')?.value.trim()||'';
+        if(!Number.isFinite(cash)||!Number.isFinite(chk)||cash<0||chk<0) return toast('مبالغ نقد و چک باید معتبر و غیرمنفی باشند');
+        if(chk>0&&(!document.getElementById('purchase-check-num')?.value.trim()||!parseJalaliDate(issue)||!parseJalaliDate(due))) return toast('شماره چک، تاریخ صدور و سررسید معتبر را وارد کنید');
       }
-      if(payMethod!=='credit' && payMethod!=='mixed') {
+      if(payMethod==='check') {
+        const amount=Number(document.getElementById('purchase-check-amount')?.value||0);
+        const issue=document.getElementById('purchase-check-issue')?.value.trim()||'';
+        const due=document.getElementById('purchase-check-due')?.value.trim()||'';
+        if(!Number.isFinite(amount)||amount<=0||!document.getElementById('purchase-check-num')?.value.trim()||!parseJalaliDate(issue)||!parseJalaliDate(due)) return toast('مبلغ، شماره، تاریخ صدور و سررسید چک را کامل و معتبر وارد کنید');
+      }
+      if(!['credit','mixed','check'].includes(payMethod)) {
         const paid=Number(document.getElementById('purchase-paid-amount')?.value||0);
-        if(!Number.isFinite(paid)||paid<0||paid>total) return toast('مبلغ دریافتی باید بین صفر و مبلغ نهایی فاکتور باشد');
-      if(payMethod!=='credit'&&paid<total) return toast('برای روش‌های پرداخت عادی، مبلغ دریافتی باید برابر مبلغ نهایی باشد؛ برای بیعانه یا قسط، نسیه / بدهکار را انتخاب کنید');
+        if(!Number.isFinite(paid)||Math.abs(paid-total)>0.0001) return toast('برای تسویه کامل، مبلغ پرداختی باید برابر مبلغ فاکتور باشد؛ در غیر این صورت نسیه / بدهکار را انتخاب کنید');
       }
       const inv = {
         type: 'purchase',
@@ -1650,7 +1662,7 @@
         partyId: partyId ? Number(partyId) : null,
         items: purchaseCart.map(c => ({ productId: c.productId, name: c.name, price: c.price, costPrice: c.costPrice || c.price, qty: c.qty })),
         total,
-        paidAmount: payMethod==='credit' ? 0 : payMethod==='mixed' ? Math.max(0,Number(document.getElementById('purchase-mixed-cash')?.value||0))+Math.max(0,Number(document.getElementById('purchase-mixed-check')?.value||0)) : Math.max(0,Number(document.getElementById('purchase-paid-amount')?.value||0)),
+        paidAmount: Math.min(total, payMethod==='credit' ? 0 : payMethod==='mixed' ? Math.max(0,Number(document.getElementById('purchase-mixed-cash')?.value||0))+Math.max(0,Number(document.getElementById('purchase-mixed-check')?.value||0)) : payMethod==='check' ? Math.max(0,Number(document.getElementById('purchase-check-amount')?.value||0)) : Math.max(0,Number(document.getElementById('purchase-paid-amount')?.value||0)),),
         payMethod,
         payInfo: document.getElementById('purchase-pay-info')?.value || '',
         checkNum: document.getElementById('purchase-check-num')?.value || '',
@@ -1663,8 +1675,12 @@
       if (payMethod === 'mixed') {
         const cash = Math.max(0, Number(document.getElementById('purchase-mixed-cash')?.value || 0));
         const chk = Math.max(0, Number(document.getElementById('purchase-mixed-check')?.value || 0));
+        const issueJ=document.getElementById('purchase-check-issue')?.value.trim()||'';
         if (cash > 0) paymentTemplates.push({ amount: cash, method: 'cash', info: inv.payInfo, date: inv.date, jalaliDate: jalaliParts(inv.date), note: inv.note });
-        if (chk > 0) paymentTemplates.push({ amount: chk, method: 'check', info: inv.payInfo, checkNum: document.getElementById('purchase-check-num')?.value || '', checkDue: document.getElementById('purchase-check-due')?.value || '', date: inv.date, jalaliDate: jalaliParts(inv.date), note: inv.note });
+        if (chk > 0) paymentTemplates.push({ amount: chk, method: 'check', info: inv.payInfo, checkNum: document.getElementById('purchase-check-num')?.value || '', checkDue: document.getElementById('purchase-check-due')?.value || '', issueDate:issueJ, date:parseJalaliDate(issueJ)||inv.date, jalaliDate:issueJ, note: inv.note });
+      } else if (payMethod === 'check') {
+        const issueJ=document.getElementById('purchase-check-issue')?.value.trim()||'';
+        paymentTemplates.push({amount:Number(document.getElementById('purchase-check-amount')?.value||0),method:'check',checkNum:inv.checkNum,checkDue:inv.checkDue,issueDate:issueJ,date:parseJalaliDate(issueJ)||inv.date,jalaliDate:issueJ,note:inv.note});
       } else if (Number(inv.paidAmount || 0) > 0) {
         paymentTemplates.push({
           amount: Number(inv.paidAmount),
