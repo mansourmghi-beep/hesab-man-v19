@@ -130,6 +130,7 @@ test('invoice edit displays complete invoice and payment details',()=>{
   assert.match(html,/مشخصات کامل فاکتور/);
   assert.match(html,/اقلام فاکتور — نام کالا، تعداد، قیمت واحد و جمع هر ردیف/);
   assert.match(html,/اسناد فعلی فاکتور/);
+ assert.match(html,/سوابق روش‌های پرداخت قبلی/);
   assert.match(html,/id="ei-q-/);
 });
 
