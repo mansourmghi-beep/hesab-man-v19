@@ -106,7 +106,7 @@ test('store balance separates gross sales, sale returns, net sales, and actual c
   assert.match(html,/const settledSales=grossSettledSales-settledSalesReturns/);
   const periodTotals = html.match(/function periodTotals\(start, end\) \{([\s\S]*?)\n    \}/)?.[1] || '';
   assert.match(periodTotals,/if \(i\.voided\) return false/,'voided invoices must remain auditable but be excluded from operating sales and profit');
-  assert.match(html,/const refunds=paymentDocuments\.filter\(d=>d\.kind==='invoiceRefund'&&!d\.voided/,'actual refunds must remain separately counted in cash flow');
+  assert.match(html,/const refunds=paymentDocuments\.filter\(d=>d\.scope!=='personal'&&d\.kind==='invoiceRefund'&&!d\.voided/,'actual store refunds must remain separately counted while personal records stay isolated');
   assert.ok(html.includes('${formatMoney(refunds)}</div><div class="label">استرداد واقعی وجه به مشتری</div>'),'actual refunds must be visible as a separate balance card');
   assert.match(html,/فروش ناخالص فاکتورها/);
   assert.match(html,/برگشت از فروش/);
