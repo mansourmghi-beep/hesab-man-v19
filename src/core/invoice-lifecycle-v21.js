@@ -73,7 +73,8 @@
        if(kind==='edit'&&Number(row.id)===Number(invoiceId))continue;
        for(const item of(row.items||[]))returned.set(Number(item.productId),(returned.get(Number(item.productId))||0)+Number(item.qty||0));
       }
-      if(kind==='void'&&!isReturn&&linkedReturns.length){tx.abort();return;}
+      const cascadeReturns=kind==='void'&&old.type==='sale'?linkedReturns:[];
+      if(kind==='void'&&!isReturn&&linkedReturns.length&&old.type!=='sale'){tx.abort();return;}
       if(!isReturn&&kind==='edit'&&linkedReturns.length){
        // A source invoice must continue to cover every quantity already returned.
        // Otherwise editing the source would leave historical return documents orphaned.
@@ -102,16 +103,12 @@
       const docsReq=s.paymentDocuments.getAll();
       docsReq.onsuccess=()=>{
        const allDocs=docsReq.result;
-       const docs=allDocs.filter(d=>Number(d.invoiceId)===Number(invoiceId));
+       const relatedInvoiceIds=new Set([Number(invoiceId),...cascadeReturns.map(row=>Number(row.id))]);
+       const docs=allDocs.filter(d=>relatedInvoiceIds.has(Number(d.invoiceId)));
        const refundDirection=old.type==='purchase'?'receive':'pay';
-       const refundDocs=allDocs.filter(d=>d.kind==='invoiceRefund'&&Number(d.refundForInvoiceId)===Number(invoiceId)&&!d.voided&&(d.direction||'pay')===refundDirection);
+       const refundDocs=allDocs.filter(d=>d.kind==='invoiceRefund'&&relatedInvoiceIds.has(Number(d.refundForInvoiceId))&&!d.voided&&(d.direction||'pay')===refundDirection);
        const checksReq=s.checks.getAll();
        checksReq.onsuccess=()=>{
-       const pendingCheck=docs.some(d=>{
-        if(d.voided||(d.method!=='check'&&d.checkId==null))return false;
-        const ch=checksReq.result.find(x=>Number(x.id)===Number(d.checkId));
-        return (ch?ch.status:(d.checkStatus||d.status))==='pending';
-       });
        if(kind==='void'&&old.type!=='sale'&&old.type!=='purchase'&&docs.some(d=>!d.voided)){tx.abort();return;}
        const paymentPlan=kind==='edit'?replacement?.paymentPlan:null;
        if(paymentPlan){
@@ -124,13 +121,15 @@
         if(activeLinkedChecks.some(ch=>!ch||ch.status!=='returned')){tx.abort();return;}
        }
        const paid=paidFromDocs(docs,old,checksReq.result);
-       const actualPaid=recognizedTotal(docs,old,checksReq.result);
-       const refunded=refundDocs.reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
-       if(kind==='void'&&old.type==='sale'&&(pendingCheck||Math.abs(refunded-paid)>0.0001)){tx.abort();return;}
        if(kind==='edit'&&!paymentPlan&&Number(replacement.total||0)+0.0001<paid){tx.abort();return;}
        const target=kind==='edit'?after:new Map();
-       const ids=new Set([...before.keys(),...target.keys()]);
-       const deltaMap=new Map([...ids].map(id=>[id,sign*((target.get(id)||0)-(before.get(id)||0))]));
+       const cascadeItems=cascadeReturns.map(row=>({row,items:aggregate(row.items)}));
+       const ids=new Set([...before.keys(),...target.keys(),...cascadeItems.flatMap(x=>[...x.items.keys()])]);
+       const deltaMap=new Map([...ids].map(id=>{
+        let delta=sign*((target.get(id)||0)-(before.get(id)||0));
+        if(kind==='void')for(const linked of cascadeItems)delta-=signFor(linked.row.type)*(linked.items.get(id)||0);
+        return [id,delta];
+       }));
        const found=new Map();let remaining=ids.size;
        const commit=()=>{
         for(const [id,delta] of deltaMap){
@@ -149,7 +148,7 @@
         }
         const updated=kind==='edit'
          ?{...old,...invoiceData,id:invoiceId,type:old.type,paidAmount:effectivePaid,balance:Math.max(0,Number(invoiceData.total||0)-effectivePaid),settled:effectivePaid>=Number(invoiceData.total||0)-0.0001,syncRevision:localRevision}
-         :{...old,...(old.type==='purchase'?{voidedPaidAmount:Number(old.paidAmount||0),paidAmount:0,balance:0,settled:false}:{}),voided:true,voidOperationId:operationId,voidedAt:new Date().toISOString(),syncRevision:localRevision};
+         :{...old,...(['purchase','sale'].includes(old.type)?{voidedPaidAmount:Number(old.paidAmount||0),paidAmount:0,balance:0,settled:false}:{}),voided:true,voidOperationId:operationId,voidedAt:new Date().toISOString(),syncRevision:localRevision};
         const save=s.invoices.put(updated);
         save.onsuccess=()=>{
          output={invoiceId,duplicate:false};
@@ -158,12 +157,18 @@
           const p=found.get(id);p.stock=Number(p.stock||0)+delta;s.products.put(p);
           s.stockMovements.add({productId:id,delta,movementType:kind==='edit'?'invoice-edit':'invoice-void',source:'invoice',sourceId:String(invoiceId),operationId,createdAt:new Date().toISOString(),note:kind==='edit'?'Invoice edited; stock delta':'Invoice voided; compensating stock movement'});
          }
-         if(kind==='void'&&old.type==='purchase'){
-          // Remove linked purchase payments from active accounting; retain only voided audit records.
-          // Linked checks are deleted from the active check register and synchronized as deletions.
+         if(kind==='void'&&['purchase','sale'].includes(old.type)){
+          // Archive linked payments/refunds and remove linked checks from active registers.
+          // A source sale and all of its active returns are voided in this same atomic operation.
           const now=new Date().toISOString();
+          for(const linked of cascadeReturns){
+           const base=Number.isInteger(linked.syncRevision)?linked.syncRevision:0;
+           const archivedReturn={...linked,voided:true,voidReason:'source-sale-voided',voidOperationId:operationId,voidedAt:now,syncRevision:base+1};
+           s.invoices.put(archivedReturn);
+           enqueue(s.syncQueue,{operationId:operationId+'-void-linked-return-'+linked.id,entityType:'invoice',entityId:Number(linked.id),operationType:'invoice-void-linked-return',baseRevision:base,localRevision:archivedReturn.syncRevision,payload:{...archivedReturn}});
+          }
           for(const d of docs.filter(x=>!x.voided)){
-           const archived={...d,voided:true,voidReason:'purchase-invoice-voided',voidedAt:now,voidOperationId:operationId,syncRevision:(Number(d.syncRevision)||0)+1};
+           const archived={...d,voided:true,voidReason:old.type==='purchase'?'purchase-invoice-voided':'sale-invoice-voided',voidedAt:now,voidOperationId:operationId,syncRevision:(Number(d.syncRevision)||0)+1};
            s.paymentDocuments.put(archived);
            enqueue(s.syncQueue,{operationId:operationId+'-void-payment-'+d.id,entityType:'paymentDocument',entityId:d.id,operationType:'payment-voided-with-invoice',baseRevision:Number(d.syncRevision)||0,localRevision:archived.syncRevision,payload:{paymentDocument:archived}});
           }
@@ -174,7 +179,7 @@
           for(const ch of linkedChecks){
            s.checks.delete(Number(ch.id));
            const baseRevision=Number(ch.syncRevision)||0,localRevision=baseRevision+1;
-           enqueue(s.syncQueue,{operationId:operationId+'-delete-check-'+ch.id,entityType:'check',entityId:Number(ch.id),operationType:'check-delete-with-invoice',baseRevision,localRevision,payload:{id:Number(ch.id),deleted:true,syncRevision:localRevision,reason:'purchase-invoice-voided'}});
+           enqueue(s.syncQueue,{operationId:operationId+'-delete-check-'+ch.id,entityType:'check',entityId:Number(ch.id),operationType:'check-delete-with-invoice',baseRevision,localRevision,payload:{id:Number(ch.id),deleted:true,syncRevision:localRevision,reason:old.type==='purchase'?'purchase-invoice-voided':'sale-invoice-voided'}});
           }
           for(const d of refundDocs){
            const archived={...d,voided:true,voidReason:'purchase-invoice-voided',voidedAt:now,voidOperationId:operationId,syncRevision:(Number(d.syncRevision)||0)+1};
