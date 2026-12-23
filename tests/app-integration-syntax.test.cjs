@@ -177,7 +177,7 @@ test('purchase PIN can be manually disabled without disabling the main app passw
  assert.match(html,/PURCHASE_PIN_ENABLED_KEY/);
  assert.match(html,/function togglePurchasePinSetting\(\)/);
  assert.match(html,/if\(!purchasePinEnabled\)\{done\(\);return;\}/);
- assert.match(html,/if\(name==='purchase'\)\&\&purchasePinEnabled/);
+ assert.match(html,/if\(\(name==='purchase'\)\)\&\&purchasePinEnabled/);
  assert.match(html,/function unlockProductBuyPrice\(\)[\s\S]*requirePrivacyPin/);
 });
 test('personal payment and check registers are separate and labeled as personal',()=>{
@@ -186,6 +186,6 @@ test('personal payment and check registers are separate and labeled as personal'
  assert.match(html,/personalChecksList/);
  assert.match(html,/scope:'personal',kind:'personalPayment'/);
  assert.match(html,/scope:'personal',direction:'pay'/);
- assert.match(html,/doc\.scope==='personal'/);
+ assert.match(html,/d\.scope==='personal'/);
  assert.match(html,/x\.scope==='personal'/);
 });
