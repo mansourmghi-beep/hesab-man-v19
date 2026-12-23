@@ -230,7 +230,7 @@ test('supplier check must be returned before it can be reclassified to another p
  await assert.rejects(editInvoiceV21(db,5,{type:'purchase',items:[{productId:1,qty:3,price:10}],total:30,payMethod:'cash',paymentPlan:{method:'cash',entries:[{method:'cash',amount:30}]}},'edit-pending-check-reclassify'));
  assert.equal((await all(db,'paymentDocuments'))[0].voided,undefined);
  assert.equal((await all(db,'checks'))[0].status,'pending');
- await seed(db,'checks',{id:10,status:'returned',paymentDocumentId:1});
+ await seed(db,'checks',{id:9,status:'returned',paymentDocumentId:1});
  await editInvoiceV21(db,5,{type:'purchase',items:[{productId:1,qty:3,price:10}],total:30,payMethod:'cash',paymentPlan:{method:'cash',entries:[{method:'cash',amount:30}]}},'edit-returned-check-reclassify');
  const docs=await all(db,'paymentDocuments');assert.equal(docs.find(d=>d.id===1).voided,true);assert.equal(docs.find(d=>!d.voided).method,'cash');
  db.close();
