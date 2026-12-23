@@ -147,7 +147,7 @@ test('pending customer check does not block sale void and is removed from active
  assert.equal((await all(db,'checks')).length,0);
  db.close();
 });
-test('void without payment remains direct and linked return guard remains active',async()=>{
+test('void without payment remains direct',async()=>{
  const db=await fixture('life-refund-unpaid','sale',7);
  await voidInvoiceV21(db,5,'void-unpaid-direct');
  assert.equal((await all(db,'invoices'))[0].voided,true);
