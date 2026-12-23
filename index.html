@@ -1601,7 +1601,14 @@
     function togglePurchasePayDetails() {
       const method = document.getElementById('purchase-pay-method')?.value;
       const box = document.getElementById('purchase-pay-details');
+      const paidInput = document.getElementById('purchase-paid-amount');
       if (!box) return;
+      if (paidInput) {
+        const special = ['credit','check','mixed'].includes(method);
+        paidInput.disabled = special;
+        if (method === 'credit') paidInput.value = 0;
+        if (!special) paidInput.value = Math.max(0,purchaseCart.reduce((s,x)=>s+x.qty*x.price,0)-Number(document.getElementById('purchase-discount')?.value||0));
+      }
       if (method === 'mixed') {
         box.innerHTML = `<div class="form-row"><label>مبلغ نقدی</label><input id="purchase-mixed-cash" type="number" min="0" value="0"></div><div class="form-row"><label>مبلغ چک</label><input id="purchase-mixed-check" type="number" min="0" value="0"></div><div class="form-row"><label>شماره چک</label><input id="purchase-check-num"></div><div class="form-row"><label>تاریخ صدور چک (شمسی)</label><input id="purchase-check-issue" inputmode="numeric" value="${jalaliToday()}"></div><div class="form-row"><label>تاریخ سررسید چک (شمسی)</label><input id="purchase-check-due" inputmode="numeric"></div><div class="text-muted text-sm">مانده فاکتور به‌صورت بدهی نزد تأمین‌کننده باقی می‌ماند؛ مبلغ اضافه چک، بستانکاری شما خواهد بود.</div>`;
       } else if (method === 'check') {
@@ -1614,6 +1621,8 @@
         `;
       } else if (method === 'card' || method === 'card2card' || method === 'transfer') {
         box.innerHTML = `<div class="form-row"><label>توضیح پرداخت (شماره کارت / حساب)</label><input id="purchase-pay-info" placeholder="..." /></div>`;
+      } else if (method === 'credit') {
+        box.innerHTML = '<div class="text-muted text-sm">هیچ پرداختی ثبت نمی‌شود؛ کل مبلغ فاکتور به بدهی شما نزد تأمین‌کننده اضافه می‌شود و فاکتور باز می‌ماند. تسویه بعدی را از حساب طرف‌حساب ثبت کنید.</div>';
       } else {
         box.innerHTML = '';
       }
