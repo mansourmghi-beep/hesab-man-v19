@@ -180,7 +180,6 @@
              checkAdd.onsuccess=()=>{doc.checkId=checkAdd.result;doc.checkStatus='pending';const paymentAdd=s.paymentDocuments.add(doc);paymentAdd.onsuccess=()=>{s.checks.put({...check,id:checkAdd.result,paymentDocumentId:paymentAdd.result});enqueue(s.syncQueue,{operationId:operationId+'-new-check-'+checkAdd.result,entityType:'check',entityId:checkAdd.result,operationType:'check-create',baseRevision:0,localRevision:1,payload:{...check,id:checkAdd.result,paymentDocumentId:paymentAdd.result}});enqueue(s.syncQueue,{operationId:operationId+'-new-payment-'+paymentAdd.result,entityType:'paymentDocument',entityId:paymentAdd.result,operationType:'payment-create',baseRevision:0,localRevision:1,payload:{...doc,id:paymentAdd.result}});};};
              }else{const paymentAdd=s.paymentDocuments.add(doc);paymentAdd.onsuccess=()=>enqueue(s.syncQueue,{operationId:operationId+'-new-payment-'+paymentAdd.result,entityType:'paymentDocument',entityId:paymentAdd.result,operationType:'payment-create',baseRevision:0,localRevision:1,payload:{...doc,id:paymentAdd.result}});}
             }
-           }
           }else{
            for(const d of docs){if(d.voided)continue;d.balance=Math.max(0,Number(replacement.total||0)-paid);d.pendingSettlement=old.type==='sale'&&paid<Number(replacement.total||0);d.partyId=replacement.partyId||null;d.partyName=replacement.partyName||'';s.paymentDocuments.put(d);}
           }
