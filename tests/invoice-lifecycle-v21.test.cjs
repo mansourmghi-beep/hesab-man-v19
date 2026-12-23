@@ -191,6 +191,24 @@ test('voiding a purchase invoice detaches a pending supplier check without chang
  db.close();
 });
 
+test('supplier check detached from void purchase keeps pass informational and return financially effective',async()=>{
+ const {computePartyAccountData}=require('../src/core/party-ledger-v21.js');
+ const {setCheckStatusAtomic}=require('../src/core/financial-ledger-v21.js');
+ const db=await fixture('life-purchase-detached-check-status','purchase',13);
+ await seed(db,'invoices',{id:5,type:'purchase',partyId:22,partyName:'Supplier',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
+ await seed(db,'paymentDocuments',{id:51,invoiceId:5,invoiceType:'purchase',direction:'pay',partyId:22,partyName:'Supplier',amount:30,method:'check',checkId:52,checkStatus:'pending'});
+ await seed(db,'checks',{id:52,status:'pending',direction:'pay',invoiceId:5,paymentDocumentId:51});
+ await voidInvoiceV21(db,5,'purchase-detach-check-status');
+ const balance=async()=>computePartyAccountData({id:22,type:'supplier'},await all(db,'invoices'),await all(db,'paymentDocuments'),await all(db,'checks')).balance;
+ assert.equal(await balance(),-30);
+ await setCheckStatusAtomic(db,52,'passed','1405/09/30','detached-check-passed');
+ assert.equal(await balance(),-30);
+ await setCheckStatusAtomic(db,52,'returned','1405/10/01','detached-check-returned');
+ assert.equal(await balance(),0);
+ assert.equal((await all(db,'checks'))[0].status,'returned');
+ db.close();
+});
+
 test('voiding a cash-paid purchase preserves full and excess supplier advance without requiring a fake refund',async()=>{
  const db=await fixture('life-purchase-advance-void','purchase',13);
  await seed(db,'invoices',{id:5,type:'purchase',partyId:22,partyName:'Supplier',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
