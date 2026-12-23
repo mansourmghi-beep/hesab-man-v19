@@ -159,25 +159,27 @@
           s.stockMovements.add({productId:id,delta,movementType:kind==='edit'?'invoice-edit':'invoice-void',source:'invoice',sourceId:String(invoiceId),operationId,createdAt:new Date().toISOString(),note:kind==='edit'?'Invoice edited; stock delta':'Invoice voided; compensating stock movement'});
          }
          if(kind==='void'&&old.type==='purchase'){
-          // Keep every real supplier payment as an independent advance after the source invoice is voided.
-          // Supplier checks retain their actual status; pending/passed still count as payments and returned does not.
+          // Remove linked purchase payments from active accounting; retain only voided audit records.
+          // Linked checks are deleted from the active check register and synchronized as deletions.
           const now=new Date().toISOString();
           for(const d of docs.filter(x=>!x.voided)){
-           const detached={...d,kind:'partyPayment',invoiceId:null,sourceInvoiceId:Number(invoiceId),sourceInvoiceNumber:old.invoiceNumber||String(invoiceId),sourceInvoiceType:'purchase',direction:'pay',detachedFromInvoiceAt:now,reclassificationNote:'پرداخت فاکتور خرید باطل‌شده؛ به‌عنوان بستانکاری تأمین‌کننده حفظ شد',syncRevision:(Number(d.syncRevision)||0)+1};
-           s.paymentDocuments.put(detached);
-           enqueue(s.syncQueue,{operationId:operationId+'-detach-payment-'+d.id,entityType:'paymentDocument',entityId:d.id,operationType:'payment-detached-from-void-invoice',baseRevision:Number(d.syncRevision)||0,localRevision:detached.syncRevision,payload:{paymentDocument:detached}});
-           const linked=checksReq.result.find(ch=>Number(ch.id)===Number(d.checkId)||Number(ch.paymentDocumentId)===Number(d.id));
-           if(linked){
-            const detachedCheck={...linked,invoiceId:null,sourceInvoiceId:Number(invoiceId),sourceInvoiceType:'purchase',syncRevision:(Number(linked.syncRevision)||0)+1};
-            s.checks.put(detachedCheck);
-            enqueue(s.syncQueue,{operationId:operationId+'-detach-check-'+linked.id,entityType:'check',entityId:linked.id,operationType:'check-detached-from-void-invoice',baseRevision:Number(linked.syncRevision)||0,localRevision:detachedCheck.syncRevision,payload:{check:detachedCheck}});
-           }
+           const archived={...d,voided:true,voidReason:'purchase-invoice-voided',voidedAt:now,voidOperationId:operationId,syncRevision:(Number(d.syncRevision)||0)+1};
+           s.paymentDocuments.put(archived);
+           enqueue(s.syncQueue,{operationId:operationId+'-void-payment-'+d.id,entityType:'paymentDocument',entityId:d.id,operationType:'payment-voided-with-invoice',baseRevision:Number(d.syncRevision)||0,localRevision:archived.syncRevision,payload:{paymentDocument:archived}});
           }
-          // Actual money returned by the supplier remains a separate incoming party transaction.
+          const linkedChecks=checksReq.result.filter(ch=>
+           Number(ch.invoiceId)===Number(invoiceId)||
+           docs.some(d=>Number(d.checkId)===Number(ch.id)||Number(ch.paymentDocumentId)===Number(d.id))
+          );
+          for(const ch of linkedChecks){
+           s.checks.delete(Number(ch.id));
+           const baseRevision=Number(ch.syncRevision)||0,localRevision=baseRevision+1;
+           enqueue(s.syncQueue,{operationId:operationId+'-delete-check-'+ch.id,entityType:'check',entityId:Number(ch.id),operationType:'check-delete-with-invoice',baseRevision,localRevision,payload:{id:Number(ch.id),deleted:true,syncRevision:localRevision,reason:'purchase-invoice-voided'}});
+          }
           for(const d of refundDocs){
-           const detached={...d,kind:'partyPayment',invoiceId:null,sourceInvoiceId:Number(invoiceId),sourceInvoiceNumber:old.invoiceNumber||String(invoiceId),sourceInvoiceType:'purchase',sourceDocumentKind:'invoiceRefund',direction:'receive',detachedFromInvoiceAt:now,reclassificationNote:'برگشت وجه واقعی تأمین‌کننده از فاکتور باطل‌شده؛ سابقه مستقل حفظ شد',syncRevision:(Number(d.syncRevision)||0)+1};
-           s.paymentDocuments.put(detached);
-           enqueue(s.syncQueue,{operationId:operationId+'-detach-refund-'+d.id,entityType:'paymentDocument',entityId:d.id,operationType:'refund-detached-from-void-invoice',baseRevision:Number(d.syncRevision)||0,localRevision:detached.syncRevision,payload:{paymentDocument:detached}});
+           const archived={...d,voided:true,voidReason:'purchase-invoice-voided',voidedAt:now,voidOperationId:operationId,syncRevision:(Number(d.syncRevision)||0)+1};
+           s.paymentDocuments.put(archived);
+           enqueue(s.syncQueue,{operationId:operationId+'-void-refund-'+d.id,entityType:'paymentDocument',entityId:d.id,operationType:'refund-voided-with-invoice',baseRevision:Number(d.syncRevision)||0,localRevision:archived.syncRevision,payload:{paymentDocument:archived}});
           }
          }
          if(kind==='edit'){
