@@ -117,7 +117,7 @@ test('store balance separates gross sales, sale returns, net sales, and actual c
 
 test('purchase invoice details provide direct linked-check management and protect invoice-linked checks from deletion',()=>{
   const html=fs.readFileSync('index.html','utf8');
-  assert.match(html,/وابستگی‌های مالی فاکتور[\s\S]*?مشاهده \/ ویرایش چک/);
+  assert.match(html,/وابستگی‌ها و سوابق مالی فاکتور[\s\S]*?مشاهده \/ ویرایش چک/);
   assert.match(html,/setCheckStatus\(\$\{ch\.id\},'returned',\$\{inv\.id\}\)/);
   assert.match(html,/setCheckStatus\(id,status,refreshInvoiceId=null\)/);
   assert.match(html,/if\(refreshInvoiceId!=null\)viewInvoice\(Number\(refreshInvoiceId\)\)/);
