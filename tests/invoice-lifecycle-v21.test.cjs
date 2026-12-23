@@ -177,37 +177,48 @@ test('pending supplier check is recognized immediately and invoice paid amount i
  db.close();
 });
 
-test('purchase invoice can be voided after its supplier check is returned; audit records remain',async()=>{
- const db=await fixture('life-purchase-returned-check-void','purchase',13);
- await seed(db,'paymentDocuments',{id:41,invoiceId:5,invoiceType:'purchase',direction:'pay',amount:30,method:'check',checkId:51,checkStatus:'pending'});
+test('voiding a purchase invoice detaches a pending supplier check without changing its real status or losing supplier credit',async()=>{
+ const db=await fixture('life-purchase-pending-check-void','purchase',13);
+ await seed(db,'invoices',{id:5,type:'purchase',partyId:22,partyName:'Supplier',invoiceNumber:'P-5',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
+ await seed(db,'paymentDocuments',{id:41,invoiceId:5,invoiceType:'purchase',direction:'pay',partyId:22,partyName:'Supplier',amount:30,method:'check',checkId:51,checkStatus:'pending'});
  await seed(db,'checks',{id:51,amount:30,status:'pending',direction:'pay',invoiceId:5,paymentDocumentId:41});
- await assert.rejects(voidInvoiceV21(db,5,'purchase-void-pending-check'));
- await seed(db,'checks',{id:51,amount:30,status:'returned',direction:'pay',invoiceId:5,paymentDocumentId:41});
- await seed(db,'paymentDocuments',{id:41,invoiceId:5,invoiceType:'purchase',direction:'pay',amount:30,method:'check',checkId:51,checkStatus:'returned'});
- await voidInvoiceV21(db,5,'purchase-void-returned-check');
- assert.equal((await all(db,'invoices'))[0].voided,true);
- assert.equal((await all(db,'products'))[0].stock,10);
- assert.equal((await all(db,'paymentDocuments')).length,1);
- assert.equal((await all(db,'checks')).length,1);
+ await voidInvoiceV21(db,5,'purchase-void-pending-check');
+ const inv=(await all(db,'invoices'))[0],doc=(await all(db,'paymentDocuments'))[0],check=(await all(db,'checks'))[0];
+ assert.equal(inv.voided,true);assert.equal((await all(db,'products'))[0].stock,10);
+ assert.equal(doc.kind,'partyPayment');assert.equal(doc.invoiceId,null);assert.equal(doc.sourceInvoiceId,5);assert.equal(doc.direction,'pay');
+ assert.equal(check.status,'pending');assert.equal(check.invoiceId,null);assert.equal(check.sourceInvoiceId,5);
+ assert.equal((await all(db,'syncQueue')).filter(x=>x.operationType==='payment-detached-from-void-invoice').length,1);
  db.close();
 });
 
-test('paid purchase can be voided only after exact supplier refund, including excess advance',async()=>{
- const db=await fixture('life-purchase-refund-void','purchase',13);
+test('voiding a cash-paid purchase preserves full and excess supplier advance without requiring a fake refund',async()=>{
+ const db=await fixture('life-purchase-advance-void','purchase',13);
+ await seed(db,'invoices',{id:5,type:'purchase',partyId:22,partyName:'Supplier',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
+ await seed(db,'paymentDocuments',{id:71,invoiceId:5,invoiceType:'purchase',direction:'pay',partyId:22,partyName:'Supplier',amount:40,method:'cash'});
+ await voidInvoiceV21(db,5,'purchase-void-advance');
+ assert.equal((await all(db,'invoices'))[0].voided,true);
+ assert.equal((await all(db,'products'))[0].stock,10);
+ const doc=(await all(db,'paymentDocuments'))[0];
+ assert.equal(doc.kind,'partyPayment');assert.equal(doc.invoiceId,null);assert.equal(doc.amount,40);assert.equal(doc.direction,'pay');assert.equal(doc.sourceInvoiceId,5);
+ db.close();
+});
+
+
+test('voided purchase keeps prior real supplier refunds as an independent net party balance',async()=>{
+ const {computePartyAccountData}=require('../src/core/party-ledger-v21.js');
+ const db=await fixture('life-purchase-refund-detach','purchase',13);
  await seed(db,'invoices',{id:5,type:'purchase',partyId:22,partyName:'Supplier',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
  await seed(db,'paymentDocuments',{id:71,invoiceId:5,invoiceType:'purchase',direction:'pay',partyId:22,amount:40,method:'cash'});
- await assert.rejects(voidInvoiceV21(db,5,'purchase-void-before-refund'));
- await recordInvoiceRefundV21(db,5,{amount:40,method:'transfer',date:1001},'purchase-refund-exact');
- await voidInvoiceV21(db,5,'purchase-void-after-refund');
- assert.equal((await all(db,'invoices'))[0].voided,true);
- assert.equal((await all(db,'products'))[0].stock,10);
+ await recordInvoiceRefundV21(db,5,{amount:10,method:'transfer',date:1001},'purchase-partial-refund');
+ await voidInvoiceV21(db,5,'purchase-void-net-advance');
  const docs=await all(db,'paymentDocuments');
- assert.equal(docs.length,2);
- const refund=docs.find(d=>d.kind==='invoiceRefund');
- assert.equal(refund.direction,'receive');assert.equal(refund.amount,40);
+ assert.equal(docs.find(d=>d.id===71).kind,'partyPayment');
+ const refund=docs.find(d=>d.kind==='partyPayment'&&d.sourceDocumentKind==='invoiceRefund');
+ assert.equal(refund.direction,'receive');assert.equal(refund.amount,10);
+ const ledger=computePartyAccountData({id:22,type:'supplier'},await all(db,'invoices'),docs,await all(db,'checks'));
+ assert.equal(ledger.balance,-30);
  db.close();
 });
-
 
 test('invoice payment method change archives old payment and creates one replacement atomically',async()=>{
  const db=await fixture('life-edit-payment-reclassify','purchase',10);
