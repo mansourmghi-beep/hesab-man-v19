@@ -1844,15 +1844,15 @@
             <div><b>${formatMoney(c.amount)}</b><div class="text-muted text-sm">${c.partyName||'—'} · شماره: ${c.number||'—'}</div>
             <div class="text-muted text-sm">صدور: ${dateValueToJalali(c.issueDate)||'—'} · سررسید: ${dateValueToJalali(c.dueDate)||'—'}</div>
             <div class="text-muted text-sm">${c.note||''}</div></div>
-            <span class="badge ${c.status==='paid'?'badge-green':c.status==='returned'?'badge-red':'badge-yellow'}">${c.status==='paid'?'پاس‌شده':c.status==='returned'?'برگشتی':'در انتظار'}</span>
+            <span class="badge ${c.voided?'badge-gray':c.status==='paid'?'badge-green':c.status==='returned'?'badge-red':'badge-yellow'}">${c.voided?'بایگانی‌شده':c.status==='paid'?'پاس‌شده':c.status==='returned'?'برگشتی':'در انتظار'}</span>
           </div>
           ${c.statusDate?`<div class="text-sm">تاریخ وضعیت: ${dateValueToJalali(c.statusDate)}</div>`:''}
-          <div class="flex mt-2">
+          ${c.voided?`<div class="text-sm text-muted">علت بایگانی: ${escapeCategoryHtml(c.voidReason||'') }</div>`: `<div class="flex mt-2">
             <button class="btn btn-outline btn-sm" onclick="openCheckModal(${c.id})">ویرایش</button>
             <button class="btn btn-outline btn-sm" onclick="setCheckStatus(${c.id},'paid')">پاس‌شده</button>
             <button class="btn btn-outline btn-sm" onclick="setCheckStatus(${c.id},'returned')">برگشتی</button>
             <button class="btn btn-danger btn-sm" onclick="deleteCheck(${c.id})">حذف</button>
-          </div>
+          </div>`}
         </div>`).join('');
     }
     async function setCheckStatus(id,status,refreshInvoiceId=null){
