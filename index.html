@@ -1573,6 +1573,8 @@
             <option value="card">کارت</option>
             <option value="card2card">کارت به کارت</option>
             <option value="transfer">حواله</option>
+            <option value="check">چک</option>
+            <option value="mixed">ترکیبی (نقدی + چک)</option>
             <option value="credit">نسیه / بدهکار</option>
           </select>
         </div>
@@ -1594,8 +1596,11 @@
       const totalEl = document.getElementById('purchase-final-total');
       if (totalEl) totalEl.textContent = formatMoney(total);
       const paidEl = document.getElementById('purchase-paid-amount');
-      if (paidEl && !salePaidManual && document.getElementById('sale-pay-method')?.value !== 'credit') { paidEl.value = total; paidEl.max = total; } else if (paidEl) paidEl.max = total;
-      else if (paidEl) paidEl.max = total;
+      const method = document.getElementById('purchase-pay-method')?.value || 'cash';
+      if (paidEl) {
+        paidEl.max = total;
+        if (!['credit', 'check', 'mixed'].includes(method)) paidEl.value = total;
+      }
     }
 
     function togglePurchasePayDetails() {
