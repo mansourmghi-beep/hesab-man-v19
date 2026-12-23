@@ -26,9 +26,9 @@
   if(type==='purchaseReturn')return -1;
   throw new TypeError('Unsupported invoice type');
  }
- function paidFromDocs(docs,invoice,checks=[]){
-  if(!docs.length)return Number(invoice.paidAmount||0);
-  const paid=docs.filter(d=>{
+ function recognizedTotal(docs,invoice,checks=[]){
+  if(!docs.length)return Math.max(0,Number(invoice.paidAmount||0));
+  return docs.filter(d=>{
    if(d.voided)return false;
    if(d.method!=='check'&&d.checkId==null)return true;
    const linked=d.checkId==null?null:checks.find(ch=>Number(ch.id)===Number(d.checkId));
@@ -36,7 +36,9 @@
    if(d.direction==='pay'||d.invoiceType==='purchase')return status!=='returned';
    return status==='paid'||status==='passed';
   }).reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
-  return Math.min(Math.max(0,Number(invoice.total||0)),paid);
+ }
+ function paidFromDocs(docs,invoice,checks=[]){
+  return Math.min(Math.max(0,Number(invoice.total||0)),recognizedTotal(docs,invoice,checks));
  }
  function lifecycle(db,kind,invoiceId,replacement,operationId){
   if(typeof runAtomic!=='function')return Promise.reject(new Error('Atomic IndexedDB helper unavailable'));
@@ -101,23 +103,21 @@
       docsReq.onsuccess=()=>{
        const allDocs=docsReq.result;
        const docs=allDocs.filter(d=>Number(d.invoiceId)===Number(invoiceId));
-       const refundDocs=allDocs.filter(d=>d.kind==='invoiceRefund'&&Number(d.refundForInvoiceId)===Number(invoiceId)&&!d.voided);
+       const refundDirection=old.type==='purchase'?'receive':'pay';
+       const refundDocs=allDocs.filter(d=>d.kind==='invoiceRefund'&&Number(d.refundForInvoiceId)===Number(invoiceId)&&!d.voided&&(d.direction||'pay')===refundDirection);
        const checksReq=s.checks.getAll();
        checksReq.onsuccess=()=>{
-       const hasUnreversedPurchasePayment=docs.some(d=>{
-        if(d.voided)return false;
-        if(old.type!=='purchase')return true;
-        if(d.method!=='check'&&d.checkId==null)return true;
-        const linked=checksReq.result.find(ch=>Number(ch.id)===Number(d.checkId));
-        const status=linked?linked.status:(d.checkStatus||d.status);
-        return status!=='returned';
+       const pendingCheck=docs.some(d=>{
+        if(d.voided||(d.method!=='check'&&d.checkId==null))return false;
+        const ch=checksReq.result.find(x=>Number(x.id)===Number(d.checkId));
+        return (ch?ch.status:(d.checkStatus||d.status))==='pending';
        });
        if(kind==='void'&&old.type!=='sale'&&old.type!=='purchase'&&docs.some(d=>!d.voided)){tx.abort();return;}
-       if(kind==='void'&&old.type==='purchase'&&hasUnreversedPurchasePayment){tx.abort();return;}
        const paid=paidFromDocs(docs,old,checksReq.result);
+       const actualPaid=recognizedTotal(docs,old,checksReq.result);
        const refunded=refundDocs.reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
-       const pendingCheck=docs.some(d=>!d.voided&&(d.method==='check'||d.checkId!=null)&&!((()=>{const ch=checksReq.result.find(x=>Number(x.id)===Number(d.checkId));const st=ch?ch.status:(d.checkStatus||d.status);return st==='paid'||st==='passed';})()));
        if(kind==='void'&&old.type==='sale'&&(pendingCheck||Math.abs(refunded-paid)>0.0001)){tx.abort();return;}
+       if(kind==='void'&&old.type==='purchase'&&(pendingCheck||Math.abs(refunded-actualPaid)>0.0001)){tx.abort();return;}
        if(kind==='edit'&&Number(replacement.total||0)+0.0001<paid){tx.abort();return;}
        const target=kind==='edit'?after:new Map();
        const ids=new Set([...before.keys(),...target.keys()]);
@@ -168,19 +168,25 @@
     const invReq=s.invoices.get(Number(invoiceId));
     invReq.onsuccess=()=>{
      const inv=invReq.result;
-     if(!inv||inv.voided||inv.type!=='sale'){s.invoices.transaction.abort();return;}
+     if(!inv||inv.voided||!['sale','purchase'].includes(inv.type)){s.invoices.transaction.abort();return;}
      const docsReq=s.paymentDocuments.getAll();
      docsReq.onsuccess=()=>{
       const docs=docsReq.result.filter(d=>Number(d.invoiceId)===Number(invoiceId));
       const checksReq=s.checks.getAll();
       checksReq.onsuccess=()=>{
-       const paid=paidFromDocs(docs,inv,checksReq.result);
+       const pendingCheck=inv.type==='purchase'&&docs.some(d=>{
+        if(d.voided||(d.method!=='check'&&d.checkId==null))return false;
+        const ch=checksReq.result.find(x=>Number(x.id)===Number(d.checkId));
+        return (ch?ch.status:(d.checkStatus||d.status))==='pending';
+       });
+       const paid=recognizedTotal(docs,inv,checksReq.result);
+       const direction=inv.type==='purchase'?'receive':'pay';
        const allRefundReq=s.paymentDocuments.getAll();
        allRefundReq.onsuccess=()=>{
-        const previous=allRefundReq.result.filter(d=>d.kind==='invoiceRefund'&&Number(d.refundForInvoiceId)===Number(invoiceId)&&!d.voided).reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
+        const previous=allRefundReq.result.filter(d=>d.kind==='invoiceRefund'&&Number(d.refundForInvoiceId)===Number(invoiceId)&&!d.voided&&(d.direction||'pay')===direction).reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
         const amount=Number(refund.amount);
-        if(previous+amount>paid+0.0001){s.invoices.transaction.abort();return;}
-        const doc={kind:'invoiceRefund',direction:'pay',refundForInvoiceId:Number(invoiceId),partyId:inv.partyId==null?null:Number(inv.partyId),partyName:inv.partyName||'',amount,method:refund.method,date:Number(refund.date),jalaliDate:refund.jalaliDate||'',info:refund.info||'',note:refund.note||'',voided:false,operationId};
+        if(pendingCheck||previous+amount>paid+0.0001){s.invoices.transaction.abort();return;}
+        const doc={kind:'invoiceRefund',direction,refundForInvoiceId:Number(invoiceId),partyId:inv.partyId==null?null:Number(inv.partyId),partyName:inv.partyName||'',amount,method:refund.method,date:Number(refund.date),jalaliDate:refund.jalaliDate||'',info:refund.info||'',note:refund.note||'',voided:false,operationId};
         const refundId='refund-'+operationId;
         const saved={...doc,id:refundId};
         const add=s.paymentDocuments.add(saved);
