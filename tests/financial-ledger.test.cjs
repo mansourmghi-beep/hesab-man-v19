@@ -190,3 +190,32 @@ test('linked check row is authoritative when a legacy payment document has stale
   assert.equal(invoice.balance, 0);
   db.close();
 });
+
+
+test('supplier check passing is informational only; returning it restores supplier debt', async () => {
+  const db = await openDb('fin-supplier-check-pass-return');
+  await seed(db, 'invoices', { id: 1, type: 'purchase', total: 100, paidAmount: 70, balance: 30, settled: false });
+  await seed(db, 'paymentDocuments', { id: 11, invoiceId: 1, invoiceType: 'purchase', direction: 'pay', amount: 70, method: 'check', checkId: 20, checkStatus: 'pending' });
+  await seed(db, 'checks', { id: 20, paymentDocumentId: 11, status: 'pending', amount: 70 });
+
+  const before = await get(db, 'invoices', 1);
+  assert.equal(before.paidAmount, 70);
+  assert.equal(before.balance, 30);
+
+  await setCheckStatusAtomic(db, 20, 'passed', '1405/09/28', 'supplier-check-passed');
+  const passedInvoice = await get(db, 'invoices', 1);
+  assert.equal(passedInvoice.paidAmount, 70);
+  assert.equal(passedInvoice.balance, 30);
+  assert.equal((await get(db, 'checks', 20)).status, 'passed');
+  assert.equal((await get(db, 'paymentDocuments', 11)).amount, 70);
+
+  await setCheckStatusAtomic(db, 20, 'returned', '1405/09/29', 'supplier-check-returned');
+  const returnedInvoice = await get(db, 'invoices', 1);
+  assert.equal(returnedInvoice.paidAmount, 0);
+  assert.equal(returnedInvoice.balance, 100);
+  assert.equal(returnedInvoice.settled, false);
+  assert.equal((await get(db, 'checks', 20)).status, 'returned');
+  assert.equal((await get(db, 'paymentDocuments', 11)).amount, 70);
+  assert.equal((await all(db, 'paymentDocuments')).length, 1);
+  db.close();
+});
