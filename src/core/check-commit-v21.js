@@ -12,14 +12,15 @@
   if(doc.method!=='check'&&doc.checkId==null)return true;
   const linked=doc.checkId==null?null:checks.find(c=>Number(c.id)===Number(doc.checkId));
   const status=linked?linked.status:doc.checkStatus;
+  if(doc.direction==='pay'||doc.invoiceType==='purchase')return status!=='returned';
   return status==='paid'||status==='passed';
  }
  function recomputeInvoice(invoice,documents,checks){
   const paidAmount=documents.filter(d=>Number(d.invoiceId)===Number(invoice.id)&&checkRecognized(d,checks))
    .reduce((sum,d)=>sum+Number(d.amount||0),0);
   const total=Number(invoice.total||0);
-  if(paidAmount>total+0.0001)throw new RangeError('Payments exceed invoice total');
-  return {...invoice,paidAmount,balance:Math.max(0,total-paidAmount),settled:paidAmount>=total-0.0001};
+  const invoicePaid=Math.min(Math.max(0,total),paidAmount);
+  return {...invoice,paidAmount:invoicePaid,balance:Math.max(0,total-invoicePaid),settled:invoicePaid>=total-0.0001};
  }
  function commitCheckV21(db,checkId,replacement,party,operationId){
   if(!replacement||!operationId)return Promise.reject(new TypeError('Check and operationId are required'));
