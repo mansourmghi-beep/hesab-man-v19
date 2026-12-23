@@ -78,7 +78,7 @@ test('invoice center exposes four independent invoice lists and keeps purchase l
   assert.match(html, /activeInvoiceTab=type/);
   assert.match(html, /\['purchase','purchaseReturn'\]\.includes\(type\)&&purchasePinEnabled&&!purchaseReportsUnlocked/);
   assert.match(html, /function unlockPurchaseReports\(\)[\s\S]*renderInvoiceReport\('purchase'\);renderInvoiceReport\('purchaseReturn'\)/);
-  assert.match(html, /let arr=invoices\.filter\(i=>i\.type===type\)/);
+  assert.match(html, /let arr=invoices\.filter\(i=>i\.type===type&&\(showVoidedInvoices\|\|!i\.voided\)\)/);
   assert.doesNotMatch(html, /id="reportPurchasesPanel"/);
 });
 
