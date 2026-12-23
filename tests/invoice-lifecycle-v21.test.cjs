@@ -109,19 +109,17 @@ test('editing a purchase source invoice cannot reduce quantity below linked purc
  db.close();
 });
 
-test('cash-paid sale requires exact invoice-linked refund before void and preserves both documents',async()=>{
+test('sale void archives partial refunds and payment history without requiring exact refund',async()=>{
  const db=await fixture('life-refund-cash','sale',7);
  await seed(db,'invoices',{id:5,type:'sale',partyId:22,partyName:'Customer',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
  await seed(db,'paymentDocuments',{id:1,invoiceId:5,invoiceType:'sale',partyId:22,amount:30,method:'cash'});
- await assert.rejects(voidInvoiceV21(db,5,'void-before-refund'));
  await recordInvoiceRefundV21(db,5,{amount:20,method:'cash',date:1000},'refund-part');
- await assert.rejects(voidInvoiceV21(db,5,'void-partial'));
- await recordInvoiceRefundV21(db,5,{amount:10,method:'card',date:1001},'refund-rest');
- await voidInvoiceV21(db,5,'void-after-refund');
- assert.equal((await all(db,'invoices'))[0].voided,true);
+ await voidInvoiceV21(db,5,'void-partial-sale');
+ const inv=(await all(db,'invoices'))[0],docs=await all(db,'paymentDocuments');
+ assert.equal(inv.voided,true);assert.equal(inv.voidedPaidAmount,30);assert.equal(inv.paidAmount,0);
  assert.equal((await all(db,'products'))[0].stock,10);
- const docs=await all(db,'paymentDocuments');assert.equal(docs.length,3);
- assert.equal(docs.filter(d=>d.kind==='invoiceRefund').reduce((s,d)=>s+d.amount,0),30);
+ assert.equal(docs.length,2);assert.ok(docs.every(d=>d.voided));
+ const refund=docs.find(d=>d.kind==='invoiceRefund');assert.equal(refund.amount,20);assert.equal(refund.voided,true);
  assert.equal((await all(db,'stockMovements'))[0].delta,3);
  db.close();
 });
@@ -136,15 +134,17 @@ test('refund cannot exceed recognized amount and duplicate retry does not add a 
  assert.equal((await all(db,'paymentDocuments')).filter(d=>d.kind==='invoiceRefund').length,1);
  db.close();
 });
-test('pending check remains a blocker even after refunding all cleared cash',async()=>{
+test('pending customer check does not block sale void and is removed from active checks',async()=>{
  const db=await fixture('life-refund-pending','sale',7);
  await seed(db,'invoices',{id:5,type:'sale',partyId:22,items:[{productId:1,qty:3,price:10}],total:30,paidAmount:10});
  await seed(db,'paymentDocuments',{id:1,invoiceId:5,amount:10,method:'cash'});
  await seed(db,'paymentDocuments',{id:2,invoiceId:5,amount:20,method:'check',checkId:9,checkStatus:'pending'});
- await seed(db,'checks',{id:9,status:'pending'});
+ await seed(db,'checks',{id:9,status:'pending',invoiceId:5,paymentDocumentId:2});
  await recordInvoiceRefundV21(db,5,{amount:10,method:'cash',date:1000},'refund-cash-only');
- await assert.rejects(voidInvoiceV21(db,5,'void-pending-check'));
- assert.equal((await all(db,'invoices'))[0].voided,undefined);
+ await voidInvoiceV21(db,5,'void-pending-check');
+ assert.equal((await all(db,'invoices'))[0].voided,true);
+ assert.ok((await all(db,'paymentDocuments')).every(d=>d.voided));
+ assert.equal((await all(db,'checks')).length,0);
  db.close();
 });
 test('void without payment remains direct and linked return guard remains active',async()=>{
