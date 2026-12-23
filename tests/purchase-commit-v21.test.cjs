@@ -15,6 +15,7 @@ function openDb(name) {
       db.createObjectStore('stockMovements', { keyPath: 'id', autoIncrement: true });
       db.createObjectStore('operationReceipts', { keyPath: 'operationId' });
       db.createObjectStore('paymentDocuments', { keyPath: 'id', autoIncrement: true });
+      db.createObjectStore('checks', { keyPath: 'id', autoIncrement: true });
       const queue = db.createObjectStore('syncQueue', { keyPath: 'id', autoIncrement: true });
       queue.createIndex('byOperationId', 'operationId', { unique: true });
     };
@@ -111,5 +112,27 @@ test('invalid purchase quantity is rejected before opening a write transaction',
     type: 'purchase', total: 10, items: [{ productId: 1, qty: 0 }]
   }, [], 'purchase-v21-invalid'));
   assert.equal((await getAll(db, 'invoices')).length, 0);
+  db.close();
+});
+
+test('purchase invoice check creates exactly one linked check and payment document, including issue and due dates', async () => {
+  const db = await openDb('v21-purchase-check-link');
+  await seed(db, 'products', { id: 1, name: 'Bracelet', stock: 0 });
+  const result = await commitPurchaseV21(db, {
+    type: 'purchase', partyId: 7, partyName: 'Supplier', total: 500, paidAmount: 500,
+    date: '1405/09/29', items: [{ productId: 1, qty: 1 }]
+  }, [{ amount: 600, method: 'check', checkNum: 'SUP-600', issueDate: '1405/09/29', checkDue: '1405/10/29', date: 1798500000000, jalaliDate: '1405/09/29' }], 'purchase-check-600');
+  const checks = await getAll(db, 'checks');
+  const docs = await getAll(db, 'paymentDocuments');
+  assert.equal(checks.length, 1);
+  assert.equal(docs.length, 1);
+  assert.equal(checks[0].amount, 600);
+  assert.equal(checks[0].number, 'SUP-600');
+  assert.equal(checks[0].issueDate, '1405/09/29');
+  assert.equal(checks[0].dueDate, '1405/10/29');
+  assert.equal(checks[0].paymentDocumentId, docs[0].id);
+  assert.equal(docs[0].checkId, checks[0].id);
+  assert.equal(docs[0].amount, 600);
+  assert.equal(docs[0].invoiceId, result.invoiceId);
   db.close();
 });
