@@ -175,6 +175,8 @@ test('purchase invoice void removes linked financial documents and checks from a
 test('purchase PIN can be manually disabled without disabling the main app password or item-cost privacy PIN',()=>{
  const html=fs.readFileSync('index.html','utf8');
  assert.match(html,/PURCHASE_PIN_ENABLED_KEY/);
+ assert.match(html,/data-page="settings"/);
+ assert.match(html,/id="page-settings"/);
  assert.match(html,/function togglePurchasePinSetting\(\)/);
  assert.match(html,/if\(!purchasePinEnabled\)\{done\(\);return;\}/);
  assert.match(html,/if\(\(name==='purchase'\)\&\&purchasePinEnabled/);
