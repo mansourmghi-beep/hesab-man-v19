@@ -2528,10 +2528,11 @@
       if(linkedReturns.length)return toast('این فاکتور برگشت مرتبط دارد؛ ابتدا اسناد برگشت را تعیین تکلیف کنید.');
       const linkedDocs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(id)&&!d.voided);
       if(inv.type==='purchase'&&linkedDocs.length){
-        const unresolved=linkedDocs.filter(d=>!(d.method==='check'&&(checks.find(ch=>Number(ch.id)===Number(d.checkId))?.status||d.checkStatus)==='returned'));
-        const hasPendingCheck=unresolved.some(d=>d.method==='check'&&!['paid','passed'].includes(checks.find(ch=>Number(ch.id)===Number(d.checkId))?.status||d.checkStatus||'pending'));
+        const hasPendingCheck=linkedDocs.some(d=>d.method==='check'&&(checks.find(ch=>Number(ch.id)===Number(d.checkId))?.status||d.checkStatus||'pending')==='pending');
         if(hasPendingCheck)return toast('این فاکتور چک در انتظار دارد؛ ابتدا وضعیت چک را در بخش چک‌ها تعیین تکلیف کنید.');
-        if(unresolved.length)return toast('برای ابطال فاکتور خرید، پرداخت‌های واقعی باید با برگشت وجه از تأمین‌کننده تعیین تکلیف شوند؛ سند پرداخت را حذف نکنید.');
+        const actualPaid=linkedDocs.reduce((sum,d)=>{if(d.method!=='check'&&d.checkId==null)return sum+Number(d.amount||0);const status=checks.find(ch=>Number(ch.id)===Number(d.checkId))?.status||d.checkStatus||d.status;return sum+(status==='returned'?0:Number(d.amount||0));},0);
+        const refunded=paymentDocuments.filter(d=>d.kind==='invoiceRefund'&&d.direction==='receive'&&Number(d.refundForInvoiceId)===Number(id)&&!d.voided).reduce((sum,d)=>sum+Number(d.amount||0),0);
+        if(Math.abs(actualPaid-refunded)>0.0001)return toast('ابتدا از همین صفحه «ثبت برگشت وجه واقعی از تأمین‌کننده» را به مبلغ '+formatMoney(Math.max(0,actualPaid-refunded))+' ثبت کنید؛ سپس فاکتور قابل ابطال است.');
       }
       if(!confirm(`فاکتور ${invoiceKindLabel(inv.type)} باطل شود؟ سابقه آن حفظ و موجودی انبار به‌صورت خودکار اصلاح می‌شود.`))return;
       if(invoiceLifecycleBusy)return;invoiceLifecycleBusy=true;
