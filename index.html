@@ -2508,7 +2508,8 @@
       const docs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(id)&&!d.voided);
       const pending=inv.type==='purchase'&&docs.some(d=>d.method==='check'&&(checks.find(ch=>Number(ch.id)===Number(d.checkId))?.status||d.checkStatus||'pending')==='pending');
       if(pending)return toast('تا تعیین وضعیت چک در انتظار، برگشت وجه و ابطال فاکتور ممکن نیست.');
-      const paid=docs.reduce((sum,d)=>{if(d.method!=='check'&&d.checkId==null)return sum+Number(d.amount||0);const status=checks.find(ch=>Number(ch.id)===Number(d.checkId))?.status||d.checkStatus||d.status;return sum+((inv.type==='purchase'?status!=='returned':status==='paid'||status==='passed')?Number(d.amount||0):0);},0);
+      const actualPaid=docs.reduce((sum,d)=>{if(d.method!=='check'&&d.checkId==null)return sum+Number(d.amount||0);const status=checks.find(ch=>Number(ch.id)===Number(d.checkId))?.status||d.checkStatus||d.status;return sum+((inv.type==='purchase'?status!=='returned':status==='paid'||status==='passed')?Number(d.amount||0):0);},0);
+      const paid=inv.type==='purchase'?actualPaid:Math.min(Math.max(0,Number(inv.total||0)),actualPaid);
       const direction=inv.type==='purchase'?'receive':'pay';
       const refunded=paymentDocuments.filter(d=>d.kind==='invoiceRefund'&&Number(d.refundForInvoiceId)===Number(id)&&!d.voided&&(d.direction||'pay')===direction).reduce((s,d)=>s+Number(d.amount||0),0);
       const remaining=Math.max(0,paid-refunded);if(!remaining)return toast('مبلغ قابل استرداد باقی نمانده است');
