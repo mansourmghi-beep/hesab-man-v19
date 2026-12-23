@@ -37,16 +37,17 @@ test('editing a passed invoice-linked check recomputes invoice settlement atomic
  db.close();
 });
 
-test('editing a passed invoice-linked check cannot overpay and leaves all records unchanged',async()=>{
+test('editing an invoice-linked customer check above invoice total preserves the excess as party credit',async()=>{
  const db=await open('invoice-check-edit-overpay');
  await seed(db,'invoices',{id:2,type:'sale',total:100,paidAmount:80,balance:20,settled:false});
  await seed(db,'checks',{id:5,amount:80,number:'OLD',status:'passed',paymentDocumentId:9});
  await seed(db,'paymentDocuments',{id:9,invoiceId:2,kind:'invoicePayment',method:'check',checkId:5,checkStatus:'passed',amount:80});
- await assert.rejects(commitCheckV21(db,5,{amount:120,number:'NEW',issueDate:'1405/09/29',dueDate:'1405/10/29',status:'passed'},{id:8,name:'Customer',type:'customer'},'invoice-check-edit-overpay-op'));
- assert.equal((await all(db,'invoices'))[0].paidAmount,80);
- assert.equal((await all(db,'paymentDocuments'))[0].amount,80);
- assert.equal((await all(db,'checks'))[0].amount,80);
- assert.equal((await all(db,'syncQueue')).length,0);
+ await commitCheckV21(db,5,{amount:120,number:'NEW',issueDate:'1405/09/29',dueDate:'1405/10/29',status:'passed'},{id:8,name:'Customer',type:'customer'},'invoice-check-edit-overpay-op');
+ assert.equal((await all(db,'invoices'))[0].paidAmount,100);
+ assert.equal((await all(db,'invoices'))[0].balance,0);
+ assert.equal((await all(db,'paymentDocuments'))[0].amount,120);
+ assert.equal((await all(db,'checks'))[0].amount,120);
+ assert.equal((await all(db,'syncQueue')).length,1);
  db.close();
 });
 
