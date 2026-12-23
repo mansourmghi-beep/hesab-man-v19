@@ -93,3 +93,15 @@ test('supplier refund reverses a recorded supplier payment without double-counti
  const data=computePartyAccountData(party('supplier'),[inv('purchase',{total:500})],[payment,refund],[]);
  assert.equal(data.balance,0);
 });
+
+test('personal payment documents never enter supplier or customer store accounts even if a party id is accidentally present',()=>{
+ const personal=doc({scope:'personal',kind:'personalPayment',direction:'pay'});
+ const data=computePartyAccountData(party('supplier'),[],[personal],[]);
+ assert.equal(data.balance,0);assert.equal(data.entries.length,0);
+});
+test('legacy detached payment from a voided purchase invoice is excluded from active supplier account',()=>{
+ const source=inv('purchase',{voided:true});
+ const legacy=doc({kind:'partyPayment',invoiceId:null,sourceInvoiceId:10,sourceInvoiceType:'purchase',direction:'pay'});
+ const data=computePartyAccountData(party('supplier'),[source],[legacy],[]);
+ assert.equal(data.balance,0);assert.equal(data.entries.length,0);
+});
