@@ -149,7 +149,7 @@
         }
         const updated=kind==='edit'
          ?{...old,...invoiceData,id:invoiceId,type:old.type,paidAmount:effectivePaid,balance:Math.max(0,Number(invoiceData.total||0)-effectivePaid),settled:effectivePaid>=Number(invoiceData.total||0)-0.0001,syncRevision:localRevision}
-         :{...old,voided:true,voidOperationId:operationId,voidedAt:new Date().toISOString(),syncRevision:localRevision};
+         :{...old,...(old.type==='purchase'?{voidedPaidAmount:Number(old.paidAmount||0),paidAmount:0,balance:0,settled:false}:{}),voided:true,voidOperationId:operationId,voidedAt:new Date().toISOString(),syncRevision:localRevision};
         const save=s.invoices.put(updated);
         save.onsuccess=()=>{
          output={invoiceId,duplicate:false};
