@@ -579,14 +579,28 @@
 
   <!-- Checks -->
   <div class="page" id="page-checks">
-    <button class="btn btn-primary btn-block mb-2" onclick="openCheckModal()">+ ثبت چک</button>
-    <div id="checksList"></div>
+    <div class="card"><div class="section-title" style="margin-top:0">چک‌های مربوط به مغازه</div>
+      <button class="btn btn-primary btn-block mb-2" onclick="openCheckModal()">+ ثبت چک مغازه</button>
+      <div id="checksList"></div>
+    </div>
+    <div class="card"><div class="section-title" style="margin-top:0">چک‌های مستقل / شخصی</div>
+      <p class="text-muted text-sm mb-2">این چک‌ها فقط برای امور شخصی هستند و هیچ اثری بر حساب اشخاص، فاکتورها یا بیلان مغازه ندارند.</p>
+      <button class="btn btn-outline btn-block mb-2" onclick="openPersonalCheckModal()">+ ثبت چک مستقل / شخصی</button>
+      <div id="personalChecksList"></div>
+    </div>
   </div>
 
   <!-- Payment documents -->
   <div class="page" id="page-payments">
-    <input type="text" class="search-box" id="paymentSearch" placeholder="جستجو بر اساس نام، شماره فاکتور یا روش پرداخت..." oninput="renderPayments()" />
-    <div id="paymentsList"></div>
+    <div class="card"><div class="section-title" style="margin-top:0">اسناد پرداختی مغازه</div>
+      <input type="text" class="search-box" id="paymentSearch" placeholder="جستجو بر اساس نام، شماره فاکتور یا روش پرداخت..." oninput="renderPayments()" />
+      <div id="paymentsList"></div>
+    </div>
+    <div class="card"><div class="section-title" style="margin-top:0">اسناد پرداختی مستقل / شخصی</div>
+      <p class="text-muted text-sm mb-2">ثبت حساب‌های شخصی بدون ارتباط با مغازه، طرف‌حساب‌ها یا بیلان فروشگاه.</p>
+      <button class="btn btn-outline btn-block mb-2" onclick="openPersonalPaymentModal()">+ ثبت سند پرداختی مستقل / شخصی</button>
+      <div id="personalPaymentsList"></div>
+    </div>
   </div>
 
   <!-- Staff ledger: independent from store accounting -->
@@ -731,7 +745,9 @@
         <div><div style="font-weight:700;font-size:1.05rem">حسابداری گالری پرشین</div><div class="text-muted">مدیریت فروشگاه پوشاک زنانه</div></div>
       </div>
       <div class="list-item"><span>آخرین نسخه</span><strong id="appVersionLabel">نسخه ۲۱</strong></div>
-      <p class="text-muted" style="margin-top:12px">در هر به‌روزرسانی برنامه، شماره نسخه در همین بخش تغییر می‌کند.</p><button class="btn btn-outline btn-block mt-2" onclick="changePrivacyPin()">تغییر رمز محرمانگی قیمت خرید</button>
+      <p class="text-muted" style="margin-top:12px">در هر به‌روزرسانی برنامه، شماره نسخه در همین بخش تغییر می‌کند.</p>
+      <div class="card" style="padding:12px;margin-top:12px"><b>قفل دستی خرید و فاکتورهای خرید</b><p class="text-muted text-sm mt-2">با خاموش‌کردن این گزینه، ورود به خرید و مشاهده فاکتورهای خرید بدون رمز انجام می‌شود. رمز اصلی برنامه و قفل محرمانگی قیمت خرید کالاها مستقل باقی می‌مانند.</p><button id="purchasePinToggle" class="btn btn-outline btn-block mt-2" onclick="togglePurchasePinSetting()">وضعیت قفل خرید</button></div>
+      <button class="btn btn-outline btn-block mt-2" onclick="changePrivacyPin()">تغییر رمز محرمانگی قیمت خرید</button>
     </div>
   </div>
 
@@ -1047,10 +1063,12 @@
 
     // ========== Privacy PIN ==========
     const PRIVACY_PIN_KEY = 'hesab-man-privacy-pin-v1';
+    const PURCHASE_PIN_ENABLED_KEY = 'hesab-man-purchase-pin-enabled-v1';
+    let purchasePinEnabled = localStorage.getItem(PURCHASE_PIN_ENABLED_KEY) !== 'false';
     let privacyPinCallback = null;
-    let purchasePageUnlocked = false;
-    let purchasePricesVisible = false;
-    let purchaseReportsUnlocked = false;
+    let purchasePageUnlocked = !purchasePinEnabled;
+    let purchasePricesVisible = !purchasePinEnabled;
+    let purchaseReportsUnlocked = !purchasePinEnabled;
     let productBuyPriceVisible = false;
     function getPrivacyPin(){ return localStorage.getItem(PRIVACY_PIN_KEY) || ''; }
     function requirePrivacyPin(reason, callback){
@@ -1075,18 +1093,30 @@
       requirePrivacyPin('برای مشاهده یا ویرایش قیمت خرید این کالا رمز را وارد کنید.',()=>{showModal(savedModal);const f=document.getElementById('p-buy');if(f){productBuyPriceVisible=true;f.type='number';f.readOnly=false;f.placeholder='قیمت خرید';document.getElementById('buy-eye-icon').innerHTML=privacyEyeSvg(false);f.focus();}});
     }
     function lockProductBuyPrice(){const f=document.getElementById('p-buy');if(f){productBuyPriceVisible=false;f.type='password';f.readOnly=true;f.placeholder='••••••';const icon=document.getElementById('buy-eye-icon');if(icon)icon.innerHTML=privacyEyeSvg(true);}}
-    function unlockPurchasePage(){requirePrivacyPin('برای مشاهده قیمت‌های خرید',()=>{purchasePageUnlocked=true;purchasePricesVisible=true;syncPurchasePrivacyUI();renderPurchaseProducts();updatePurchaseCartBar();});}
+    function unlockPurchasePage(){const done=()=>{purchasePageUnlocked=true;purchasePricesVisible=true;syncPurchasePrivacyUI();renderPurchaseProducts();updatePurchaseCartBar();};if(!purchasePinEnabled){done();return;}requirePrivacyPin('برای مشاهده قیمت‌های خرید',done);}
     function togglePurchasePrices(){if(!purchasePageUnlocked)return;purchasePricesVisible=!purchasePricesVisible;syncPurchasePrivacyUI();renderPurchaseProducts();}
     function syncPurchasePrivacyUI(){const control=document.getElementById('purchasePriceControl'),locked=document.getElementById('purchaseLockedPanel'),unlocked=document.getElementById('purchaseUnlockedPanel'),btn=document.getElementById('purchasePriceToggle');if(control)control.classList.toggle('hidden',!purchasePageUnlocked);if(locked)locked.classList.toggle('hidden',purchasePageUnlocked);if(unlocked)unlocked.classList.toggle('hidden',!purchasePageUnlocked);if(btn)btn.textContent=purchasePricesVisible?'مخفی کردن قیمت خرید':'نمایش قیمت خرید';}
     function lockPurchasePage(){purchasePageUnlocked=false;purchasePricesVisible=false;syncPurchasePrivacyUI();}
-    function unlockPurchaseReports(){requirePrivacyPin('برای مشاهده فاکتورهای خرید و برگشت از خرید',()=>{purchaseReportsUnlocked=true;syncPurchaseReportUI();renderInvoiceReport('purchase');renderInvoiceReport('purchaseReturn');});}
-    function lockPurchaseReports(){purchaseReportsUnlocked=false;syncPurchaseReportUI();}
+    function unlockPurchaseReports(){const done=()=>{purchaseReportsUnlocked=true;syncPurchaseReportUI();renderInvoiceReport('purchase');renderInvoiceReport('purchaseReturn');};if(!purchasePinEnabled){done();return;}requirePrivacyPin('برای مشاهده فاکتورهای خرید و برگشت از خرید',done);}
+    function lockPurchaseReports(){purchaseReportsUnlocked=!purchasePinEnabled;syncPurchaseReportUI();}
     function syncPurchaseReportUI(){
-      document.getElementById('purchaseInvoicesLocked')?.classList.toggle('hidden',purchaseReportsUnlocked);
-      document.getElementById('purchaseInvoicesUnlocked')?.classList.toggle('hidden',!purchaseReportsUnlocked);
-      document.getElementById('purchaseReturnsLocked')?.classList.toggle('hidden',purchaseReportsUnlocked);
-      document.getElementById('purchaseReturnsUnlocked')?.classList.toggle('hidden',!purchaseReportsUnlocked);
-      if(!purchaseReportsUnlocked){for(const id of ['reportInvoices-purchase','reportInvoices-purchaseReturn']){const el=document.getElementById(id);if(el)el.innerHTML='';}}
+      const locked=purchasePinEnabled&&!purchaseReportsUnlocked;
+      document.getElementById('purchaseInvoicesLocked')?.classList.toggle('hidden',!locked);
+      document.getElementById('purchaseInvoicesUnlocked')?.classList.toggle('hidden',locked);
+      document.getElementById('purchaseReturnsLocked')?.classList.toggle('hidden',!locked);
+      document.getElementById('purchaseReturnsUnlocked')?.classList.toggle('hidden',locked);
+      if(locked){for(const id of ['reportInvoices-purchase','reportInvoices-purchaseReturn']){const el=document.getElementById(id);if(el)el.innerHTML='';}}
+    }
+    function syncPurchasePinSettingUI(){const b=document.getElementById('purchasePinToggle');if(b)b.textContent=purchasePinEnabled?'قفل خرید: روشن (رمز لازم است)':'قفل خرید: خاموش (بدون رمز)';}
+    function togglePurchasePinSetting(){
+      purchasePinEnabled=!purchasePinEnabled;
+      localStorage.setItem(PURCHASE_PIN_ENABLED_KEY,purchasePinEnabled?'true':'false');
+      purchasePageUnlocked=!purchasePinEnabled;purchasePricesVisible=!purchasePinEnabled;
+      purchaseReportsUnlocked=!purchasePinEnabled;
+      syncPurchasePrivacyUI();syncPurchaseReportUI();syncPurchasePinSettingUI();
+      if(purchasePinEnabled)document.getElementById('purchaseCartBar')?.classList.remove('show');
+      else {renderPurchaseProducts();updatePurchaseCartBar();renderInvoiceReport('purchase');renderInvoiceReport('purchaseReturn');}
+      toast(purchasePinEnabled?'قفل دستی خرید فعال شد':'قفل دستی خرید غیرفعال شد');
     }
         function unlockInventoryValues(){requirePrivacyPin('مشاهده ارزش مالی موجودی انبار',()=>{document.getElementById('inventorySecretPanel').classList.add('hidden');document.getElementById('inventorySecretValues').classList.remove('hidden');const cost=products.reduce((sum,p)=>sum+Math.max(0,Number(p.stock||0))*Math.max(0,Number(p.buyPrice||0)),0);const sale=products.reduce((sum,p)=>sum+Math.max(0,Number(p.stock||0))*Math.max(0,Number(p.salePrice||0)),0);document.getElementById('inventory-cost-value').textContent=formatMoney(cost);document.getElementById('inventory-sale-value').textContent=formatMoney(sale);document.getElementById('inventory-potential-profit').textContent=formatMoney(sale-cost);});}
     function lockInventoryValues(){const panel=document.getElementById('inventorySecretPanel');const vals=document.getElementById('inventorySecretValues');if(panel&&vals){panel.classList.remove('hidden');vals.classList.add('hidden');}}
@@ -1095,10 +1125,10 @@
 
     // ========== Navigation ==========
     function showPage(name, privacyAuthorized=false) {
-      if((name==='purchase')&&!privacyAuthorized&&!purchasePageUnlocked){requirePrivacyPin('برای ورود به تب خرید رمز چهاررقمی را وارد کنید.',()=>showPage(name,true));return;}
+      if((name==='purchase')&&purchasePinEnabled&&!privacyAuthorized&&!purchasePageUnlocked){requirePrivacyPin('برای ورود به تب خرید رمز چهاررقمی را وارد کنید.',()=>showPage(name,true));return;}
       if(name!=='purchase'&&purchasePageUnlocked)lockPurchasePage();
       if(name!=='invoices'&&purchaseReportsUnlocked)lockPurchaseReports();
-      if(name==='purchase'&&privacyAuthorized){purchasePageUnlocked=true;purchasePricesVisible=true;syncPurchasePrivacyUI();}
+      if(name==='purchase'&&(privacyAuthorized||!purchasePinEnabled)){purchasePageUnlocked=true;if(purchasePinEnabled)purchasePricesVisible=true;syncPurchasePrivacyUI();}
       document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
       document.getElementById('page-' + name).classList.add('active');
       document.querySelectorAll('.nav button').forEach(b => {
@@ -1117,6 +1147,7 @@
       if (name === 'staff') { renderStaff(); renderStaffExpenses(); }
       if (name === 'invoices') setInvoiceTab('sale');
       if (name === 'reports') renderReports();
+      if (name === 'about') syncPurchasePinSettingUI();
     }
 
     document.getElementById('mainNav').addEventListener('click', (e) => {
@@ -1156,6 +1187,7 @@
           } catch(error) { console.error('Legacy invoice payment migration failed',error); }
         }
       }
+      syncPurchasePrivacyUI();syncPurchaseReportUI();syncPurchasePinSettingUI();
       renderDashboard();
     }
 
@@ -2143,7 +2175,7 @@
         const btn=document.getElementById('invoiceTab-'+key);
         if(btn){btn.classList.toggle('btn-primary',key===type);btn.classList.toggle('btn-outline',key!==type);}
       }
-      if(['purchase','purchaseReturn'].includes(type)&&!purchaseReportsUnlocked){
+      if(['purchase','purchaseReturn'].includes(type)&&purchasePinEnabled&&!purchaseReportsUnlocked){
         syncPurchaseReportUI();
         return;
       }
@@ -2272,7 +2304,7 @@
 
     function renderInvoiceReport(type) {
       if(!['sale','purchase','saleReturn','purchaseReturn'].includes(type))return;
-      if(['purchase','purchaseReturn'].includes(type)&&!purchaseReportsUnlocked)return;
+      if(['purchase','purchaseReturn'].includes(type)&&purchasePinEnabled&&!purchaseReportsUnlocked)return;
       const searchId='invoiceSearch-'+type,sortId='invoiceSort-'+type,targetId='reportInvoices-'+type;
       const target=document.getElementById(targetId);if(!target)return;
       const q=(document.getElementById(searchId)?.value||'').trim().toLowerCase();
@@ -2300,17 +2332,17 @@
     function dateInPeriod(ts,b){return Number(ts||0)>=b.start&&Number(ts||0)<b.end;}
     function renderStoreBalance(period='day'){
       activeBalancePeriod=period; const b=storePeriodBounds(period);
-      const receipts=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||d.invoiceType==='sale'||(d.kind==='invoiceRefund'&&d.direction==='receive'))).reduce((a,d)=>a+Number(d.amount||0),0);
-      const supplierPayments=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='pay')||d.invoiceType==='purchase')&&(d.method!=='check'||(checks.find(c=>Number(c.id)===Number(d.checkId))?.status||d.checkStatus)!=='returned')).reduce((a,d)=>a+Number(d.amount||0),0);
+      const receipts=paymentDocuments.filter(d=>!d.voided&&d.scope!=='personal'&&dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||d.invoiceType==='sale'||(d.kind==='invoiceRefund'&&d.direction==='receive'))).reduce((a,d)=>a+Number(d.amount||0),0);
+      const supplierPayments=paymentDocuments.filter(d=>!d.voided&&d.scope!=='personal'&&dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='pay')||d.invoiceType==='purchase')&&(d.method!=='check'||(checks.find(c=>Number(c.id)===Number(d.checkId))?.status||d.checkStatus)!=='returned')).reduce((a,d)=>a+Number(d.amount||0),0);
       const expenses=storeExpenses.filter(x=>dateInPeriod(x.date,b)).reduce((a,x)=>a+Number(x.amount||0),0);
       const grossSalesInvoices=invoices.filter(i=>!i.voided&&i.type==='sale'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
       const salesReturns=invoices.filter(i=>!i.voided&&i.type==='saleReturn'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
       const salesInvoices=grossSalesInvoices-salesReturns;
-      const oldCollections=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||(d.invoiceType==='sale'&&invoices.some(i=>Number(i.id)===Number(d.invoiceId)&&Number(i.date||0)<b.start)))).reduce((a,d)=>a+Number(d.amount||0),0);
+      const oldCollections=paymentDocuments.filter(d=>!d.voided&&d.scope!=='personal'&&dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||(d.invoiceType==='sale'&&invoices.some(i=>Number(i.id)===Number(d.invoiceId)&&Number(i.date||0)<b.start)))).reduce((a,d)=>a+Number(d.amount||0),0);
       const grossSettledSales=invoices.filter(i=>!i.voided&&i.type==='sale'&&saleIsSettled(i)&&dateInPeriod(saleSettlementTimestamp(i),b)).reduce((a,i)=>a+Number(i.total||0),0);
       const settledSalesReturns=invoices.filter(i=>{const original=invoices.find(x=>Number(x.id)===Number(i.originalInvoiceId));return !i.voided&&i.type==='saleReturn'&&dateInPeriod(i.date,b)&&original&&original.type==='sale'&&saleIsSettled(original);}).reduce((a,i)=>a+Number(i.total||0),0);
       const settledSales=grossSettledSales-settledSalesReturns;
-      const refunds=paymentDocuments.filter(d=>d.kind==='invoiceRefund'&&!d.voided&&d.direction!=='receive'&&dateInPeriod(d.date,b)).reduce((a,d)=>a+Number(d.amount||0),0);
+      const refunds=paymentDocuments.filter(d=>d.scope!=='personal'&&d.kind==='invoiceRefund'&&!d.voided&&d.direction!=='receive'&&dateInPeriod(d.date,b)).reduce((a,d)=>a+Number(d.amount||0),0);
       const net=receipts-supplierPayments-expenses-refunds;
       const label={day:'امروز',week:'این هفته',month:'این ماه',year:'این سال'}[period];
       const summary=document.getElementById('storeBalanceSummary');
