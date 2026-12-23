@@ -119,8 +119,9 @@
         if(paymentPlan.entries.some(e=>!['cash','card','card2card','transfer','check'].includes(e.method)||!Number.isFinite(Number(e.amount))||Number(e.amount)<=0)){tx.abort();return;}
         if(old.type==='sale'&&paymentPlan.entries.reduce((n,e)=>n+Number(e.amount),0)>Number(replacement.total||0)+0.0001){tx.abort();return;}
         if(paymentPlan.entries.some(e=>e.method==='check'&&(!String(e.checkNum||'').trim()||!Number.isFinite(Number(e.issueDate))||!Number.isFinite(Number(e.dueDate))))){tx.abort();return;}
-        const activeLinkedChecks=docs.filter(d=>!d.voided&&(d.method==='check'||d.checkId!=null)).map(d=>checksReq.result.find(ch=>Number(ch.id)===Number(d.checkId)||Number(ch.paymentDocumentId)===Number(d.id))).filter(Boolean);
-        if(activeLinkedChecks.some(ch=>ch.status!=='returned')){tx.abort();return;}
+        const activeCheckDocs=docs.filter(d=>!d.voided&&(d.method==='check'||d.checkId!=null));
+        const activeLinkedChecks=activeCheckDocs.map(d=>checksReq.result.find(ch=>Number(ch.id)===Number(d.checkId)||Number(ch.paymentDocumentId)===Number(d.id)));
+        if(activeLinkedChecks.some(ch=>!ch||ch.status!=='returned')){tx.abort();return;}
        }
        const paid=paidFromDocs(docs,old,checksReq.result);
        const actualPaid=recognizedTotal(docs,old,checksReq.result);
@@ -172,7 +173,7 @@
            const newDocs=[];
            for(let n=0;n<paymentPlan.entries.length;n++){
             const entry=paymentPlan.entries[n];
-            const doc={invoiceId,invoiceType:old.type,direction:old.type==='purchase'?'pay':'receive',partyId:invoiceData.partyId||null,partyName:invoiceData.partyName||'',amount:Number(entry.amount),method:entry.method,info:entry.info||'',date:Number(entry.date||invoiceData.date||Date.now()),jalaliDate:entry.jalaliDate||'',note:entry.note||paymentPlan.note||'تغییر روش پرداخت از ویرایش فاکتور',pendingSettlement:old.type==='sale'&&entry.method==='check',voided:false,createdByOperationId:operationId};
+            const doc={invoiceId,invoiceType:old.type,direction:old.type==='purchase'?'pay':'receive',partyId:invoiceData.partyId||null,partyName:invoiceData.partyName||'',amount:Number(entry.amount),method:entry.method,info:entry.info||'',checkNum:entry.checkNum||'',checkDue:entry.dueDateText||'',issueDate:entry.issueDateText||'',date:Number(entry.date||invoiceData.date||Date.now()),jalaliDate:entry.jalaliDate||'',note:entry.note||paymentPlan.note||'تغییر روش پرداخت از ویرایش فاکتور',pendingSettlement:old.type==='sale'&&entry.method==='check',voided:false,createdByOperationId:operationId};
             if(entry.method==='check'){
              const check={amount:doc.amount,partyId:doc.partyId,partyName:doc.partyName,number:String(entry.checkNum||''),issueDate:String(entry.issueDateText||''),dueDate:String(entry.dueDateText||''),date:doc.date,note:doc.note,status:'pending',statusDate:'',direction:doc.direction,invoiceId,invoiceType:old.type};
              const checkAdd=s.checks.add(check);
