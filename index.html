@@ -1126,7 +1126,7 @@
       purchasePageUnlocked=!purchasePinEnabled;purchasePricesVisible=!purchasePinEnabled;
       purchaseReportsUnlocked=!purchasePinEnabled;
       syncPurchasePrivacyUI();syncPurchaseReportUI();syncPurchasePinSettingUI();
-      if(purchasePinEnabled)document.getElementById('purchaseCartBar')?.classList.remove('show');
+      if(purchasePinEnabled){document.getElementById('purchaseCartBar')?.classList.remove('show');lockProductBuyPrice();lockInventoryValues();}
       else {renderPurchaseProducts();updatePurchaseCartBar();renderInvoiceReport('purchase');renderInvoiceReport('purchaseReturn');}
       toast(purchasePinEnabled?'قفل دستی خرید فعال شد':'قفل دستی خرید غیرفعال شد');
     }
