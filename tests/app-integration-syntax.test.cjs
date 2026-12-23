@@ -62,7 +62,7 @@ test('purchase checkout exposes check and mixed payment flows with complete chec
   assert.match(html, /id="purchase-check-issue"/);
   assert.match(html, /id="purchase-check-due"/);
   assert.match(html, /issueDate:issueJ/);
-  assert.match(html, /checkDue:\\s*document\\.getElementById\\('purchase-check-due'\\)/);
+  assert.match(html, /checkDue:\s*document\.getElementById\\('purchase-check-due'\\)/);
   assert.match(html, /const method = document\.getElementById\('purchase-pay-method'\)/);
 });
 
