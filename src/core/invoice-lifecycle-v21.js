@@ -113,6 +113,15 @@
         return (ch?ch.status:(d.checkStatus||d.status))==='pending';
        });
        if(kind==='void'&&old.type!=='sale'&&old.type!=='purchase'&&docs.some(d=>!d.voided)){tx.abort();return;}
+       const paymentPlan=kind==='edit'?replacement?.paymentPlan:null;
+       if(paymentPlan){
+        if(!Array.isArray(paymentPlan.entries)||!['cash','card','card2card','transfer','check','credit','mixed'].includes(paymentPlan.method)){tx.abort();return;}
+        if(paymentPlan.entries.some(e=>!['cash','card','card2card','transfer','check'].includes(e.method)||!Number.isFinite(Number(e.amount))||Number(e.amount)<=0)){tx.abort();return;}
+        if(old.type==='sale'&&paymentPlan.entries.reduce((n,e)=>n+Number(e.amount),0)>Number(replacement.total||0)+0.0001){tx.abort();return;}
+        if(paymentPlan.entries.some(e=>e.method==='check'&&(!String(e.checkNum||'').trim()||!Number.isFinite(Number(e.issueDate))||!Number.isFinite(Number(e.dueDate))))){tx.abort();return;}
+        const activeLinkedChecks=docs.filter(d=>!d.voided&&(d.method==='check'||d.checkId!=null)).map(d=>checksReq.result.find(ch=>Number(ch.id)===Number(d.checkId)||Number(ch.paymentDocumentId)===Number(d.id))).filter(Boolean);
+        if(activeLinkedChecks.some(ch=>ch.status!=='returned')){tx.abort();return;}
+       }
        const paid=paidFromDocs(docs,old,checksReq.result);
        const actualPaid=recognizedTotal(docs,old,checksReq.result);
        const refunded=refundDocs.reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
@@ -130,8 +139,16 @@
         }
         const baseRevision=Number.isInteger(old.syncRevision)?old.syncRevision:0;
         const localRevision=baseRevision+1;
+        let effectivePaid=paid;
+        let invoiceData=replacement;
+        if(kind==='edit'&&paymentPlan){
+         const {paymentPlan:ignoredPaymentPlan,...cleanReplacement}=replacement;
+         invoiceData=cleanReplacement;
+         effectivePaid=old.type==='purchase'?Math.min(Number(cleanReplacement.total||0),paymentPlan.entries.reduce((n,e)=>n+Number(e.amount||0),0)):paymentPlan.entries.filter(e=>e.method!=='check').reduce((n,e)=>n+Number(e.amount||0),0);
+         if(paymentPlan.method==='credit')effectivePaid=0;
+        }
         const updated=kind==='edit'
-         ?{...old,...replacement,id:invoiceId,type:old.type,paidAmount:paid,balance:Math.max(0,Number(replacement.total||0)-paid),settled:paid>=Number(replacement.total||0),syncRevision:localRevision}
+         ?{...old,...invoiceData,id:invoiceId,type:old.type,paidAmount:effectivePaid,balance:Math.max(0,Number(invoiceData.total||0)-effectivePaid),settled:effectivePaid>=Number(invoiceData.total||0)-0.0001,syncRevision:localRevision}
          :{...old,voided:true,voidOperationId:operationId,voidedAt:new Date().toISOString(),syncRevision:localRevision};
         const save=s.invoices.put(updated);
         save.onsuccess=()=>{
@@ -142,7 +159,30 @@
           s.stockMovements.add({productId:id,delta,movementType:kind==='edit'?'invoice-edit':'invoice-void',source:'invoice',sourceId:String(invoiceId),operationId,createdAt:new Date().toISOString(),note:kind==='edit'?'Invoice edited; stock delta':'Invoice voided; compensating stock movement'});
          }
          if(kind==='edit'){
-          for(const d of docs){d.balance=Math.max(0,Number(replacement.total||0)-paid);d.pendingSettlement=old.type==='sale'&&paid<Number(replacement.total||0);d.partyId=replacement.partyId||null;d.partyName=replacement.partyName||'';s.paymentDocuments.put(d);}
+          if(paymentPlan){
+           const now=new Date().toISOString();
+           const changedDocs=docs.filter(d=>!d.voided);
+           for(const d of changedDocs){
+            const archived={...d,voided:true,voidReason:'invoice-payment-method-changed',voidedAt:now,replacedByOperationId:operationId};
+            s.paymentDocuments.put(archived);
+            enqueue(s.syncQueue,{operationId:operationId+'-old-payment-'+d.id,entityType:'paymentDocument',entityId:d.id,operationType:'payment-reclassified',baseRevision:Number.isInteger(d.syncRevision)?d.syncRevision:0,localRevision:(Number.isInteger(d.syncRevision)?d.syncRevision:0)+1,payload:{paymentDocument:archived}});
+            const linked=checksReq.result.find(ch=>Number(ch.id)===Number(d.checkId)||Number(ch.paymentDocumentId)===Number(d.id));
+            if(linked){const archivedCheck={...linked,voided:true,voidReason:'invoice-payment-method-changed',voidedAt:now,replacedByOperationId:operationId,syncRevision:(Number(linked.syncRevision)||0)+1};s.checks.put(archivedCheck);enqueue(s.syncQueue,{operationId:operationId+'-old-check-'+linked.id,entityType:'check',entityId:linked.id,operationType:'check-reclassified',baseRevision:Number(linked.syncRevision)||0,localRevision:archivedCheck.syncRevision,payload:{check:archivedCheck}});}
+           }
+           const newDocs=[];
+           for(let n=0;n<paymentPlan.entries.length;n++){
+            const entry=paymentPlan.entries[n];
+            const doc={invoiceId,invoiceType:old.type,direction:old.type==='purchase'?'pay':'receive',partyId:invoiceData.partyId||null,partyName:invoiceData.partyName||'',amount:Number(entry.amount),method:entry.method,info:entry.info||'',date:Number(entry.date||invoiceData.date||Date.now()),jalaliDate:entry.jalaliDate||'',note:entry.note||paymentPlan.note||'تغییر روش پرداخت از ویرایش فاکتور',pendingSettlement:old.type==='sale'&&entry.method==='check',voided:false,createdByOperationId:operationId};
+            if(entry.method==='check'){
+             const check={amount:doc.amount,partyId:doc.partyId,partyName:doc.partyName,number:String(entry.checkNum||''),issueDate:String(entry.issueDateText||''),dueDate:String(entry.dueDateText||''),date:doc.date,note:doc.note,status:'pending',statusDate:'',direction:doc.direction,invoiceId,invoiceType:old.type};
+             const checkAdd=s.checks.add(check);
+             checkAdd.onsuccess=()=>{doc.checkId=checkAdd.result;doc.checkStatus='pending';const paymentAdd=s.paymentDocuments.add(doc);paymentAdd.onsuccess=()=>{s.checks.put({...check,id:checkAdd.result,paymentDocumentId:paymentAdd.result});enqueue(s.syncQueue,{operationId:operationId+'-new-check-'+checkAdd.result,entityType:'check',entityId:checkAdd.result,operationType:'check-create',baseRevision:0,localRevision:1,payload:{...check,id:checkAdd.result,paymentDocumentId:paymentAdd.result}});enqueue(s.syncQueue,{operationId:operationId+'-new-payment-'+paymentAdd.result,entityType:'paymentDocument',entityId:paymentAdd.result,operationType:'payment-create',baseRevision:0,localRevision:1,payload:{...doc,id:paymentAdd.result}});};
+             }else{const paymentAdd=s.paymentDocuments.add(doc);paymentAdd.onsuccess=()=>enqueue(s.syncQueue,{operationId:operationId+'-new-payment-'+paymentAdd.result,entityType:'paymentDocument',entityId:paymentAdd.result,operationType:'payment-create',baseRevision:0,localRevision:1,payload:{...doc,id:paymentAdd.result}});}
+            }
+           }
+          }else{
+           for(const d of docs){if(d.voided)continue;d.balance=Math.max(0,Number(replacement.total||0)-paid);d.pendingSettlement=old.type==='sale'&&paid<Number(replacement.total||0);d.partyId=replacement.partyId||null;d.partyName=replacement.partyName||'';s.paymentDocuments.put(d);}
+          }
          }
          s.operationReceipts.add({operationId,operationType:kind==='edit'?'invoice-edit':'invoice-void',invoiceId,createdAt:new Date().toISOString()});
          enqueue(s.syncQueue,{operationId,entityType:'invoice',entityId:invoiceId,operationType:kind==='edit'?'invoice-edit':'invoice-void',baseRevision,localRevision,payload:{...updated}});
