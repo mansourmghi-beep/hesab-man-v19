@@ -2178,7 +2178,7 @@
       });
       if(tab==='ledger') renderPartyLedgers();
       if(tab==='inventory') lockInventoryValues();
-      if(tab==='balance') renderStoreBalance('day');
+      if(tab==='balance') renderStoreBalance(activeBalancePeriod);
     }
 
     function setInvoiceTab(type) {
@@ -2741,15 +2741,15 @@
       const inv=invoices.find(x=>Number(x.id)===Number(id));if(!inv)return;
       if(inv.voided)return toast('این فاکتور قبلاً باطل شده است');
       const linkedReturns=invoices.filter(x=>!x.voided&&Number(x.originalInvoiceId)===Number(id));
-      if(linkedReturns.length)return toast('این فاکتور برگشت مرتبط دارد؛ ابتدا اسناد برگشت را تعیین تکلیف کنید.');
+      if(linkedReturns.length&&inv.type!=='sale')return toast('این فاکتور برگشت مرتبط دارد؛ ابتدا اسناد برگشت را تعیین تکلیف کنید.');
       const linkedDocs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(id)&&!d.voided);
-      if(!confirm(`فاکتور ${invoiceKindLabel(inv.type)} باطل شود؟ سابقه فاکتور حفظ می‌شود، اثر انبار اصلاح می‌شود و تمام اسناد مالی و چک‌های متعلق به فاکتور خرید از گردش فعال مغازه خارج می‌شوند.`))return;
+      if(!confirm(`فاکتور ${invoiceKindLabel(inv.type)} باطل شود؟ سابقه حفظ می‌شود، اثر انبار اصلاح می‌شود و اسناد مالی و چک‌های مرتبط از گردش فعال خارج می‌شوند. برگشت‌های وابسته به فاکتور فروش نیز هم‌زمان باطل و بایگانی می‌شوند.`))return;
       if(invoiceLifecycleBusy)return;invoiceLifecycleBusy=true;
       try{
         if(!window.HesabManInvoiceLifecycle?.voidInvoiceV21)throw new Error('Atomic invoice lifecycle module unavailable');
         const op='invoice-void-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
         await window.HesabManInvoiceLifecycle.voidInvoiceV21(db,id,op);
-        await loadAll();closeModal();toast(inv.type==='purchase'?'فاکتور باطل شد؛ اثر انبار اصلاح و اسناد مالی و چک‌های مرتبط از گردش فعال حذف شدند':'فاکتور باطل شد؛ سابقه آن حفظ و گردش انبار اصلاح شد');showPage('invoices');setInvoiceTab(inv.type);
+        await loadAll();closeModal();toast(inv.type==='purchase'?'فاکتور خرید باطل شد؛ اثر انبار و اسناد مالی و چک‌های مرتبط اصلاح شدند':inv.type==='sale'?'فاکتور فروش و برگشت‌های وابسته با حفظ سوابق بایگانی شدند؛ انبار و گردش مالی اصلاح شد':'فاکتور باطل شد؛ سابقه آن حفظ و گردش انبار اصلاح شد');showPage('invoices');setInvoiceTab(inv.type);
       }catch(error){console.error('Atomic invoice void failed',error);toast(error?.name==='AbortError'?'ابطال انجام نشد: فاکتور پرداخت فعال یا برگشت مرتبط دارد، یا اصلاح موجودی باعث موجودی منفی می‌شود. ابتدا سوابق مرتبط را بررسی کنید.':'خطا در ابطال؛ اطلاعات قبلی حفظ شد');}
       finally{invoiceLifecycleBusy=false;}
     }
