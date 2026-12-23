@@ -2453,7 +2453,10 @@
           <div class="flex" style="gap:8px;margin-top:8px"><div class="flex-1"><label>تعداد</label><input type="number" min="0" step="any" id="ei-q-${n}" value="${qty}"></div><div class="flex-1"><label>قیمت واحد (تومان)</label><input type="number" min="0" id="ei-p-${n}" value="${price}"></div></div>
         </div>`;
       }).join('');
-      const docs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(inv.id)&&!d.voided);
+      const allInvoiceDocs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(inv.id));
+      const docs=allInvoiceDocs.filter(d=>!d.voided);
+      const archivedPaymentDocs=allInvoiceDocs.filter(d=>d.voided&&d.voidReason==='invoice-payment-method-changed');
+      const archivedPaymentRows=archivedPaymentDocs.map(d=>`<div class="text-sm" style="padding:5px 0;border-top:1px dashed var(--border)">${escapeCategoryHtml(paymentMethodLabel(d.method))}: ${formatMoney(d.amount)} تومان · بایگانی‌شده به علت تغییر روش پرداخت · ${escapeCategoryHtml(d.voidedAt||'')}</div>`).join('');
       const activeChecks=docs.map(d=>({doc:d,check:checks.find(c=>Number(c.id)===Number(d.checkId)||Number(c.paymentDocumentId)===Number(d.id))})).filter(x=>x.doc.method==='check'||x.doc.checkId!=null);
       const checkRows=docs.map(d=>{
         const ch=checks.find(c=>Number(c.id)===Number(d.checkId)||Number(c.paymentDocumentId)===Number(d.id));
@@ -2513,6 +2516,7 @@
           <label style="display:flex;align-items:center;gap:8px;margin-top:8px"><input id="ei-payment-change" type="checkbox"> اعمال تغییرات روش پرداخت و ثبت اسناد جدید</label>
           <div class="text-sm text-muted" style="margin-top:6px">برای تغییر چک قبلی، ابتدا باید وضعیت واقعی آن تعیین تکلیف شده باشد. چک در انتظار یا پاس‌شده بدون ثبت برگشت/اصلاح واقعی قابل جایگزینی نیست.</div>
           <div style="margin-top:8px"><b>اسناد فعلی فاکتور</b>${checkRows||'<div class="text-sm text-muted">پرداختی ثبت نشده؛ فاکتور نسیه / باز است.</div>'}</div>
+          ${archivedPaymentRows?'<div style="margin-top:8px"><b>سوابق روش‌های پرداخت قبلی</b>'+archivedPaymentRows+'</div>':''}
         </div>`:''}
         <label>توضیحات</label><input id="ei-note" value="${escapeCategoryHtml(inv.note||'')}">
         <div class="flex"><button class="btn btn-primary flex-1" onclick="saveInvoiceEdit(${id})">ذخیره تغییرات</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>
