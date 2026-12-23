@@ -28,7 +28,7 @@
  }
  function paidFromDocs(docs,invoice,checks=[]){
   if(!docs.length)return Number(invoice.paidAmount||0);
-  return docs.filter(d=>{
+  const paid=docs.filter(d=>{
    if(d.voided)return false;
    if(d.method!=='check'&&d.checkId==null)return true;
    const linked=d.checkId==null?null:checks.find(ch=>Number(ch.id)===Number(d.checkId));
