@@ -185,7 +185,7 @@ test('voiding a purchase invoice removes its payment from active accounts and de
  await seed(db,'checks',{id:51,amount:30,status:'pending',direction:'pay',invoiceId:5,paymentDocumentId:41});
  await voidInvoiceV21(db,5,'purchase-void-pending-check');
  const inv=(await all(db,'invoices'))[0],doc=(await all(db,'paymentDocuments'))[0];
- assert.equal(inv.voided,true);assert.equal((await all(db,'products'))[0].stock,10);
+ assert.equal(inv.voided,true);assert.equal(inv.paidAmount,0);assert.equal(inv.balance,0);assert.equal(inv.settled,false);assert.equal(inv.voidedPaidAmount,30);assert.equal((await all(db,'products'))[0].stock,10);
  assert.equal(doc.voided,true);assert.equal(doc.voidReason,'purchase-invoice-voided');assert.equal(doc.invoiceId,5);
  assert.equal((await all(db,'checks')).length,0);
  const ledger=computePartyAccountData({id:22,type:'supplier'},await all(db,'invoices'),await all(db,'paymentDocuments'),await all(db,'checks'));
