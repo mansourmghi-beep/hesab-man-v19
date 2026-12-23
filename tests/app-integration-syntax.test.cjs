@@ -139,3 +139,23 @@ test('purchase check issue and due dates use a full text keyboard',()=>{
   assert.match(html,/id="purchase-check-due" type="text"/);
   assert.doesNotMatch(html,/id="purchase-check-(?:issue|due)" inputmode="numeric"/);
 });
+
+
+test('invoice edit exposes active payment methods and audited payment replacement controls',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ assert.match(html,/id="ei-pay-method"/);
+ for(const method of ['cash','card','card2card','transfer','check','credit','mixed'])assert.match(html,new RegExp('option value="'+method+'"'));
+ assert.match(html,/id="ei-payment-change"/);
+ assert.match(html,/replacement\.paymentPlan=\{method,entries/);
+ assert.match(html,/toggleInvoiceEditPaymentDetails/);
+ assert.match(html,/اسناد قبلی حذف نمی‌شوند/);
+});
+
+test('invoice payment replacement archives prior documents and preserves check audit history',()=>{
+ const core=fs.readFileSync('src/core/invoice-lifecycle-v21.js','utf8');
+ assert.match(core,/voidReason:'invoice-payment-method-changed'/);
+ assert.match(core,/replacedByOperationId:operationId/);
+ assert.match(core,/payment-reclassified/);
+ assert.match(core,/activeLinkedChecks\.some\(ch=>!ch\|\|ch\.status!=='returned'\)/);
+ assert.match(core,/payment-create/);
+});
