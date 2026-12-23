@@ -105,13 +105,18 @@ test('store balance separates gross sales, sale returns, net sales, and actual c
   assert.match(html,/const salesInvoices=grossSalesInvoices-salesReturns/);
   assert.match(html,/const settledSales=grossSettledSales-settledSalesReturns/);
   const periodTotals = html.match(/function periodTotals\(start, end\) \{([\s\S]*?)\n    \}/)?.[1] || '';
-  assert.match(periodTotals,/if \(i\.voided\) return false/,'voided invoices must remain auditable but be excluded from operating sales and profit');
+  assert.match(periodTotals,/!i\.voided/,'voided invoices must remain auditable but be excluded from operating sales and profit');
+  assert.match(periodTotals,/\['sale','saleReturn'\]\.includes\(i\.type\)/,'unpaid sales and their returns must be included by invoice date');
+  assert.doesNotMatch(periodTotals,/saleIsSettled/,'sales performance must not depend on payment settlement');
   assert.match(html,/const refunds=paymentDocuments\.filter\(d=>d\.scope!=='personal'&&d\.kind==='invoiceRefund'&&!d\.voided/,'actual store refunds must remain separately counted while personal records stay isolated');
   assert.ok(html.includes('${formatMoney(refunds)}</div><div class="label">استرداد واقعی وجه به مشتری</div>'),'actual refunds must be visible as a separate balance card');
   assert.match(html,/فروش ناخالص فاکتورها/);
   assert.match(html,/برگشت از فروش/);
   assert.match(html,/فروش خالص پس از برگشت/);
-  assert.match(html,/خالص گردش پول/);
+  assert.match(html,/خالص جریان پول/);
+  assert.match(html,/function isActualReceiptDocument/);
+  assert.match(html,/return status==='paid'\|\|status==='passed'/,'pending customer checks must not be treated as actual cash receipts');
+  assert.match(html,/سود \/ زیان پس از هزینه مغازه/);
 });
 
 
@@ -134,11 +139,13 @@ test('invoice edit displays complete invoice and payment details',()=>{
   assert.match(html,/id="ei-q-/);
 });
 
-test('purchase check issue and due dates use a full text keyboard',()=>{
+test('purchase and check-register issue and due dates use a full text keyboard',()=>{
   const html=fs.readFileSync('index.html','utf8');
   assert.match(html,/id="purchase-check-issue" type="text"/);
   assert.match(html,/id="purchase-check-due" type="text"/);
-  assert.doesNotMatch(html,/id="purchase-check-(?:issue|due)" inputmode="numeric"/);
+  assert.match(html,/id="chk-issue" type="text"/);
+  assert.match(html,/id="chk-due" type="text"/);
+  assert.doesNotMatch(html,/id="(?:purchase-check-(?:issue|due)|chk-(?:issue|due))" inputmode="numeric"/);
 });
 
 
@@ -166,18 +173,20 @@ test('purchase invoice void removes linked financial documents and checks from a
  const html=fs.readFileSync('index.html','utf8');
  const core=fs.readFileSync('src/core/invoice-lifecycle-v21.js','utf8');
  assert.match(html,/تمام اسناد مالی و چک‌های متعلق به فاکتور خرید از گردش فعال مغازه خارج می‌شوند/);
- assert.match(core,/voidReason:'purchase-invoice-voided'/);
+ assert.match(core,/old\.type==='purchase'\?'purchase-invoice-voided':'sale-invoice-voided'/);
  assert.match(core,/payment-voided-with-invoice/);
  assert.match(core,/check-delete-with-invoice/);
  assert.match(core,/refund-voided-with-invoice/);
- assert.match(core,/kind==='void'&&old\.type==='sale'/,'sale refund guard must remain unchanged');
+ assert.match(core,/const cascadeReturns=kind==='void'&&old\.type==='sale'\?linkedReturns:\[\]/,'sale void must cascade linked return documents');
+ assert.match(core,/source-sale-voided/);
+ assert.doesNotMatch(core,/kind==='void'&&old\.type==='sale'&&\(pendingCheck/,'sale void no longer requires refund or check settlement');
 });
 test('purchase PIN can be manually disabled without disabling the main app password or item-cost privacy PIN',()=>{
  const html=fs.readFileSync('index.html','utf8');
  assert.match(html,/PURCHASE_PIN_ENABLED_KEY/);
  assert.match(html,/data-page="settings"/);
  assert.match(html,/id="page-settings"/);
- assert.match(html,/function togglePurchasePinSetting\(\)/);
+ assert.match(html,/function togglePurchasePinSetting\(\)[\s\S]*requirePrivacyPin\('برای روشن یا خاموش کردن قفل خرید/);
  assert.match(html,/if\(!purchasePinEnabled\)\{done\(\);return;\}/);
  assert.match(html,/if\(\(name==='purchase'\)\&\&purchasePinEnabled/);
  assert.match(html,/function unlockProductBuyPrice\(\)[\s\S]*requirePrivacyPin/);
@@ -198,4 +207,24 @@ test('personal payment and check registers are separate and labeled as personal'
  assert.match(html,/scope:'personal',direction:'pay'/);
  assert.match(html,/d\.scope==='personal'/);
  assert.match(html,/x\.scope==='personal'/);
+});
+
+test('sales and profit report exposes daily weekly monthly and yearly periods',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ for(const period of ['day','week','month','year'])assert.match(html,new RegExp('id="profitPeriod-'+period+'"'));
+ assert.match(html,/function renderProfitPeriod\(period='day'\)/);
+ const totals=html.match(/function periodTotals\(start, end\) \{([\s\S]*?)\n    \}/)?.[1]||'';
+ assert.match(totals,/\['sale','saleReturn'\]\.includes\(i\.type\)/);
+ assert.doesNotMatch(totals,/saleIsSettled/);
+});
+test('voided invoices are hidden from operational lists but can be shown for audit',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ assert.match(html,/id="showVoidedInvoices"/);
+ assert.match(html,/function toggleVoidedInvoices\(show\)/);
+ assert.match(html,/i\.type===type&&\(showVoidedInvoices\|\|!i\.voided\)/);
+});
+test('stock movement history is independently collapsible and scrollable',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ assert.match(html,/<details class="card mb-2">[\s\S]*گردش انبار اخیر[\s\S]*id="stockMovementsList"/);
+ assert.match(html,/max-height:240px;overflow-y:auto/);
 });
