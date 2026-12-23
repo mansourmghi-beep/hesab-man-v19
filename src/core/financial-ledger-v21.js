@@ -22,8 +22,8 @@
   const paidAmount=documents.filter(d=>Number(d.invoiceId)===Number(invoice.id)&&recognized(d,checks))
    .reduce((sum,d)=>sum+Number(d.amount||0),0);
   const total=Number(invoice.total||0);
-  if(paidAmount>total+0.0001)throw new RangeError('Payments exceed invoice total');
-  return {...invoice,paidAmount,balance:Math.max(0,total-paidAmount),settled:paidAmount>=total-0.0001};
+  const invoicePaid=Math.min(Math.max(0,total),paidAmount);
+  return {...invoice,paidAmount:invoicePaid,balance:Math.max(0,total-invoicePaid),settled:invoicePaid>=total-0.0001};
  }
  function setCheckStatusAtomic(db,checkId,status,statusDate,operationId){
   if(!STATES.has(status))return Promise.reject(new TypeError('Invalid check status'));
