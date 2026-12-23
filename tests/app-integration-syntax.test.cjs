@@ -183,6 +183,7 @@ test('purchase PIN can be manually disabled without disabling the main app passw
  assert.match(html,/function unlockProductBuyPrice\(\)[\s\S]*requirePrivacyPin/);
  assert.match(html,/function unlockProductBuyPrice\(\)[\s\S]*if\(!purchasePinEnabled\)\{reveal\(\);return;\}/);
  assert.match(html,/function unlockInventoryValues\(\)[\s\S]*if\(!purchasePinEnabled\)\{reveal\(\);return;\}/);
+ assert.match(html,/if\(purchasePinEnabled\)\{document\.getElementById\('purchaseCartBar'\)[\s\S]*lockProductBuyPrice\(\);lockInventoryValues\(\);\}/);
 });
 test('purchase invoice number and total amount are explicitly visible in the invoice center',()=>{
  const html=fs.readFileSync('index.html','utf8');
