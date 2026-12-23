@@ -173,7 +173,7 @@
            enqueue(s.syncQueue,{operationId:operationId+'-void-payment-'+d.id,entityType:'paymentDocument',entityId:d.id,operationType:'payment-voided-with-invoice',baseRevision:Number(d.syncRevision)||0,localRevision:archived.syncRevision,payload:{paymentDocument:archived}});
           }
           const linkedChecks=checksReq.result.filter(ch=>
-           Number(ch.invoiceId)===Number(invoiceId)||
+           relatedInvoiceIds.has(Number(ch.invoiceId))||
            docs.some(d=>Number(d.checkId)===Number(ch.id)||Number(ch.paymentDocumentId)===Number(d.id))
           );
           for(const ch of linkedChecks){
@@ -182,7 +182,7 @@
            enqueue(s.syncQueue,{operationId:operationId+'-delete-check-'+ch.id,entityType:'check',entityId:Number(ch.id),operationType:'check-delete-with-invoice',baseRevision,localRevision,payload:{id:Number(ch.id),deleted:true,syncRevision:localRevision,reason:old.type==='purchase'?'purchase-invoice-voided':'sale-invoice-voided'}});
           }
           for(const d of refundDocs){
-           const archived={...d,voided:true,voidReason:'purchase-invoice-voided',voidedAt:now,voidOperationId:operationId,syncRevision:(Number(d.syncRevision)||0)+1};
+           const archived={...d,voided:true,voidReason:old.type==='purchase'?'purchase-invoice-voided':'sale-invoice-voided',voidedAt:now,voidOperationId:operationId,syncRevision:(Number(d.syncRevision)||0)+1};
            s.paymentDocuments.put(archived);
            enqueue(s.syncQueue,{operationId:operationId+'-void-refund-'+d.id,entityType:'paymentDocument',entityId:d.id,operationType:'refund-voided-with-invoice',baseRevision:Number(d.syncRevision)||0,localRevision:archived.syncRevision,payload:{paymentDocument:archived}});
           }
