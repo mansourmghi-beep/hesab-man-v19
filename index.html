@@ -2289,7 +2289,7 @@
     function dateInPeriod(ts,b){return Number(ts||0)>=b.start&&Number(ts||0)<b.end;}
     function renderStoreBalance(period='day'){
       activeBalancePeriod=period; const b=storePeriodBounds(period);
-      const receipts=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||d.invoiceType==='sale')).reduce((a,d)=>a+Number(d.amount||0),0);
+      const receipts=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='receive')||d.invoiceType==='sale'||(d.kind==='invoiceRefund'&&d.direction==='receive'))).reduce((a,d)=>a+Number(d.amount||0),0);
       const supplierPayments=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='pay')||d.invoiceType==='purchase')&&(d.method!=='check'||(checks.find(c=>Number(c.id)===Number(d.checkId))?.status||d.checkStatus)!=='returned')).reduce((a,d)=>a+Number(d.amount||0),0);
       const expenses=storeExpenses.filter(x=>dateInPeriod(x.date,b)).reduce((a,x)=>a+Number(x.amount||0),0);
       const grossSalesInvoices=invoices.filter(i=>!i.voided&&i.type==='sale'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
@@ -2299,7 +2299,7 @@
       const grossSettledSales=invoices.filter(i=>!i.voided&&i.type==='sale'&&saleIsSettled(i)&&dateInPeriod(saleSettlementTimestamp(i),b)).reduce((a,i)=>a+Number(i.total||0),0);
       const settledSalesReturns=invoices.filter(i=>{const original=invoices.find(x=>Number(x.id)===Number(i.originalInvoiceId));return !i.voided&&i.type==='saleReturn'&&dateInPeriod(i.date,b)&&original&&original.type==='sale'&&saleIsSettled(original);}).reduce((a,i)=>a+Number(i.total||0),0);
       const settledSales=grossSettledSales-settledSalesReturns;
-      const refunds=paymentDocuments.filter(d=>d.kind==='invoiceRefund'&&!d.voided&&dateInPeriod(d.date,b)).reduce((a,d)=>a+Number(d.amount||0),0);
+      const refunds=paymentDocuments.filter(d=>d.kind==='invoiceRefund'&&!d.voided&&d.direction!=='receive'&&dateInPeriod(d.date,b)).reduce((a,d)=>a+Number(d.amount||0),0);
       const net=receipts-supplierPayments-expenses-refunds;
       const label={day:'امروز',week:'این هفته',month:'این ماه',year:'این سال'}[period];
       const summary=document.getElementById('storeBalanceSummary');
