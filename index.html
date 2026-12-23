@@ -1900,7 +1900,7 @@
         await window.HesabManFinancialLedger.setCheckStatusAtomic(db,Number(id),status,d,operationId);
         await loadAll();renderChecks();renderPayments();renderParties();renderReports();
         if(refreshInvoiceId!=null)viewInvoice(Number(refreshInvoiceId));
-        toast(status==='returned'&&supplierIssued?'برگشت چک ثبت شد؛ مبلغ به بدهی تأمین‌کننده برگشت و حساب‌ها به‌روز شد':status==='passed'&&supplierIssued?'پاس‌شدن چک فقط به‌عنوان وضعیت ثبت شد؛ مبلغ و مانده تأمین‌کننده تغییری نکرد':'وضعیت چک و مانده‌های مرتبط به‌روز شد');
+        toast(c.scope==='personal'?'وضعیت چک شخصی ثبت شد؛ هیچ اثری بر حساب مغازه ندارد':status==='returned'&&supplierIssued?'برگشت چک ثبت شد؛ مبلغ به بدهی تأمین‌کننده برگشت و حساب‌ها به‌روز شد':status==='passed'&&supplierIssued?'پاس‌شدن چک فقط به‌عنوان وضعیت ثبت شد؛ مبلغ و مانده تأمین‌کننده تغییری نکرد':'وضعیت چک و مانده‌های مرتبط به‌روز شد');
       }catch(error){console.error('Atomic check status failed',error);toast('ثبت وضعیت چک انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
     async function deleteCheck(id){
@@ -1912,7 +1912,7 @@
         const operationId='check-delete-'+id+'-'+Date.now()+'-'+Math.random().toString(36).slice(2);
         await window.HesabManCheckCommit.deleteCheckV21(db,Number(id),operationId);
         await loadAll();renderChecks();renderPayments();renderParties();
-        toast('چک حذف و تغییرات مالی در صف همگام‌سازی ثبت شد؛ سند پرداخت فاکتور حفظ شد');
+        toast(check?.scope==='personal'?'چک شخصی حذف شد و در حساب‌های مغازه اثری ندارد':'چک حذف و تغییرات مالی در صف همگام‌سازی ثبت شد؛ سند پرداخت فاکتور حفظ شد');
       }catch(error){console.error('Atomic check delete failed',error);toast('حذف چک انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
 
