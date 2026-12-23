@@ -164,7 +164,7 @@
            const now=new Date().toISOString();
            const changedDocs=docs.filter(d=>!d.voided);
            for(const d of changedDocs){
-            const archived={...d,voided:true,voidReason:'invoice-payment-method-changed',voidedAt:now,replacedByOperationId:operationId};
+            const archived={...d,voided:true,voidReason:'invoice-payment-method-changed',reclassificationNote:paymentPlan.note||'',voidedAt:now,replacedByOperationId:operationId};
             s.paymentDocuments.put(archived);
             enqueue(s.syncQueue,{operationId:operationId+'-old-payment-'+d.id,entityType:'paymentDocument',entityId:d.id,operationType:'payment-reclassified',baseRevision:Number.isInteger(d.syncRevision)?d.syncRevision:0,localRevision:(Number.isInteger(d.syncRevision)?d.syncRevision:0)+1,payload:{paymentDocument:archived}});
             const linked=checksReq.result.find(ch=>Number(ch.id)===Number(d.checkId)||Number(ch.paymentDocumentId)===Number(d.id));
