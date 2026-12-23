@@ -494,6 +494,7 @@
     <button data-page="invoices">فاکتورها</button>
     <button data-page="reports">گزارش</button>
     <button data-page="backup">بک‌آپ</button>
+    <button data-page="settings">تنظیمات</button>
     <button data-page="about">درباره برنامه</button>
   </div>
 
@@ -736,6 +737,17 @@
     </div>
   </div>
 
+  <!-- Settings -->
+  <div class="page" id="page-settings">
+    <div class="card">
+      <div class="section-title" style="margin-top:0">تنظیمات محرمانگی خرید</div>
+      <b>قفل دستی خرید و فاکتورهای خرید</b>
+      <p class="text-muted text-sm mt-2">با خاموش‌کردن این گزینه، ورود به تب خرید، نمایش قیمت خرید کالا، ارزش خرید موجودی و فاکتورهای خرید بدون رمز انجام می‌شود. رمز ورود اصلی برنامه مستقل باقی می‌ماند.</p>
+      <button id="purchasePinToggle" class="btn btn-outline btn-block mt-2" onclick="togglePurchasePinSetting()">وضعیت قفل خرید</button>
+      <button class="btn btn-outline btn-block mt-2" onclick="changePrivacyPin()">تعیین / تغییر رمز چهاررقمی خرید</button>
+    </div>
+  </div>
+
   <!-- About / Version -->
   <div class="page" id="page-about">
     <div class="card">
@@ -746,8 +758,6 @@
       </div>
       <div class="list-item"><span>آخرین نسخه</span><strong id="appVersionLabel">نسخه ۲۱</strong></div>
       <p class="text-muted" style="margin-top:12px">در هر به‌روزرسانی برنامه، شماره نسخه در همین بخش تغییر می‌کند.</p>
-      <div class="card" style="padding:12px;margin-top:12px"><b>قفل دستی خرید و فاکتورهای خرید</b><p class="text-muted text-sm mt-2">با خاموش‌کردن این گزینه، ورود به خرید و مشاهده فاکتورهای خرید بدون رمز انجام می‌شود. رمز اصلی برنامه و قفل محرمانگی قیمت خرید کالاها مستقل باقی می‌مانند.</p><button id="purchasePinToggle" class="btn btn-outline btn-block mt-2" onclick="togglePurchasePinSetting()">وضعیت قفل خرید</button></div>
-      <button class="btn btn-outline btn-block mt-2" onclick="changePrivacyPin()">تغییر رمز محرمانگی قیمت خرید</button>
     </div>
   </div>
 
@@ -1149,7 +1159,7 @@
       if (name === 'staff') { renderStaff(); renderStaffExpenses(); }
       if (name === 'invoices') setInvoiceTab('sale');
       if (name === 'reports') renderReports();
-      if (name === 'about') syncPurchasePinSettingUI();
+      if (name === 'settings') syncPurchasePinSettingUI();
     }
 
     document.getElementById('mainNav').addEventListener('click', (e) => {
