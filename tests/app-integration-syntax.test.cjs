@@ -123,3 +123,19 @@ test('purchase invoice details provide direct linked-check management and protec
   assert.match(html,/if\(refreshInvoiceId!=null\)viewInvoice\(Number\(refreshInvoiceId\)\)/);
   assert.match(html,/این چک به فاکتور شماره/);
 });
+
+
+test('invoice edit displays complete invoice and payment details',()=>{
+  const html=fs.readFileSync('index.html','utf8');
+  assert.match(html,/مشخصات کامل فاکتور/);
+  assert.match(html,/اقلام فاکتور — نام کالا، تعداد، قیمت واحد و جمع هر ردیف/);
+  assert.match(html,/اسناد پرداخت متصل/);
+  assert.match(html,/id="ei-q-\\$\\{n\\}"/);
+});
+
+test('purchase check issue and due dates use a full text keyboard',()=>{
+  const html=fs.readFileSync('index.html','utf8');
+  assert.match(html,/id="purchase-check-issue" type="text"/);
+  assert.match(html,/id="purchase-check-due" type="text"/);
+  assert.doesNotMatch(html,/id="purchase-check-(?:issue|due)" inputmode="numeric"/);
+});
