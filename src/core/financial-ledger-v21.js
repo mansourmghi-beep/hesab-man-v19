@@ -10,7 +10,7 @@
  const enqueue=outbox&&outbox.enqueue;
  const STATES=new Set(['pending','paid','passed','returned']);
  function recognized(doc,checks=[]){
-  if(doc.voided)return false;
+  if(doc.voided||doc.scope==='personal')return false;
   if(doc.method!=='check'&&doc.checkId==null)return true;
   const linked=doc.checkId==null?null:checks.find(c=>Number(c.id)===Number(doc.checkId));
   const status=linked?linked.status:doc.checkStatus;
