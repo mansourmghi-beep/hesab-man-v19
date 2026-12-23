@@ -179,7 +179,8 @@
         const ch=checksReq.result.find(x=>Number(x.id)===Number(d.checkId));
         return (ch?ch.status:(d.checkStatus||d.status))==='pending';
        });
-       const paid=recognizedTotal(docs,inv,checksReq.result);
+       const actualPaid=recognizedTotal(docs,inv,checksReq.result);
+       const paid=inv.type==='purchase'?actualPaid:Math.min(Math.max(0,Number(inv.total||0)),actualPaid);
        const direction=inv.type==='purchase'?'receive':'pay';
        const allRefundReq=s.paymentDocuments.getAll();
        allRefundReq.onsuccess=()=>{
