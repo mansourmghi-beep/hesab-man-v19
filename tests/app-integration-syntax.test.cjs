@@ -162,15 +162,30 @@ test('invoice payment replacement archives prior documents and preserves check a
 });
 
 
-test('purchase invoice void moves linked payments to supplier advances and retains check status',()=>{
+test('purchase invoice void removes linked financial documents and checks from active registers',()=>{
  const html=fs.readFileSync('index.html','utf8');
  const core=fs.readFileSync('src/core/invoice-lifecycle-v21.js','utf8');
- assert.match(html,/پرداخت‌های واقعی به بستانکاری تأمین‌کننده منتقل می‌شوند و وضعیت چک‌ها بدون تغییر می‌ماند/);
- assert.match(html,/Number\(d\.sourceInvoiceId\)===Number\(inv\.id\)/);
- assert.match(html,/اسناد پرداخت و سوابق منتقل‌شده/);
- assert.match(core,/kind:'partyPayment',invoiceId:null,sourceInvoiceId:Number\(invoiceId\)/);
- assert.match(core,/payment-detached-from-void-invoice/);
- assert.match(core,/check-detached-from-void-invoice/);
- assert.match(core,/refund-detached-from-void-invoice/);
+ assert.match(html,/تمام اسناد مالی و چک‌های متعلق به فاکتور خرید از گردش فعال مغازه خارج می‌شوند/);
+ assert.match(core,/voidReason:'purchase-invoice-voided'/);
+ assert.match(core,/payment-voided-with-invoice/);
+ assert.match(core,/check-delete-with-invoice/);
+ assert.match(core,/refund-voided-with-invoice/);
  assert.match(core,/kind==='void'&&old\.type==='sale'/,'sale refund guard must remain unchanged');
+});
+test('purchase PIN can be manually disabled without disabling the main app password or item-cost privacy PIN',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ assert.match(html,/PURCHASE_PIN_ENABLED_KEY/);
+ assert.match(html,/function togglePurchasePinSetting\(\)/);
+ assert.match(html,/if\(!purchasePinEnabled\)\{done\(\);return;\}/);
+ assert.match(html,/if\(name==='purchase'\)\&\&purchasePinEnabled/);
+ assert.match(html,/function unlockProductBuyPrice\(\)[\s\S]*requirePrivacyPin/);
+});
+test('personal payment and check registers are separate and labeled as personal',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ assert.match(html,/personalPaymentsList/);
+ assert.match(html,/personalChecksList/);
+ assert.match(html,/scope:'personal',kind:'personalPayment'/);
+ assert.match(html,/scope:'personal',direction:'pay'/);
+ assert.match(html,/doc\.scope==='personal'/);
+ assert.match(html,/x\.scope==='personal'/);
 });
