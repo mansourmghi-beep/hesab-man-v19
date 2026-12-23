@@ -49,3 +49,15 @@ test('editing a passed invoice-linked check cannot overpay and leaves all record
  assert.equal((await all(db,'syncQueue')).length,0);
  db.close();
 });
+
+test('supplier check overpayment caps invoice settlement without losing the excess check amount',async()=>{
+ const db=await open('supplier-check-overpay');
+ await seed(db,'invoices',{id:2,type:'purchase',total:500,paidAmount:0,balance:500,settled:false});
+ await seed(db,'checks',{id:5,amount:600,number:'SUP-600',status:'pending',paymentDocumentId:9});
+ await seed(db,'paymentDocuments',{id:9,invoiceId:2,invoiceType:'purchase',direction:'pay',method:'check',checkId:5,checkStatus:'pending',amount:600});
+ await commitCheckV21(db,5,{amount:600,number:'SUP-600',issueDate:'1405/09/29',dueDate:'1405/10/29',status:'passed',date:1000},{id:7,name:'Supplier',type:'supplier'},'supplier-overpay-pass');
+ const inv=(await all(db,'invoices'))[0],doc=(await all(db,'paymentDocuments'))[0];
+ assert.equal(inv.paidAmount,500);assert.equal(inv.balance,0);assert.equal(inv.settled,true);
+ assert.equal(doc.amount,600);assert.equal((await all(db,'checks'))[0].amount,600);
+ db.close();
+});
