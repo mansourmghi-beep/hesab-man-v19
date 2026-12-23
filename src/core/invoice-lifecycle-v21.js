@@ -102,9 +102,18 @@
        const allDocs=docsReq.result;
        const docs=allDocs.filter(d=>Number(d.invoiceId)===Number(invoiceId));
        const refundDocs=allDocs.filter(d=>d.kind==='invoiceRefund'&&Number(d.refundForInvoiceId)===Number(invoiceId)&&!d.voided);
-       if(kind==='void'&&old.type!=='sale'&&docs.some(d=>!d.voided)){tx.abort();return;}
        const checksReq=s.checks.getAll();
        checksReq.onsuccess=()=>{
+       const hasUnreversedPurchasePayment=docs.some(d=>{
+        if(d.voided)return false;
+        if(old.type!=='purchase')return true;
+        if(d.method!=='check'&&d.checkId==null)return true;
+        const linked=checksReq.result.find(ch=>Number(ch.id)===Number(d.checkId));
+        const status=linked?linked.status:(d.checkStatus||d.status);
+        return status!=='returned';
+       });
+       if(kind==='void'&&old.type!=='sale'&&old.type!=='purchase'&&docs.some(d=>!d.voided)){tx.abort();return;}
+       if(kind==='void'&&old.type==='purchase'&&hasUnreversedPurchasePayment){tx.abort();return;}
        const paid=paidFromDocs(docs,old,checksReq.result);
        const refunded=refundDocs.reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
        const pendingCheck=docs.some(d=>!d.voided&&(d.method==='check'||d.checkId!=null)&&!((()=>{const ch=checksReq.result.find(x=>Number(x.id)===Number(d.checkId));const st=ch?ch.status:(d.checkStatus||d.status);return st==='paid'||st==='passed';})()));
