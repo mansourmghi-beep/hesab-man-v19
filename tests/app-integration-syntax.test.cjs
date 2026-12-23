@@ -160,3 +160,17 @@ test('invoice payment replacement archives prior documents and preserves check a
  assert.match(core,/activeLinkedChecks\.some\(ch=>!ch\|\|ch\.status!=='returned'\)/);
  assert.match(core,/payment-create/);
 });
+
+
+test('purchase invoice void moves linked payments to supplier advances and retains check status',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ const core=fs.readFileSync('src/core/invoice-lifecycle-v21.js','utf8');
+ assert.match(html,/پرداخت‌های واقعی به بستانکاری تأمین‌کننده منتقل می‌شوند و وضعیت چک‌ها بدون تغییر می‌ماند/);
+ assert.match(html,/Number\(d\.sourceInvoiceId\)===Number\(inv\.id\)/);
+ assert.match(html,/اسناد پرداخت و سوابق منتقل‌شده/);
+ assert.match(core,/kind:'partyPayment',invoiceId:null,sourceInvoiceId:Number\(invoiceId\)/);
+ assert.match(core,/payment-detached-from-void-invoice/);
+ assert.match(core,/check-detached-from-void-invoice/);
+ assert.match(core,/refund-detached-from-void-invoice/);
+ assert.match(core,/kind==='void'&&old\.type==='sale'/,'sale refund guard must remain unchanged');
+});
