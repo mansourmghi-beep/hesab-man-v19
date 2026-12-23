@@ -55,6 +55,17 @@ test('v21 backup module loads before the app and replaces destructive legacy imp
 });
 
 
+test('purchase checkout exposes check and mixed payment flows with complete check dates', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.match(html, /<select id="purchase-pay-method"[\s\S]*?<option value="check">چک<\/option>/);
+  assert.match(html, /<option value="mixed">ترکیبی \(نقدی \+ چک\)<\/option>/);
+  assert.match(html, /id="purchase-check-issue"/);
+  assert.match(html, /id="purchase-check-due"/);
+  assert.match(html, /issueDate:issueJ/);
+  assert.match(html, /checkDue:document\.getElementById\('purchase-check-due'\)/);
+  assert.match(html, /const method = document\.getElementById\('purchase-pay-method'\)/);
+});
+
 test('invoice center exposes four independent invoice lists and keeps purchase lists protected', () => {
   const html = fs.readFileSync('index.html', 'utf8');
   assert.match(html, /data-page="invoices"/);
