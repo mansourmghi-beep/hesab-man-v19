@@ -1130,7 +1130,7 @@
       if((name==='purchase')&&purchasePinEnabled&&!privacyAuthorized&&!purchasePageUnlocked){requirePrivacyPin('برای ورود به تب خرید رمز چهاررقمی را وارد کنید.',()=>showPage(name,true));return;}
       if(name!=='purchase'&&purchasePageUnlocked)lockPurchasePage();
       if(name!=='invoices'&&purchaseReportsUnlocked)lockPurchaseReports();
-      if(name==='purchase'&&(privacyAuthorized||!purchasePinEnabled)){purchasePageUnlocked=true;if(purchasePinEnabled)purchasePricesVisible=true;syncPurchasePrivacyUI();}
+      if(name==='purchase'&&(privacyAuthorized||!purchasePinEnabled)){purchasePageUnlocked=true;purchasePricesVisible=!purchasePinEnabled||privacyAuthorized;syncPurchasePrivacyUI();}
       document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
       document.getElementById('page-' + name).classList.add('active');
       document.querySelectorAll('.nav button').forEach(b => {
