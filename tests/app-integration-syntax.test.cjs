@@ -172,7 +172,7 @@ test('invoice payment replacement archives prior documents and preserves check a
 test('purchase invoice void removes linked financial documents and checks from active registers',()=>{
  const html=fs.readFileSync('index.html','utf8');
  const core=fs.readFileSync('src/core/invoice-lifecycle-v21.js','utf8');
- assert.match(html,/تمام اسناد مالی و چک‌های متعلق به فاکتور خرید از گردش فعال مغازه خارج می‌شوند/);
+ assert.match(html,/اسناد مالی و چک‌های مرتبط از گردش فعال خارج می‌شوند/);
  assert.match(core,/old\.type==='purchase'\?'purchase-invoice-voided':'sale-invoice-voided'/);
  assert.match(core,/payment-voided-with-invoice/);
  assert.match(core,/check-delete-with-invoice/);
