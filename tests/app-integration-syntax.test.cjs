@@ -179,6 +179,13 @@ test('purchase PIN can be manually disabled without disabling the main app passw
  assert.match(html,/if\(!purchasePinEnabled\)\{done\(\);return;\}/);
  assert.match(html,/if\(\(name==='purchase'\)\&\&purchasePinEnabled/);
  assert.match(html,/function unlockProductBuyPrice\(\)[\s\S]*requirePrivacyPin/);
+ assert.match(html,/function unlockProductBuyPrice\(\)[\s\S]*if\(!purchasePinEnabled\)\{reveal\(\);return;\}/);
+ assert.match(html,/function unlockInventoryValues\(\)[\s\S]*if\(!purchasePinEnabled\)\{reveal\(\);return;\}/);
+});
+test('purchase invoice number and total amount are explicitly visible in the invoice center',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ assert.match(html,/i\.type==='purchase'\?' · شماره '\+\(i\.invoiceNumber\|\|i\.id\)/);
+ assert.match(html,/مبلغ فاکتور خرید/);
 });
 test('personal payment and check registers are separate and labeled as personal',()=>{
  const html=fs.readFileSync('index.html','utf8');
