@@ -191,3 +191,19 @@ test('purchase invoice can be voided after its supplier check is returned; audit
  assert.equal((await all(db,'checks')).length,1);
  db.close();
 });
+
+test('paid purchase can be voided only after exact supplier refund, including excess advance',async()=>{
+ const db=await fixture('life-purchase-refund-void','purchase',13);
+ await seed(db,'invoices',{id:5,type:'purchase',partyId:22,partyName:'Supplier',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});
+ await seed(db,'paymentDocuments',{id:71,invoiceId:5,invoiceType:'purchase',direction:'pay',partyId:22,amount:40,method:'cash'});
+ await assert.rejects(voidInvoiceV21(db,5,'purchase-void-before-refund'));
+ await recordInvoiceRefundV21(db,5,{amount:40,method:'transfer',date:1001},'purchase-refund-exact');
+ await voidInvoiceV21(db,5,'purchase-void-after-refund');
+ assert.equal((await all(db,'invoices'))[0].voided,true);
+ assert.equal((await all(db,'products'))[0].stock,10);
+ const docs=await all(db,'paymentDocuments');
+ assert.equal(docs.length,2);
+ const refund=docs.find(d=>d.kind==='invoiceRefund');
+ assert.equal(refund.direction,'receive');assert.equal(refund.amount,40);
+ db.close();
+});
