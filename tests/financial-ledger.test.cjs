@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 require('fake-indexeddb/auto');
 
 const { editPaymentAtomic, voidPaymentAtomic } = require('../src/core/financial-ledger-prototype.js');
-const { setCheckStatusAtomic } = require('../src/core/financial-ledger-v21.js');
+const { setCheckStatusAtomic, recognized } = require('../src/core/financial-ledger-v21.js');
 
 function openDb(name) {
   return new Promise((resolve, reject) => {
@@ -216,5 +216,19 @@ test('supplier check passing is informational only; returning it restores suppli
   assert.equal(returnedInvoice.settled, false);
   assert.equal((await get(db, 'checks', 20)).status, 'returned');
   assert.equal((await get(db, 'paymentDocuments', 11)).amount, 70);
+  db.close();
+});
+
+test('personal payment records are never recognized by the store financial ledger',()=>{
+  assert.equal(recognized({scope:'personal',method:'cash',amount:100}),false);
+  assert.equal(recognized({scope:'personal',method:'check',direction:'pay',amount:100,checkStatus:'pending'}),false);
+});
+test('personal check status can change without creating a store payment document',async()=>{
+  const db=await openDb('fin-personal-check-no-store-effect');
+  await seed(db,'checks',{id:80,scope:'personal',direction:'pay',status:'pending',amount:120});
+  await setCheckStatusAtomic(db,80,'passed','1405/09/30','personal-check-pass');
+  assert.equal((await get(db,'checks',80)).status,'passed');
+  assert.equal(await get(db,'paymentDocuments',80),undefined);
+  assert.equal((await get(db,'invoices',1)),undefined);
   db.close();
 });
