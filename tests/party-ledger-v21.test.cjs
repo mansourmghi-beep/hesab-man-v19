@@ -86,3 +86,10 @@ test('supplier overpayment becomes store credit rather than negative invoice deb
  assert.equal(data.balance,-100);
  assert.equal(data.entries.reduce((s,e)=>s+e.signed,0),-100);
 });
+
+test('supplier refund reverses a recorded supplier payment without double-counting',()=>{
+ const payment=doc({invoiceType:'purchase',direction:'pay',amount:600,method:'cash'});
+ const refund={id:81,kind:'invoiceRefund',direction:'receive',refundForInvoiceId:10,partyId:1,amount:100,method:'cash',date:3};
+ const data=computePartyAccountData(party('supplier'),[inv('purchase',{total:500})],[payment,refund],[]);
+ assert.equal(data.balance,0);
+});
