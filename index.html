@@ -2456,7 +2456,7 @@
       const allInvoiceDocs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(inv.id));
       const docs=allInvoiceDocs.filter(d=>!d.voided);
       const archivedPaymentDocs=allInvoiceDocs.filter(d=>d.voided&&d.voidReason==='invoice-payment-method-changed');
-      const archivedPaymentRows=archivedPaymentDocs.map(d=>`<div class="text-sm" style="padding:5px 0;border-top:1px dashed var(--border)">${escapeCategoryHtml(paymentMethodLabel(d.method))}: ${formatMoney(d.amount)} تومان · بایگانی‌شده به علت تغییر روش پرداخت · ${escapeCategoryHtml(d.voidedAt||'')}</div>`).join('');
+      const archivedPaymentRows=archivedPaymentDocs.map(d=>`<div class="text-sm" style="padding:5px 0;border-top:1px dashed var(--border)">${escapeCategoryHtml(paymentMethodLabel(d.method))}: ${formatMoney(d.amount)} تومان · بایگانی‌شده به علت تغییر روش پرداخت · علت: ${escapeCategoryHtml(d.reclassificationNote||'') } · ${escapeCategoryHtml(d.voidedAt||'')}</div>`).join('');
       const activeChecks=docs.map(d=>({doc:d,check:checks.find(c=>Number(c.id)===Number(d.checkId)||Number(c.paymentDocumentId)===Number(d.id))})).filter(x=>x.doc.method==='check'||x.doc.checkId!=null);
       const checkRows=docs.map(d=>{
         const ch=checks.find(c=>Number(c.id)===Number(d.checkId)||Number(c.paymentDocumentId)===Number(d.id));
