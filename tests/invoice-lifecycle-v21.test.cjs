@@ -166,3 +166,13 @@ test('anonymous cash sale can be refunded and voided without a named party accou
  assert.equal((await all(db,'products'))[0].stock,10);
  db.close();
 });
+
+test('pending supplier check is recognized immediately and invoice paid amount is capped at total',async()=>{
+ const db=await fixture('life-purchase-check-overpay','purchase',13);
+ await seed(db,'paymentDocuments',{id:31,invoiceId:5,invoiceType:'purchase',direction:'pay',amount:60,method:'check',checkId:91,checkStatus:'pending'});
+ await seed(db,'checks',{id:91,status:'pending',direction:'pay'});
+ await editInvoiceV21(db,5,{type:'purchase',items:[{productId:1,qty:3,price:10}],total:30},'life-purchase-check-overpay-edit');
+ const inv=(await all(db,'invoices'))[0];
+ assert.equal(inv.paidAmount,30);assert.equal(inv.balance,0);assert.equal(inv.settled,true);
+ db.close();
+});
