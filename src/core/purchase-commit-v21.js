@@ -83,6 +83,7 @@
                 ...template,
                 invoiceId,
                 invoiceType: 'purchase',
+                direction: 'pay',
                 partyId: invoice.partyId || null,
                 partyName: invoice.partyName || '',
                 date: template.date || invoice.date,
