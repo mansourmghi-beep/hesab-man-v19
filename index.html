@@ -2461,10 +2461,11 @@
       }).join('');
       const activeAmount=docs.reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
       const methods=[...new Set(docs.map(d=>d.method))];
-      const currentMethod=docs.length===0?'credit':methods.length===1?methods[0]:'mixed';
+      const currentMethod=docs.length===0?(inv.payMethod||'credit'):methods.length===1?methods[0]:'mixed';
       const currentCheck=activeChecks[0]||null;
       const currentInfo=docs.find(d=>d.info)?.info||'';
-      const currentCash=docs.filter(d=>d.method==='cash').reduce((n,d)=>n+Number(d.amount||0),0);
+      const currentCash=docs.filter(d=>d.method!=='check').reduce((n,d)=>n+Number(d.amount||0),0);
+      const currentNonCheckMethod=docs.find(d=>d.method!=='check')?.method||'cash';
       const currentCheckAmount=docs.filter(d=>d.method==='check').reduce((n,d)=>n+Number(d.amount||0),0);
       const supplierName=inv.partyName||parties.find(p=>Number(p.id)===Number(inv.partyId))?.name||'بدون طرف‌حساب';
       const subtotal=Number(inv.subtotal??(inv.items||[]).reduce((sum,it)=>sum+Number(it.qty||0)*Number(it.price||0),0));
@@ -2503,7 +2504,7 @@
           <div id="ei-payment-mixed" hidden>
             <label>مبلغ نقدی / کارت / حواله (تومان)</label><input id="ei-mixed-cash" type="number" min="0" value="${currentCash}" oninput="markInvoicePaymentEdited()">
             <label>مبلغ چک (تومان)</label><input id="ei-mixed-check" type="number" min="0" value="${currentCheckAmount}" oninput="markInvoicePaymentEdited()">
-            <label>روش بخش غیرچکی</label><select id="ei-mixed-method" onchange="markInvoicePaymentEdited()"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option></select>
+            <label>روش بخش غیرچکی</label><select id="ei-mixed-method" onchange="markInvoicePaymentEdited()"><option value="cash" ${currentNonCheckMethod==='cash'?'selected':''}>نقدی</option><option value="card" ${currentNonCheckMethod==='card'?'selected':''}>کارت</option><option value="card2card" ${currentNonCheckMethod==='card2card'?'selected':''}>کارت به کارت</option><option value="transfer" ${currentNonCheckMethod==='transfer'?'selected':''}>حواله</option></select>
             <label>شماره چک</label><input id="ei-mixed-check-num" value="${escapeCategoryHtml(currentCheck?.check.number||'')}" oninput="markInvoicePaymentEdited()">
             <label>تاریخ صدور چک (شمسی)</label><input id="ei-mixed-check-issue" type="text" value="${escapeCategoryHtml(currentCheck?.check.issueDate||'')}" oninput="markInvoicePaymentEdited()">
             <label>تاریخ سررسید چک (شمسی)</label><input id="ei-mixed-check-due" type="text" value="${escapeCategoryHtml(currentCheck?.check.dueDate||'')}" oninput="markInvoicePaymentEdited()">
