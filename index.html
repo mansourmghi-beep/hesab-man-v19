@@ -1867,25 +1867,25 @@
       await window.HesabManCheckCommit.commitCheckV21(db,Number(check.id),replacement,party,operationId);
     }
     function renderChecks() {
-      const el = document.getElementById('checksList');
-      if (!checks.length) { el.innerHTML = '<div class="empty-state"><div class="icon">📝</div>چکی ثبت نشده</div>'; return; }
-      const sorted = [...checks].sort((a,b)=>b.date-a.date);
-      el.innerHTML = sorted.map(c => `
-        <div class="card" style="padding:12px 16px">
-          <div style="display:flex;justify-content:space-between;gap:8px">
-            <div><b>${formatMoney(c.amount)}</b><div class="text-muted text-sm">${c.partyName||'—'} · شماره: ${c.number||'—'}</div>
-            <div class="text-muted text-sm">صدور: ${dateValueToJalali(c.issueDate)||'—'} · سررسید: ${dateValueToJalali(c.dueDate)||'—'}</div>
-            <div class="text-muted text-sm">${c.note||''}</div></div>
-            <span class="badge ${c.voided?'badge-gray':(c.status==='paid'||c.status==='passed')?'badge-green':c.status==='returned'?'badge-red':'badge-yellow'}">${c.voided?'بایگانی‌شده':(c.status==='paid'||c.status==='passed')?'پاس‌شده':c.status==='returned'?'برگشتی':'در انتظار'}</span>
-          </div>
-          ${c.statusDate?`<div class="text-sm">تاریخ وضعیت: ${dateValueToJalali(c.statusDate)}</div>`:''}
-          ${c.voided?`<div class="text-sm text-muted">علت بایگانی: ${escapeCategoryHtml(c.voidReason||'') }</div>`: `<div class="flex mt-2">
-            <button class="btn btn-outline btn-sm" onclick="openCheckModal(${c.id})">ویرایش</button>
-            <button class="btn btn-outline btn-sm" onclick="setCheckStatus(${c.id},'passed')">پاس‌شده</button>
-            <button class="btn btn-outline btn-sm" onclick="setCheckStatus(${c.id},'returned')">برگشتی</button>
-            <button class="btn btn-danger btn-sm" onclick="deleteCheck(${c.id})">حذف</button>
-          </div>`}
-        </div>`).join('');
+      const storeEl=document.getElementById('checksList'),personalEl=document.getElementById('personalChecksList');
+      const isFromVoidedPurchase=x=>{const sid=x.sourceInvoiceId??x.invoiceId;if(sid==null)return false;const source=invoices.find(i=>Number(i.id)===Number(sid));return !!(source?.voided&&source.type==='purchase');};
+      const card=x=>`<div class="card" style="padding:12px 16px"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${formatMoney(x.amount)}</b><div class="text-muted text-sm">${x.scope==='personal'?'شخصی / مستقل':(x.partyName||'—')} · شماره: ${escapeCategoryHtml(x.number||'—')}</div><div class="text-muted text-sm">صدور: ${dateValueToJalali(x.issueDate)||'—'} · سررسید: ${dateValueToJalali(x.dueDate)||'—'}</div><div class="text-muted text-sm">${escapeCategoryHtml(x.note||'')}</div></div><span class="badge ${x.voided?'badge-gray':(x.status==='paid'||x.status==='passed')?'badge-green':x.status==='returned'?'badge-red':'badge-yellow'}">${x.voided?'بایگانی‌شده':(x.status==='paid'||x.status==='passed')?'پاس‌شده':x.status==='returned'?'برگشتی':'در انتظار'}</span></div>${x.statusDate?`<div class="text-sm">تاریخ وضعیت: ${dateValueToJalali(x.statusDate)}</div>`:''}${x.voided?`<div class="text-sm text-muted">علت بایگانی: ${escapeCategoryHtml(x.voidReason||'')}</div>`:`<div class="flex mt-2"><button class="btn btn-outline btn-sm" onclick="${x.scope==='personal'?'openPersonalCheckModal':'openCheckModal'}(${x.id})">ویرایش</button><button class="btn btn-outline btn-sm" onclick="setCheckStatus(${x.id},'passed')">پاس‌شده</button><button class="btn btn-outline btn-sm" onclick="setCheckStatus(${x.id},'returned')">برگشتی</button><button class="btn btn-danger btn-sm" onclick="deleteCheck(${x.id})">حذف</button></div>`}</div>`;
+      const store=checks.filter(x=>x.scope!=='personal'&&!isFromVoidedPurchase(x)).sort((x,y)=>Number(y.date||0)-Number(x.date||0));
+      const personal=checks.filter(x=>x.scope==='personal').sort((x,y)=>Number(y.date||0)-Number(x.date||0));
+      if(storeEl)storeEl.innerHTML=store.length?store.map(card).join(''):'<div class="empty-state">چک مربوط به مغازه ثبت نشده است</div>';
+      if(personalEl)personalEl.innerHTML=personal.length?personal.map(card).join(''):'<div class="empty-state">چک شخصی ثبت نشده است</div>';
+    }
+    function openPersonalCheckModal(id=null){
+      const old=id==null?null:checks.find(x=>Number(x.id)===Number(id)&&x.scope==='personal');if(id!=null&&!old)return toast('چک شخصی پیدا نشد');
+      showModal(`<h3>${old?'ویرایش چک مستقل / شخصی':'ثبت چک مستقل / شخصی'}</h3><p class="text-muted text-sm">این چک به هیچ طرف‌حساب یا سند مغازه متصل نمی‌شود.</p><label>مبلغ چک (تومان)</label><input id="pchk-amount" type="number" min="1" value="${old?.amount||''}"><label>شماره چک</label><input id="pchk-number" value="${escapeCategoryHtml(old?.number||'')}"><label>تاریخ صدور (شمسی)</label><input id="pchk-issue" type="text" value="${dateValueToJalali(old?.issueDate)||jalaliToday()}"><label>تاریخ سررسید (شمسی)</label><input id="pchk-due" type="text" value="${dateValueToJalali(old?.dueDate)||''}"><label>توضیحات</label><input id="pchk-note" value="${escapeCategoryHtml(old?.note||'')}"><div class="flex"><button class="btn btn-primary flex-1" onclick="savePersonalCheck(${id==null?'null':Number(id)})">ذخیره چک شخصی</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
+    }
+    async function savePersonalCheck(id=null){
+      const amount=Number(document.getElementById('pchk-amount')?.value),issue=document.getElementById('pchk-issue')?.value.trim()||'',due=document.getElementById('pchk-due')?.value.trim()||'';
+      if(!Number.isFinite(amount)||amount<=0)return toast('مبلغ چک معتبر وارد کنید');
+      const issueDate=parseJalaliDate(issue),dueDate=due?parseJalaliDate(due):null;if(!issueDate)return toast('تاریخ صدور شمسی معتبر وارد کنید');if(due&&!dueDate)return toast('تاریخ سررسید شمسی معتبر وارد کنید');
+      const old=id==null?null:checks.find(x=>Number(x.id)===Number(id)&&x.scope==='personal');if(id!=null&&!old)return toast('چک شخصی پیدا نشد');
+      const data={...(old||{}),scope:'personal',direction:'pay',amount,partyId:null,partyName:'',number:document.getElementById('pchk-number').value.trim(),issueDate:issue,dueDate:due,note:document.getElementById('pchk-note').value.trim(),status:old?.status||'pending',statusDate:old?.statusDate||'',date:issueDate};
+      try{const op='personal-check-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));await window.HesabManCheckCommit.commitCheckV21(db,id,data,null,op);await loadAll();closeModal();renderChecks();toast('چک شخصی ذخیره شد؛ در حساب‌های مغازه اثری ندارد');}catch(error){console.error('Personal check save failed',error);toast('ذخیره چک شخصی انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
     async function setCheckStatus(id,status,refreshInvoiceId=null){
       const c=checks.find(x=>Number(x.id)===Number(id)); if(!c)return;
@@ -2378,14 +2378,33 @@
       if(activeReportTab==='balance') renderStoreBalance('day');
     }
 
-    function renderPayments() {
-      const el=document.getElementById('paymentsList'), q=(document.getElementById('paymentSearch')?.value||'').trim().toLowerCase();
-      let docs=[...paymentDocuments].sort((a,b)=>(b.date||0)-(a.date||0));
-      if(q) docs=docs.filter(d=>String(d.invoiceId).includes(q)||(d.partyName||'').toLowerCase().includes(q)||paymentMethodLabel(d.method).toLowerCase().includes(q)||(d.checkNum||'').toLowerCase().includes(q));
-      el.innerHTML=docs.length?docs.map(d=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${d.kind==='invoiceRefund'?'استرداد وجه':d.kind==='partyPayment'?(d.direction==='receive'?'دریافت مستقل':'پرداخت مستقل'):(d.invoiceType==='sale'?'دریافت':'پرداخت')}</b><b>${formatMoney(d.amount)}</b></div><div class="text-muted text-sm">${d.partyName||'بدون طرف‌حساب'} · ${paymentMethodLabel(d.method)} · ${d.jalaliDate||jalaliParts(d.date)}</div>${d.checkNum?`<div class="text-sm">شماره چک: ${d.checkNum} ${d.checkDue?'· سررسید: '+d.checkDue:''}</div>`:''}${d.info?`<div class="text-muted text-sm">${d.info}</div>`:''}${d.pendingSettlement?`<div class="text-sm" style="color:var(--warning)">دریافت ثبت‌شده · فاکتور هنوز تسویه نشده</div>`:''}${d.balance!==undefined?`<div class="text-sm">${d.balance>0?'بدهکار فاکتور':d.balance<0?'بستانکار':'تسویه'}: ${formatMoney(Math.abs(d.balance))}</div>`:''}${d.kind==='partyPayment'?'<div class="text-sm">سند مستقل از فاکتور</div>':''}<div class="flex mt-2"><button class="btn btn-outline btn-sm" onclick="editPayment(${d.id})">ویرایش سند</button><button class="btn btn-danger btn-sm" onclick="deletePayment(${d.id})">حذف سند</button></div></div>`).join(''):'<div class="empty-state">سند پرداختی ثبت نشده است</div>';
+    function isLegacyVoidedPurchasePayment(d){if(d.sourceInvoiceId==null||d.sourceInvoiceType!=='purchase')return false;const source=invoices.find(i=>Number(i.id)===Number(d.sourceInvoiceId));return !!(source?.voided&&source.type==='purchase');}
+    function renderPaymentCards(docs,personal=false){
+      return docs.length?docs.map(d=>`<div class="card"><div style="display:flex;justify-content:space-between;gap:8px"><b>${personal?(d.direction==='receive'?'دریافت شخصی':'پرداخت شخصی'):d.kind==='invoiceRefund'?'استرداد وجه':d.kind==='partyPayment'?(d.direction==='receive'?'دریافت مستقل':'پرداخت مستقل'):(d.invoiceType==='sale'?'دریافت':'پرداخت')}</b><b>${formatMoney(d.amount)}</b></div><div class="text-muted text-sm">${personal?'حساب شخصی مستقل':(d.partyName||'بدون طرف‌حساب')} · ${paymentMethodLabel(d.method)} · ${d.jalaliDate||jalaliParts(d.date)}</div>${d.checkNum?`<div class="text-sm">شماره چک: ${escapeCategoryHtml(d.checkNum)} ${d.checkDue?'· سررسید: '+escapeCategoryHtml(d.checkDue):''}</div>`:''}${d.info?`<div class="text-muted text-sm">${escapeCategoryHtml(d.info)}</div>`:''}${d.pendingSettlement?`<div class="text-sm" style="color:var(--warning)">دریافت ثبت‌شده · فاکتور هنوز تسویه نشده</div>`:''}${d.balance!==undefined?`<div class="text-sm">${d.balance>0?'بدهکار فاکتور':d.balance<0?'بستانکار':'تسویه'}: ${formatMoney(Math.abs(d.balance))}</div>`:''}${!personal&&d.kind==='partyPayment'?'<div class="text-sm">سند مستقل از فاکتور مغازه</div>':''}<div class="flex mt-2"><button class="btn btn-outline btn-sm" onclick="editPayment(${d.id})">ویرایش سند</button><button class="btn btn-danger btn-sm" onclick="deletePayment(${d.id})">حذف سند</button></div></div>`).join(''):'<div class="empty-state">'+(personal?'سند شخصی ثبت نشده است':'سند پرداختی فعالی برای مغازه ثبت نشده است')+'</div>';
+    }
+    function renderPayments(){
+      const q=(document.getElementById('paymentSearch')?.value||'').trim().toLowerCase();
+      const active=paymentDocuments.filter(d=>!d.voided&&d.scope!=='personal'&&!isLegacyVoidedPurchasePayment(d)).sort((a,b)=>(b.date||0)-(a.date||0));
+      const filtered=q?active.filter(d=>String(d.invoiceId||'').includes(q)||(d.partyName||'').toLowerCase().includes(q)||paymentMethodLabel(d.method).toLowerCase().includes(q)||(d.checkNum||'').toLowerCase().includes(q)):active;
+      const personal=paymentDocuments.filter(d=>!d.voided&&d.scope==='personal').sort((a,b)=>(b.date||0)-(a.date||0));
+      const personalFiltered=q?personal.filter(d=>(d.info||'').toLowerCase().includes(q)||(d.note||'').toLowerCase().includes(q)||paymentMethodLabel(d.method).toLowerCase().includes(q)):personal;
+      const storeEl=document.getElementById('paymentsList'),personalEl=document.getElementById('personalPaymentsList');
+      if(storeEl)storeEl.innerHTML=renderPaymentCards(filtered,false);if(personalEl)personalEl.innerHTML=renderPaymentCards(personalFiltered,true);
+    }
+    function openPersonalPaymentModal(id=null){
+      const old=id==null?null:paymentDocuments.find(d=>Number(d.id)===Number(id)&&d.scope==='personal');if(id!=null&&!old)return toast('سند شخصی پیدا نشد');
+      showModal(`<h3>${old?'ویرایش سند پرداختی شخصی':'ثبت سند پرداختی مستقل / شخصی'}</h3><p class="text-muted text-sm">این سند فقط برای حساب شخصی است و در گردش مالی و حساب اشخاص مغازه محاسبه نمی‌شود.</p><label>نوع سند</label><select id="pp-direction"><option value="pay">پرداخت شخصی</option><option value="receive">دریافت شخصی</option></select><label>مبلغ (تومان)</label><input id="pp-amount" type="number" min="1" value="${old?.amount||''}"><label>روش</label><select id="pp-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="other">سایر</option></select><label>تاریخ شمسی</label><input id="pp-date" type="text" value="${old?.jalaliDate||jalaliToday()}"><label>شرح / طرف حساب شخصی (اختیاری)</label><input id="pp-info" value="${escapeCategoryHtml(old?.info||'')}"><label>یادداشت</label><input id="pp-note" value="${escapeCategoryHtml(old?.note||'')}"><div class="flex"><button class="btn btn-primary flex-1" onclick="savePersonalPayment(${id==null?'null':Number(id)})">ذخیره سند شخصی</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
+      if(old){document.getElementById('pp-direction').value=old.direction||'pay';document.getElementById('pp-method').value=old.method||'cash';}
+    }
+    async function savePersonalPayment(id=null){
+      const amount=Number(document.getElementById('pp-amount')?.value),jalali=document.getElementById('pp-date')?.value.trim()||'',date=parseJalaliDate(jalali);
+      if(!Number.isFinite(amount)||amount<=0)return toast('مبلغ معتبر وارد کنید');if(!date)return toast('تاریخ شمسی معتبر وارد کنید');
+      const old=id==null?null:paymentDocuments.find(d=>Number(d.id)===Number(id)&&d.scope==='personal');if(id!=null&&!old)return toast('سند شخصی پیدا نشد');
+      const replacement={...(old||{}),scope:'personal',kind:'personalPayment',invoiceId:null,invoiceType:null,partyId:null,partyName:'',direction:document.getElementById('pp-direction').value,amount,method:document.getElementById('pp-method').value,date,jalaliDate:jalali,info:document.getElementById('pp-info').value.trim(),note:document.getElementById('pp-note').value.trim(),voided:false};
+      try{const api=window.HesabManFinancialLedger,op='personal-payment-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));await api.upsertPaymentDocumentAtomic(db,id,replacement,op);await loadAll();closeModal();renderPayments();toast('سند شخصی ذخیره شد؛ در حساب‌های مغازه اثری ندارد');}catch(error){console.error('Personal payment save failed',error);toast('ذخیره سند شخصی انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
     function editPayment(id) {
-      const d=paymentDocuments.find(x=>x.id===id); if(!d)return;if(d.kind==='invoiceRefund')return toast('سند استرداد قطعی است و ویرایش مستقیم ندارد');
+      const d=paymentDocuments.find(x=>x.id===id); if(!d)return;if(d.scope==='personal')return openPersonalPaymentModal(id);if(d.kind==='invoiceRefund')return toast('سند استرداد قطعی است و ویرایش مستقیم ندارد');
       showModal(`<h3>ویرایش سند ${d.invoiceType==='sale'?'دریافت':'پرداخت'}</h3><label>مبلغ</label><input id="pd-amount" type="number" value="${d.amount||0}"><label>روش پرداخت</label><select id="pd-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="check">چک</option><option value="credit">نسیه / بدهکار</option></select><label>تاریخ شمسی (مثلاً ۱۴۰۵/۰۸/۲۱)</label><input id="pd-date" value="${d.jalaliDate||jalaliParts(d.date)}" placeholder="۱۴۰۵/۰۸/۲۱"><label>شماره چک / توضیح پرداخت</label><input id="pd-info" value="${d.checkNum||d.info||''}"><label>توضیحات</label><input id="pd-note" value="${d.note||''}"><div class="flex"><button class="btn btn-primary flex-1" onclick="savePaymentEdit(${id})">ذخیره</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
       document.getElementById('pd-method').value=d.method||'cash';
     }
