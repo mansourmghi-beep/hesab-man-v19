@@ -33,8 +33,10 @@
    if(d.method!=='check'&&d.checkId==null)return true;
    const linked=d.checkId==null?null:checks.find(ch=>Number(ch.id)===Number(d.checkId));
    const status=linked?linked.status:(d.checkStatus||d.status);
+   if(d.direction==='pay'||d.invoiceType==='purchase')return status!=='returned';
    return status==='paid'||status==='passed';
   }).reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
+  return Math.min(Math.max(0,Number(invoice.total||0)),paid);
  }
  function lifecycle(db,kind,invoiceId,replacement,operationId){
   if(typeof runAtomic!=='function')return Promise.reject(new Error('Atomic IndexedDB helper unavailable'));
