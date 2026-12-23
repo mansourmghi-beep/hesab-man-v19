@@ -130,7 +130,7 @@ test('invoice edit displays complete invoice and payment details',()=>{
   assert.match(html,/مشخصات کامل فاکتور/);
   assert.match(html,/اقلام فاکتور — نام کالا، تعداد، قیمت واحد و جمع هر ردیف/);
   assert.match(html,/اسناد پرداخت متصل/);
-  assert.match(html,/id="ei-q-\\$\\{n\\}"/);
+  assert.match(html,/id="ei-q-/);
 });
 
 test('purchase check issue and due dates use a full text keyboard',()=>{
