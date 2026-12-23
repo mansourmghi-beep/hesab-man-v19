@@ -2513,6 +2513,7 @@
             <label>تاریخ سررسید چک (شمسی)</label><input id="ei-mixed-check-due" type="text" value="${escapeCategoryHtml(currentCheck?.check.dueDate||'')}" oninput="markInvoicePaymentEdited()">
             <div class="text-sm text-muted">مانده پرداخت‌نشده به‌عنوان بدهی/نسیه باقی می‌ماند؛ اضافه‌پرداخت خرید به‌عنوان بستانکاری نزد تأمین‌کننده ثبت می‌شود.</div>
           </div>
+          <label>علت تغییر روش پرداخت (برای ثبت در سابقه حسابرسی)</label><input id="ei-payment-change-note" placeholder="مثلاً چک قبلی برگشت شد و مبلغ با کارت پرداخت شد" oninput="markInvoicePaymentEdited()">
           <label style="display:flex;align-items:center;gap:8px;margin-top:8px"><input id="ei-payment-change" type="checkbox"> اعمال تغییرات روش پرداخت و ثبت اسناد جدید</label>
           <div class="text-sm text-muted" style="margin-top:6px">برای تغییر چک قبلی، ابتدا باید وضعیت واقعی آن تعیین تکلیف شده باشد. چک در انتظار یا پاس‌شده بدون ثبت برگشت/اصلاح واقعی قابل جایگزینی نیست.</div>
           <div style="margin-top:8px"><b>اسناد فعلی فاکتور</b>${checkRows||'<div class="text-sm text-muted">پرداختی ثبت نشده؛ فاکتور نسیه / باز است.</div>'}</div>
@@ -2561,7 +2562,7 @@
         const totalEntries=entries.reduce((n,e)=>n+Number(e.amount||0),0);
         if(inv.type==='sale'&&totalEntries>newSubtotal-newDiscount+0.0001)return toast('مجموع پرداخت‌ها نمی‌تواند از مبلغ فاکتور فروش بیشتر باشد');
         replacement.payMethod=method;
-        replacement.paymentPlan={method,entries,note:'تغییر روش پرداخت در ویرایش فاکتور'};
+        const changeNote=document.getElementById('ei-payment-change-note')?.value.trim()||'';if(!changeNote)return toast('علت تغییر روش پرداخت را برای سابقه حسابرسی وارد کنید');replacement.paymentPlan={method,entries,note:changeNote};
       }
       if(inv.type==='saleReturn')replacement.profitAmount=items.reduce((sum,it)=>sum+(Number(it.price||0)-Number(it.costPrice??products.find(p=>Number(p.id)===Number(it.productId))?.buyPrice??0))*Number(it.qty||0),0)-newDiscount;
       invoiceLifecycleBusy=true;
