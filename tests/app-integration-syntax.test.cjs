@@ -39,7 +39,7 @@ test('v21 app uses the v5 database and the service worker caches its modules', (
   const html = fs.readFileSync('index.html', 'utf8');
   const sw = fs.readFileSync('sw.js', 'utf8');
   assert.match(html, /const DB_VERSION = 6;/);
-  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'sync-outbox-migration.js', 'sync-outbox-v21.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js', 'check-commit-v21.js', 'record-commit-v21.js', 'party-commit-v21.js']) {
+  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'sync-outbox-migration.js', 'sync-outbox-v21.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js', 'store-financial-report-v21.js', 'check-commit-v21.js', 'record-commit-v21.js', 'party-commit-v21.js']) {
     assert.ok(sw.includes(asset), 'service worker cache is missing ' + asset);
   }
 });
