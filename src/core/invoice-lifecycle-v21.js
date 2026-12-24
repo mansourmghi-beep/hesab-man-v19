@@ -10,7 +10,7 @@
  'use strict';
  const {runAtomic}=atomicApi||{};
  const {enqueue}=outboxApi||{};
- const {invoiceValueByProduct,applyValueDelta}=costApi||{};
+ const {invoiceValueByProduct,applyValueDelta,getInventoryValue,getAverageCost}=costApi||{};
  function aggregate(items){
   if(!Array.isArray(items)||!items.length)throw new TypeError('Invoice items are required');
   const map=new Map();
@@ -47,7 +47,7 @@
   if(!operationId||typeof operationId!=='string')return Promise.reject(new TypeError('operationId is required'));
   let output={invoiceId,duplicate:false};
   if(typeof enqueue!=='function')return Promise.reject(new Error('Sync outbox helper unavailable'));
-  if(!invoiceValueByProduct||!applyValueDelta)return Promise.reject(new Error('Inventory cost helper unavailable'));
+  if(!invoiceValueByProduct||!applyValueDelta||!getInventoryValue||!getAverageCost)return Promise.reject(new Error('Inventory cost helper unavailable'));
   const stores=['products','invoices','stockMovements','operationReceipts','paymentDocuments','checks','syncQueue'];
   return runAtomic(db,stores,(s,tx)=>{
    const receipt=s.operationReceipts.get(operationId);
@@ -160,7 +160,7 @@
          output={invoiceId,duplicate:false};
          for(const [id,delta] of deltaMap){
           if(!delta)continue;
-          const p=found.get(id);p.stock=Number(p.stock||0)+delta;applyValueDelta(p,valueDeltaMap.get(id)||0);s.products.put(p);
+          const p=found.get(id);p.inventoryValue=getInventoryValue(p);p.averageCost=getAverageCost(p);p.stock=Number(p.stock||0)+delta;applyValueDelta(p,valueDeltaMap.get(id)||0);s.products.put(p);
           s.stockMovements.add({productId:id,delta,movementType:kind==='edit'?'invoice-edit':'invoice-void',source:'invoice',sourceId:String(invoiceId),operationId,createdAt:new Date().toISOString(),note:kind==='edit'?'Invoice edited; stock delta':'Invoice voided; compensating stock movement'});
          }
          if(kind==='void'&&['purchase','sale'].includes(old.type)){

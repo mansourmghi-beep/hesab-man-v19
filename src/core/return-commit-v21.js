@@ -88,7 +88,7 @@
               if (!product || !Number.isFinite(Number(product.stock || 0)) || (returnKind === 'purchase' && Number(product.stock || 0) < qty)) { receiptRequest.transaction.abort(); return; }
               if(returnKind==='sale'){const lines=(original.items||[]).filter(x=>Number(x.productId)===Number(id));const q=lines.reduce((n,x)=>n+Number(x.qty||0),0),v=lines.reduce((n,x)=>n+Number(x.qty||0)*Number(x.costPrice??getAverageCost(product)),0);returnCosts.set(id,q>0?v/q:getAverageCost(product));}else returnCosts.set(id,getAverageCost(product));
             }
-            for (const [id, qty] of grouped) {const product=found.get(id),unitCost=returnCosts.get(id)||0;product.stock=Number(product.stock||0)+(returnKind==='sale'?qty:-qty);applyValueDelta(product,(returnKind==='sale'?1:-1)*qty*unitCost);stores.products.put(product);}
+            for (const [id, qty] of grouped) {const product=found.get(id),unitCost=returnCosts.get(id)||0;product.inventoryValue=getInventoryValue(product);product.averageCost=getAverageCost(product);product.stock=Number(product.stock||0)+(returnKind==='sale'?qty:-qty);applyValueDelta(product,(returnKind==='sale'?1:-1)*qty*unitCost);stores.products.put(product);}
             const invoiceToSave = { ...invoice, items: invoice.items.map(line=>({...line,costPrice:returnCosts.get(Number(line.productId))||0})), type: returnType, operationId, syncRevision: 1 };
             const addInvoice = stores.invoices.add(invoiceToSave);
             addInvoice.onsuccess = () => {

@@ -64,6 +64,7 @@
               receiptRequest.transaction.abort();
               return;
             }
+            product.inventoryValue=getInventoryValue(product);product.averageCost=getAverageCost(product);
             product.stock = oldStock + qty;
             applyValueDelta(product,groupedCost.get(productId)||0);
             stores.products.put(product);

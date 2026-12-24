@@ -39,7 +39,7 @@
             if (!product || !Number.isFinite(Number(product.stock || 0)) || Number(product.stock || 0) < qty) { receiptRequest.transaction.abort(); return; }
           }
           for (const [id, qty] of grouped) {
-            const product = found.get(id),unitCost=getAverageCost(product); product.stock = Number(product.stock || 0) - qty; applyValueDelta(product,-qty*unitCost); stores.products.put(product);
+            const product = found.get(id),unitCost=getAverageCost(product); product.inventoryValue=getInventoryValue(product);product.averageCost=unitCost; product.stock = Number(product.stock || 0) - qty; applyValueDelta(product,-qty*unitCost); stores.products.put(product);
           }
           const invoiceToSave={...invoice,items:invoice.items.map(line=>({...line,costPrice:getAverageCost(found.get(Number(line.productId)))})),syncRevision:1};
           const invoiceRequest = stores.invoices.add(invoiceToSave);
