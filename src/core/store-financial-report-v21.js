@@ -5,7 +5,7 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
   'use strict';
   function inPeriod(value,start,end){const n=Number(value||0);return n>=start&&n<end;}
-  function computeStoreFinancialReport({invoices=[],paymentDocuments=[],checks=[],storeExpenses=[],start=0,end=Number.MAX_SAFE_INTEGER}={}){
+  function computeStoreFinancialReport({invoices=[],paymentDocuments=[],checks=[],storeExpenses=[],sales=0,start=0,end=Number.MAX_SAFE_INTEGER}={}){
     const activePurchases=invoices.filter(i=>!i.voided&&i.type==='purchase');
     const purchaseIds=new Set(activePurchases.map(i=>Number(i.id)));
     const purchases=activePurchases.filter(i=>inPeriod(i.date,start,end));
@@ -54,7 +54,7 @@
           checkNumber:invoice.checkNum||'',status:'legacy'});
       }
     }
-    const net=Number(arguments[0]?.sales||0)-netPurchases-expenses-independentSupplierPayments;
+    const net=Number(sales||0)-netPurchases-expenses-independentSupplierPayments;
     return {purchaseGross,purchaseReturnTotal,netPurchases,expenses,independentSupplierPayments,linkedPaymentDetails,net,purchaseInvoiceCount:purchases.length,purchaseReturnCount:purchaseReturns.length};
   }
   return {computeStoreFinancialReport};
