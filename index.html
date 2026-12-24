@@ -815,6 +815,7 @@
   <script src="src/core/record-commit-v21.js"></script>
   <script src="src/core/party-commit-v21.js"></script>
   <script src="src/core/backup-v21.js"></script>
+  <script src="vendor/html5-qrcode-2.3.9.min.js"></script>
   <script>
     // ========== Local app access password ==========
     // Password verifier only; business records remain in the existing IndexedDB format.
@@ -1394,77 +1395,83 @@
     }
 
 
-    // ========== Offline camera barcode scanner ==========
-    let barcodeScannerStream = null;
-    let barcodeScannerFrame = null;
-    let barcodeScannerBusy = false;
-    function stopBarcodeScan() {
-      if (barcodeScannerFrame) cancelAnimationFrame(barcodeScannerFrame);
-      barcodeScannerFrame = null;
-      if (barcodeScannerStream) barcodeScannerStream.getTracks().forEach(track => track.stop());
-      barcodeScannerStream = null;
-      barcodeScannerBusy = false;
-      const video = document.getElementById('barcode-scan-video');
-      if (video) video.srcObject = null;
+    // ========== Offline camera barcode scanner (vendored html5-qrcode) ==========
+    let barcodeScannerInstance = null;
+    let barcodeScannerStarting = false;
+    let barcodeScannerHandled = false;
+    async function stopBarcodeScan() {
+      const scanner = barcodeScannerInstance;
+      barcodeScannerInstance = null;
+      barcodeScannerStarting = false;
+      if (scanner) {
+        try {
+          const state = scanner.getState();
+          if (state === 2) await scanner.stop();
+        } catch (error) { console.warn('Barcode scanner stop:', error); }
+        try { scanner.clear(); } catch (_) {}
+      }
+      barcodeScannerHandled = false;
     }
     async function startBarcodeScan(target) {
+      if (!window.Html5Qrcode || !window.Html5QrcodeSupportedFormats) return toast('موتور اسکن آفلاین بارگذاری نشده؛ لطفاً برنامه را به‌روزرسانی کنید');
       if (!navigator.mediaDevices?.getUserMedia) return toast('دسترسی دوربین در این مرورگر ممکن نیست؛ سایت را با HTTPS باز کنید');
-      if (!('BarcodeDetector' in window)) return toast('اسکن خودکار بارکد در این نسخه مرورگر پشتیبانی نمی‌شود؛ شماره بارکد را دستی وارد یا جستجو کنید');
-      stopBarcodeScan();
-      showModal('<h3>اسکن بارکد کالا</h3><p class="text-muted text-sm">بارکد را داخل کادر نگه دارید. دوربین فقط هنگام باز بودن این پنجره فعال است.</p><video id="barcode-scan-video" playsinline muted autoplay style="width:100%;max-height:55vh;object-fit:contain;background:#111;border-radius:12px"></video><div id="barcode-scan-status" class="text-sm" style="margin:10px 0">در حال آماده‌سازی دوربین…</div><button class="btn btn-outline btn-block" onclick="stopBarcodeScan();closeModal()">بستن دوربین</button>');
+      await stopBarcodeScan();
+      barcodeScannerHandled = false;
+      barcodeScannerStarting = true;
+      showModal('<h3>اسکن بارکد کالا</h3><p class="text-muted text-sm">بارکد را مقابل دوربین پشت گوشی نگه دارید. برای اسکن نیازی به اینترنت نیست.</p><div id="barcode-scan-reader" style="width:100%;min-height:240px;background:#111;border-radius:12px;overflow:hidden"></div><div id="barcode-scan-status" class="text-sm" style="margin:10px 0">در حال آماده‌سازی دوربین…</div><button class="btn btn-outline btn-block" onclick="stopBarcodeScan();closeModal()">بستن دوربین</button>');
       try {
-        const video = document.getElementById('barcode-scan-video');
-        const status = document.getElementById('barcode-scan-status');
-        const supported = await BarcodeDetector.getSupportedFormats();
-        const formats = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'].filter(x => supported.includes(x));
-        if (!formats.length) throw new Error('فرمت بارکد پشتیبانی‌شده‌ای در مرورگر پیدا نشد');
-        const detector = new BarcodeDetector({formats});
-        barcodeScannerStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
-        video.srcObject = barcodeScannerStream;
-        await video.play();
-        status.textContent = 'دوربین فعال است؛ بارکد را مقابل دوربین بگیرید';
-        const canvas = document.createElement('canvas'), context = canvas.getContext('2d',{willReadFrequently:true});
-        const scan = async () => {
-          if (!barcodeScannerStream || barcodeScannerBusy) return;
-          if (video.readyState >= 2 && video.videoWidth) {
-            barcodeScannerBusy = true;
-            try {
-              canvas.width=video.videoWidth;canvas.height=video.videoHeight;
-              context.drawImage(video,0,0,canvas.width,canvas.height);
-              const codes=await detector.detect(canvas);
-              const value=String(codes[0]?.rawValue||'').trim();
-              if(value) {
-                stopBarcodeScan();
-                if(target==='product') {
-                  const input=document.getElementById('p-barcode');
-                  if(input){input.value=value;toast('بارکد خوانده شد؛ برای ثبت، کالا را ذخیره کنید');}
-                  else toast('فرم کالا دیگر باز نیست');
-                } else {
-                  const product=products.find(p=>String(p.barcode||'').trim()===value);
-                  if(!product) {
-                    if(target==='sale'||target==='purchase') {
-                      const input=document.getElementById(target+'Search');
-                      if(input){input.value=value;target==='sale'?renderSaleProducts():renderPurchaseProducts();}
-                      toast('این بارکد به کالایی متصل نیست؛ ابتدا بارکد را در مشخصات کالا ثبت کنید');
-                    } else {const input=document.getElementById('productSearch');if(input){input.value=value;renderProducts();}toast('کالایی با این بارکد پیدا نشد');}
-                  } else if(target==='sale') addToSaleCart(product.id);
-                  else if(target==='purchase') addToPurchaseCart(product.id);
-                  else {const input=document.getElementById('productSearch');if(input){input.value=value;renderProducts();}openProductModal(product.id);}
-                  if(target==='sale'||target==='purchase') {const input=document.getElementById(target+'Search');if(input)input.value='';}
-                }
-                return;
+        const formats = [
+          Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8,
+          Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E,
+          Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39,
+          Html5QrcodeSupportedFormats.ITF
+        ];
+        const scanner = new Html5Qrcode('barcode-scan-reader', { verbose:false, formatsToSupport:formats, useBarCodeDetectorIfSupported:false });
+        barcodeScannerInstance = scanner;
+        await scanner.start(
+          { facingMode:'environment' },
+          { fps:10, aspectRatio:1.777, disableFlip:false },
+          async decodedText => {
+            if (barcodeScannerHandled) return;
+            const value = String(decodedText || '').trim();
+            if (!value) return;
+            barcodeScannerHandled = true;
+            await stopBarcodeScan();
+            if (target === 'product') {
+              const input = document.getElementById('p-barcode');
+              if (input) { input.value = value; toast('بارکد خوانده شد؛ برای ثبت، کالا را ذخیره کنید'); }
+              else toast('فرم کالا دیگر باز نیست');
+              return;
+            }
+            const product = products.find(p => String(p.barcode || '').trim() === value);
+            if (!product) {
+              if (target === 'sale' || target === 'purchase') {
+                const input = document.getElementById(target + 'Search');
+                if (input) { input.value = value; target === 'sale' ? renderSaleProducts() : renderPurchaseProducts(); }
+                toast('این بارکد به کالایی متصل نیست؛ ابتدا بارکد را در مشخصات کالا ثبت کنید');
+              } else {
+                const input = document.getElementById('productSearch');
+                if (input) { input.value = value; renderProducts(); }
+                toast('کالایی با این بارکد پیدا نشد');
               }
-            } catch(error) { console.warn('Barcode detection frame failed',error); }
-            finally { barcodeScannerBusy=false; }
-          }
-          if(barcodeScannerStream) barcodeScannerFrame=requestAnimationFrame(scan);
-        };
-        scan();
-      } catch(error) {
-        stopBarcodeScan();
-        const message=error?.name==='NotAllowedError'?'اجازه دسترسی به دوربین داده نشد':error?.message||'راه‌اندازی دوربین ناموفق بود';
-        const status=document.getElementById('barcode-scan-status');
-        if(status) status.textContent=message;
+              return;
+            }
+            if (target === 'sale') addToSaleCart(product.id);
+            else if (target === 'purchase') addToPurchaseCart(product.id);
+            else { const input = document.getElementById('productSearch'); if (input) { input.value = value; renderProducts(); } openProductModal(product.id); }
+            if (target === 'sale' || target === 'purchase') { const input = document.getElementById(target + 'Search'); if (input) input.value = ''; }
+          },
+          errorMessage => { /* no decode in this frame; keep scanning */ }
+        );
+        barcodeScannerStarting = false;
+        const status = document.getElementById('barcode-scan-status');
+        if (status) status.textContent = 'دوربین فعال است؛ بارکد را مقابل دوربین بگیرید';
+      } catch (error) {
+        barcodeScannerStarting = false;
+        await stopBarcodeScan();
+        const message = error?.name === 'NotAllowedError' ? 'اجازه دسترسی به دوربین داده نشد' : error?.message || 'راه‌اندازی دوربین ناموفق بود';
+        const status = document.getElementById('barcode-scan-status');
+        if (status) status.textContent = message;
         else toast(message);
       }
     }
