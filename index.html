@@ -1075,6 +1075,7 @@
       setTimeout(() => el.classList.remove('show'), 2200);
     }
     function closeModal() {
+      if (typeof stopBarcodeScan === 'function') stopBarcodeScan();
       document.getElementById('modal').classList.remove('show');
       productBuyPriceVisible=false;
     }
