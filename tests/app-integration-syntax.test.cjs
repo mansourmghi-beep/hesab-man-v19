@@ -112,7 +112,9 @@ test('store financial report counts purchase invoices once and displays linked p
  assert.match(report,/const purchaseReturnTotal=purchaseReturns\.reduce/);
  assert.match(report,/const netPurchases=purchaseGross-purchaseReturnTotal/);
  assert.match(report,/const independentSupplierPayments=independentDocTotal\+standaloneCheckTotal/);
- assert.match(report,/const net=Number\(sales\|\|0\)-netPurchases-expenses-independentSupplierPayments/);
+ assert.match(report,/const totalRed=netPurchases\+expenses\+independentSupplierPayments/);
+ assert.match(report,/const net=Number\(sales\|\|0\)-totalRed/);
+ assert.match(html,/جمع کل موارد قرمز \(بدون دوباره‌شماری اسناد خرید\)/);
  assert.match(report,/sourceInvoiceId\)===Number\(invoice\.id\)/);
  assert.match(report,/linkedPaymentDetails\.push/);
  assert.doesNotMatch(html,/بیلان دخل‌وخرج/);
