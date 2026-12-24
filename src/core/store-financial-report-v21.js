@@ -7,7 +7,6 @@
   function inPeriod(value,start,end){const n=Number(value||0);return n>=start&&n<end;}
   function computeStoreFinancialReport({invoices=[],paymentDocuments=[],checks=[],storeExpenses=[],sales=0,start=0,end=Number.MAX_SAFE_INTEGER}={}){
     const activePurchases=invoices.filter(i=>!i.voided&&i.type==='purchase');
-    const purchaseIds=new Set(activePurchases.map(i=>Number(i.id)));
     const purchases=activePurchases.filter(i=>inPeriod(i.date,start,end));
     const purchaseReturns=invoices.filter(i=>{
       if(i.voided||i.type!=='purchaseReturn'||!inPeriod(i.date,start,end))return false;
@@ -23,15 +22,23 @@
       ((d.kind==='partyPayment'&&d.direction==='pay')||d.direction==='pay'||d.invoiceType==='purchase')&&
       !(d.sourceInvoiceId!=null&&d.sourceInvoiceType==='purchase'&&!d.invoiceId&&activePurchases.some(i=>Number(i.id)===Number(d.sourceInvoiceId)))
     );
-    const independentSupplierPayments=activeSupplierDocs.filter(d=>d.invoiceId==null&&d.sourceInvoiceId==null&&inPeriod(d.date,start,end))
-      .filter(d=>{
-        if(d.method!=='check'&&d.checkId==null)return true;
-        const check=checks.find(c=>Number(c.id)===Number(d.checkId)||(c.paymentDocumentId!=null&&Number(c.paymentDocumentId)===Number(d.id)));
-        return (check?.status||d.checkStatus||d.status)!=='returned';
-      }).reduce((sum,d)=>sum+Number(d.amount||0),0);
+    const independentDocs=activeSupplierDocs.filter(d=>d.invoiceId==null&&d.sourceInvoiceId==null&&inPeriod(d.date,start,end));
+    const independentDocTotal=independentDocs.filter(d=>{
+      if(d.method!=='check'&&d.checkId==null)return true;
+      const check=checks.find(c=>Number(c.id)===Number(d.checkId)||(c.paymentDocumentId!=null&&Number(c.paymentDocumentId)===Number(d.id)));
+      return (check?.status||d.checkStatus||d.status)!=='returned';
+    }).reduce((sum,d)=>sum+Number(d.amount||0),0);
+    const representedCheckIds=new Set(independentDocs.filter(d=>d.checkId!=null).map(d=>Number(d.checkId)));
+    independentDocs.forEach(d=>{
+      const check=checks.find(c=>c.paymentDocumentId!=null&&Number(c.paymentDocumentId)===Number(d.id));
+      if(check)representedCheckIds.add(Number(check.id));
+    });
+    const standaloneCheckTotal=checks.filter(c=>!c.voided&&c.scope!=='personal'&&c.direction==='pay'&&c.invoiceId==null&&!representedCheckIds.has(Number(c.id))&&inPeriod(c.date,start,end)&&c.status!=='returned')
+      .reduce((sum,c)=>sum+Number(c.amount||0),0);
+    const independentSupplierPayments=independentDocTotal+standaloneCheckTotal;
     const linkedPaymentDetails=[];
     for(const invoice of purchases){
-      const docs=activeSupplierDocs.filter(d=>Number(d.invoiceId)===Number(invoice.id));
+      const docs=activeSupplierDocs.filter(d=>Number(d.invoiceId)===Number(invoice.id)||Number(d.sourceInvoiceId)===Number(invoice.id));
       const representedChecks=new Set();
       for(const doc of docs){
         const check=checks.find(c=>Number(c.id)===Number(doc.checkId)||(c.paymentDocumentId!=null&&Number(c.paymentDocumentId)===Number(doc.id)));
