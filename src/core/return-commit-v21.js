@@ -1,16 +1,19 @@
 (function (root, factory) {
   let atomicApi = root && root.HesabManAtomicIndexedDB;
   let outboxApi = root && root.HesabManSyncOutbox;
+  let costApi = root && root.HesabManInventoryCost;
   if (typeof module === 'object' && module.exports) {
     atomicApi = require('./atomic-indexeddb.js');
     outboxApi = require('./sync-outbox-v21.js');
+    costApi = require('./inventory-cost-v21.js');
   }
-  const api = factory(atomicApi, outboxApi);
+  const api = factory(atomicApi, outboxApi, costApi);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.HesabManReturnCommit = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi, costApi) {
   'use strict';
   const { runAtomic } = atomicApi || {};
+  const {getAverageCost,getInventoryValue,applyValueDelta}=costApi||{};
 
   function commitReturnV21(db, invoice, operationId, returnKind) {
     if (typeof runAtomic !== 'function') return Promise.reject(new Error('Atomic IndexedDB helper is unavailable'));
@@ -24,7 +27,7 @@
     }
     if (!operationId || typeof operationId !== 'string') return Promise.reject(new TypeError('A stable operation ID is required'));
 
-    const grouped = new Map();
+    if(!getAverageCost||!getInventoryValue||!applyValueDelta)return Promise.reject(new Error('Inventory cost helper unavailable'));
     for (const line of invoice.items) {
       const id = line && line.productId, qty = Number(line && line.qty);
       if (id === undefined || id === null || !Number.isFinite(qty) || qty <= 0) {
@@ -78,19 +81,14 @@
           const ids = [...grouped.keys()], found = new Map();
           let pending = ids.length;
           const commit = () => {
+            const returnCosts=new Map();
             for (const [id, qty] of grouped) {
               const product = found.get(id);
-              if (!product || !Number.isFinite(Number(product.stock || 0)) ||
-                  (returnKind === 'purchase' && Number(product.stock || 0) < qty)) {
-                receiptRequest.transaction.abort(); return;
-              }
+              if (!product || !Number.isFinite(Number(product.stock || 0)) || (returnKind === 'purchase' && Number(product.stock || 0) < qty)) { receiptRequest.transaction.abort(); return; }
+              if(returnKind==='sale'){const lines=(original.items||[]).filter(x=>Number(x.productId)===Number(id));const q=lines.reduce((n,x)=>n+Number(x.qty||0),0),v=lines.reduce((n,x)=>n+Number(x.qty||0)*Number(x.costPrice??getAverageCost(product)),0);returnCosts.set(id,q>0?v/q:getAverageCost(product));}else returnCosts.set(id,getAverageCost(product));
             }
-            for (const [id, qty] of grouped) {
-              const product = found.get(id);
-              product.stock = Number(product.stock || 0) + (returnKind === 'sale' ? qty : -qty);
-              stores.products.put(product);
-            }
-            const invoiceToSave = { ...invoice, type: returnType, operationId, syncRevision: 1 };
+            for (const [id, qty] of grouped) {const product=found.get(id),unitCost=returnCosts.get(id)||0;product.stock=Number(product.stock||0)+(returnKind==='sale'?qty:-qty);applyValueDelta(product,(returnKind==='sale'?1:-1)*qty*unitCost);stores.products.put(product);}
+            const invoiceToSave = { ...invoice, items: invoice.items.map(line=>({...line,costPrice:returnCosts.get(Number(line.productId))||0})), type: returnType, operationId, syncRevision: 1 };
             const addInvoice = stores.invoices.add(invoiceToSave);
             addInvoice.onsuccess = () => {
               const invoiceId = addInvoice.result;

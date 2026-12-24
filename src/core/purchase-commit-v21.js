@@ -1,17 +1,20 @@
 (function (root, factory) {
   let atomicApi = root && root.HesabManAtomicIndexedDB;
   let outboxApi = root && root.HesabManSyncOutbox;
+  let costApi = root && root.HesabManInventoryCost;
   if (typeof module === 'object' && module.exports) {
     atomicApi = require('./atomic-indexeddb.js');
     outboxApi = require('./sync-outbox-v21.js');
+    costApi = require('./inventory-cost-v21.js');
   }
-  const api = factory(atomicApi, outboxApi);
+  const api = factory(atomicApi, outboxApi, costApi);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.HesabManPurchaseCommit = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi, costApi) {
   'use strict';
 
   const { runAtomic } = atomicApi || {};
+  const {getAverageCost,getInventoryValue,applyValueDelta}=costApi||{};
 
   function commitPurchaseV21(db, invoice, paymentTemplates, operationId) {
     if (typeof runAtomic !== 'function') return Promise.reject(new Error('Atomic IndexedDB helper is unavailable'));
@@ -20,7 +23,8 @@
     if (!Array.isArray(invoice.items) || invoice.items.length === 0) return Promise.reject(new Error('Purchase invoice has no items'));
     if (!operationId) return Promise.reject(new TypeError('A stable operation ID is required'));
 
-    const grouped = new Map();
+    if(!getAverageCost||!getInventoryValue||!applyValueDelta)return Promise.reject(new Error('Inventory cost helper unavailable'));
+    const groupedCost = new Map();
     for (const line of invoice.items) {
       const productId = line && line.productId;
       const qty = Number(line && line.qty);
@@ -28,6 +32,8 @@
         return Promise.reject(new Error('Purchase invoice contains an invalid product or quantity'));
       }
       grouped.set(productId, (grouped.get(productId) || 0) + qty);
+      const unitCost=Number(line.costPrice??line.price??0);if(!Number.isFinite(unitCost)||unitCost<0)return Promise.reject(new Error('Invalid purchase unit cost'));
+      groupedCost.set(productId,(groupedCost.get(productId)||0)+qty*unitCost);
     }
 
     const names = ['products', 'invoices', 'stockMovements', 'operationReceipts', 'paymentDocuments', 'checks', 'syncQueue'];
@@ -58,10 +64,11 @@
               return;
             }
             product.stock = oldStock + qty;
+            applyValueDelta(product,groupedCost.get(productId)||0);
             stores.products.put(product);
           }
 
-          const invoiceToSave = { ...invoice, syncRevision: 1 };
+          const invoiceToSave = { ...invoice, items: invoice.items.map(line=>({...line,costPrice:Number(line.costPrice??line.price??0)})), syncRevision: 1 };
           const invoiceRequest = stores.invoices.add(invoiceToSave);
           invoiceRequest.onsuccess = () => {
             const invoiceId = invoiceRequest.result;

@@ -136,3 +136,5 @@ test('purchase invoice check creates exactly one linked check and payment docume
   assert.equal(docs[0].invoiceId, result.invoiceId);
   db.close();
 });
+
+test('purchase updates weighted average and keeps invoice unit cost snapshot',async()=>{const db=await openDb('v21-purchase-average');await seed(db,'products',{id:1,name:'Trousers',stock:15,buyPrice:1500000});await commitPurchaseV21(db,{type:'purchase',total:90000000,items:[{productId:1,qty:50,price:1800000,costPrice:1800000}]},[],'purchase-average-op');const p=(await getAll(db,'products'))[0],inv=(await getAll(db,'invoices'))[0];assert.equal(p.stock,65);assert.equal(p.inventoryValue,112500000);assert.ok(Math.abs(p.averageCost-112500000/65)<1e-6);assert.equal(inv.items[0].costPrice,1800000);db.close();});

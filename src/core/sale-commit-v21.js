@@ -1,23 +1,26 @@
 (function (root, factory) {
   let atomicApi = root && root.HesabManAtomicIndexedDB;
   let outboxApi = root && root.HesabManSyncOutbox;
+  let costApi = root && root.HesabManInventoryCost;
   if (typeof module === 'object' && module.exports) {
     atomicApi = require('./atomic-indexeddb.js');
     outboxApi = require('./sync-outbox-v21.js');
+    costApi = require('./inventory-cost-v21.js');
   }
-  const api = factory(atomicApi, outboxApi);
+  const api = factory(atomicApi, outboxApi, costApi);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.HesabManSaleCommit = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi, costApi) {
   'use strict';
   const { runAtomic } = atomicApi || {};
+  const {getAverageCost,getInventoryValue,applyValueDelta}=costApi||{};
   function commitSaleV21(db, invoice, paymentTemplates, operationId) {
     if (typeof runAtomic !== 'function') return Promise.reject(new Error('Atomic IndexedDB helper is unavailable'));
     if (!outboxApi || typeof outboxApi.enqueue !== 'function') return Promise.reject(new Error('Sync outbox is unavailable'));
     if (!invoice || invoice.type !== 'sale') return Promise.reject(new TypeError('A sale invoice is required'));
     if (!Array.isArray(invoice.items) || invoice.items.length === 0) return Promise.reject(new Error('Sale invoice has no items'));
     if (!operationId) return Promise.reject(new TypeError('A stable operation ID is required'));
-    const grouped = new Map();
+    if(!getAverageCost||!getInventoryValue||!applyValueDelta)return Promise.reject(new Error('Inventory cost helper unavailable'));
     for (const line of invoice.items) {
       const productId = line && line.productId, qty = Number(line && line.qty);
       if (productId === undefined || productId === null || !Number.isFinite(qty) || qty <= 0) return Promise.reject(new Error('Sale invoice contains an invalid product or quantity'));
@@ -35,9 +38,10 @@
             if (!product || !Number.isFinite(Number(product.stock || 0)) || Number(product.stock || 0) < qty) { receiptRequest.transaction.abort(); return; }
           }
           for (const [id, qty] of grouped) {
-            const product = found.get(id); product.stock = Number(product.stock || 0) - qty; stores.products.put(product);
+            const product = found.get(id),unitCost=getAverageCost(product); product.stock = Number(product.stock || 0) - qty; applyValueDelta(product,-qty*unitCost); stores.products.put(product);
           }
-          const invoiceRequest = stores.invoices.add({ ...invoice, syncRevision: 1 });
+          const invoiceToSave={...invoice,items:invoice.items.map(line=>({...line,costPrice:getAverageCost(found.get(Number(line.productId)))})),syncRevision:1};
+          const invoiceRequest = stores.invoices.add(invoiceToSave);
           invoiceRequest.onsuccess = () => {
             const invoiceId = invoiceRequest.result; result.invoiceId = invoiceId;
             for (const [productId, qty] of grouped) stores.stockMovements.add({
@@ -51,7 +55,7 @@
             });
             outboxApi.enqueue(stores.syncQueue, {
               operationId, entityType: 'invoice', entityId: invoiceId,
-              operationType: 'sale', payload: { ...invoice, id: invoiceId, syncRevision: 1 },
+              operationType: 'sale', payload: { ...invoiceToSave, id: invoiceId },
               baseRevision: 0, localRevision: 1
             });
             stores.operationReceipts.add({ operationId, operationType: 'sale', invoiceId, createdAt: new Date().toISOString() });

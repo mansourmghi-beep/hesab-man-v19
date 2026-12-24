@@ -1,17 +1,20 @@
 (function (root, factory) {
   let atomicApi = root && root.HesabManAtomicIndexedDB;
   let outboxApi = root && root.HesabManSyncOutbox;
+  let costApi = root && root.HesabManInventoryCost;
   if (typeof module === 'object' && module.exports) {
     atomicApi = require('./atomic-indexeddb.js');
     outboxApi = require('./sync-outbox-v21.js');
+    costApi = require('./inventory-cost-v21.js');
   }
-  const api = factory(atomicApi, outboxApi);
+  const api = factory(atomicApi, outboxApi, costApi);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.HesabManProductCommit = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi, costApi) {
   'use strict';
 
   const { runAtomic } = atomicApi || {};
+  const {getAverageCost,getInventoryValue,applyValueDelta}=costApi||{};
 
   function commitProductV21(db, product, existingId, operationId) {
     if (typeof runAtomic !== 'function') return Promise.reject(new Error('Atomic IndexedDB helper is unavailable'));
@@ -68,12 +71,15 @@
             if (!Number.isFinite(oldStock)) { receiptRequest.transaction.abort(); return; }
             const baseRevision = Number.isInteger(previous.syncRevision) ? previous.syncRevision : 0;
             const updated = { ...previous, ...product, id: existingId };
+            const oldCost=getAverageCost(previous),oldValue=getInventoryValue(previous),stockDelta=newStock-oldStock;
+            updated.stock=newStock;updated.inventoryValue=oldValue+(stockDelta>0?stockDelta*Number(product.buyPrice??previous.buyPrice??oldCost):stockDelta*oldCost);updated.averageCost=newStock>0?updated.inventoryValue/newStock:0;
             result.productId = existingId;
             writeMovement(existingId, newStock - oldStock, 'manual-adjustment', 'Stock changed from product edit form');
             queueProduct(updated, 'product-update', baseRevision);
           };
         } else {
           const newProduct = { ...product };
+          const openingCost=Number(product.buyPrice||0);newProduct.averageCost=openingCost;newProduct.inventoryValue=Math.max(0,Number(product.stock||0))*openingCost;
           delete newProduct.id;
           const addRequest = stores.products.add(newProduct);
           addRequest.onsuccess = () => {

@@ -719,7 +719,7 @@
         <div id="inventorySecretPanel"><p class="text-muted">این اطلاعات محرمانه است و با رمز چهاررقمی نمایش داده می‌شود.</p><button class="btn btn-primary btn-block" onclick="unlockInventoryValues()">نمایش ارزش انبار</button></div>
         <div id="inventorySecretValues" class="hidden">
           <div class="stats"><div class="stat-card"><div class="num" id="inventory-cost-value">۰</div><div class="label">ارزش موجودی به قیمت خرید</div></div><div class="stat-card"><div class="num" id="inventory-sale-value">۰</div><div class="label">ارزش موجودی به قیمت فروش</div></div><div class="stat-card"><div class="num" id="inventory-potential-profit">۰</div><div class="label">سود بالقوه موجودی</div></div></div>
-          <p class="text-muted text-sm mt-2">ارزش انبار در حال حاضر برآوردی است و از موجودی فعلی × قیمت خرید فعلی ثبت‌شده برای هر کالا به دست می‌آید؛ اگر قیمت خرید یک کالا در طول زمان تغییر کرده باشد، این عدد جایگزین بهای تمام‌شده دقیقِ هر سری خرید نیست.</p>
+          <p class="text-muted text-sm mt-2">ارزش انبار بر اساس میانگین موزون متحرک بهای خرید هر کالا محاسبه می‌شود. برای موجودی‌های قدیمی که سابقه لایه‌های خرید ندارند، قیمت خرید فعلی به‌عنوان مبنای افتتاحیه در نظر گرفته می‌شود.</p>
           <button class="btn btn-outline btn-sm mt-2" onclick="lockInventoryValues()">مخفی کردن</button>
         </div>
       </div>
@@ -797,6 +797,7 @@
 
   </div>
   <script src="src/core/atomic-indexeddb.js"></script>
+  <script src="src/core/inventory-cost-v21.js"></script>
   <script src="src/core/stock-ledger-migration.js"></script>
   <script src="src/core/sync-outbox-migration.js"></script>
   <script src="src/core/sync-outbox-v21.js"></script>
@@ -1140,7 +1141,7 @@
         toast(purchasePinEnabled?'قفل دستی خرید فعال شد':'قفل دستی خرید غیرفعال شد');
       });
     }
-        function unlockInventoryValues(){const reveal=()=>{document.getElementById('inventorySecretPanel').classList.add('hidden');document.getElementById('inventorySecretValues').classList.remove('hidden');const cost=products.reduce((sum,p)=>sum+Math.max(0,Number(p.stock||0))*Math.max(0,Number(p.buyPrice||0)),0);const sale=products.reduce((sum,p)=>sum+Math.max(0,Number(p.stock||0))*Math.max(0,Number(p.salePrice||0)),0);document.getElementById('inventory-cost-value').textContent=formatMoney(cost);document.getElementById('inventory-sale-value').textContent=formatMoney(sale);document.getElementById('inventory-potential-profit').textContent=formatMoney(sale-cost);};if(!purchasePinEnabled){reveal();return;}requirePrivacyPin('مشاهده ارزش مالی موجودی انبار',reveal);}
+        function unlockInventoryValues(){const reveal=()=>{document.getElementById('inventorySecretPanel').classList.add('hidden');document.getElementById('inventorySecretValues').classList.remove('hidden');const cost=products.reduce((sum,p)=>sum+Math.max(0,Number(p.inventoryValue??(Number(p.stock||0)*Number(p.averageCost??p.buyPrice??0)))),0);const sale=products.reduce((sum,p)=>sum+Math.max(0,Number(p.stock||0))*Math.max(0,Number(p.salePrice||0)),0);document.getElementById('inventory-cost-value').textContent=formatMoney(cost);document.getElementById('inventory-sale-value').textContent=formatMoney(sale);document.getElementById('inventory-potential-profit').textContent=formatMoney(sale-cost);};if(!purchasePinEnabled){reveal();return;}requirePrivacyPin('مشاهده ارزش مالی موجودی انبار',reveal);}
     function lockInventoryValues(){const panel=document.getElementById('inventorySecretPanel');const vals=document.getElementById('inventorySecretValues');if(panel&&vals){panel.classList.remove('hidden');vals.classList.add('hidden');}}
     function changePrivacyPin(){const current=getPrivacyPin();if(!current){requirePrivacyPin('برای تعیین رمز محرمانگی',()=>{});return;}requirePrivacyPin('برای تغییر رمز فعلی را وارد کنید',()=>{showModal(`<h3>تغییر رمز محرمانگی</h3><label>رمز جدید ۴ رقمی</label><input id="newPrivacyPin" type="password" inputmode="numeric" maxlength="4"><label>تکرار رمز جدید</label><input id="newPrivacyPinConfirm" type="password" inputmode="numeric" maxlength="4"><p id="newPrivacyPinError" class="auth-error"></p><button class="btn btn-primary btn-block" onclick="saveNewPrivacyPin()">ذخیره رمز جدید</button>`);});}
     function saveNewPrivacyPin(){const a=document.getElementById('newPrivacyPin').value,b=document.getElementById('newPrivacyPinConfirm').value,e=document.getElementById('newPrivacyPinError');if(!/^\d{4}$/.test(a)){e.textContent='رمز باید ۴ رقم باشد';return;}if(a!==b){e.textContent='دو رمز یکسان نیستند';return;}localStorage.setItem(PRIVACY_PIN_KEY,a);closeModal();toast('رمز محرمانگی تغییر کرد');}
@@ -1408,7 +1409,7 @@
       if (!p) return;
       const existing = saleCart.find(c => c.productId === pid);
       if (existing) existing.qty += 1;
-      else saleCart.push({ productId: pid, name: p.name, price: p.salePrice || 0, costPrice: p.buyPrice || 0, qty: 1 });
+      else saleCart.push({ productId: pid, name: p.name, price: p.salePrice || 0, costPrice: p.averageCost ?? p.buyPrice ?? 0, qty: 1 });
       updateSaleCartBar();
       toast(p.name + ' اضافه شد');
     }
@@ -2150,7 +2151,7 @@
     function invoiceKindLabel(type) { return ({sale:'فروش',purchase:'خرید',saleReturn:'برگشت از فروش',purchaseReturn:'برگشت از خرید'})[type] || type; }
     function invoiceProfit(inv) {
       if (inv.type !== 'sale') return 0;
-      const itemProfit=(inv.items||[]).reduce((sum,it) => sum + (Number(it.price||0)-Number(it.costPrice ?? products.find(p=>p.id===it.productId)?.buyPrice ?? 0))*Number(it.qty||0),0);
+      const itemProfit=(inv.items||[]).reduce((sum,it) => sum + (Number(it.price||0)-Number(it.costPrice ?? products.find(p=>Number(p.id)===Number(it.productId))?.averageCost ?? products.find(p=>Number(p.id)===Number(it.productId))?.buyPrice ?? 0))*Number(it.qty||0),0);
       return itemProfit - Number(inv.discountAmount||0);
     }
     function saleIsSettled(i) { return i.type !== 'sale' || Number(i.paidAmount||0) >= Number(i.total||0) - 0.0001; }
@@ -2652,7 +2653,7 @@
       if(!Number.isFinite(newDiscount)||newDiscount<0||newDiscount>newSubtotal)return toast('مبلغ تخفیف نمی‌تواند بیشتر از جمع فاکتور باشد');
       const isReturn=['saleReturn','purchaseReturn'].includes(inv.type);
       const partyId=isReturn?inv.partyId:(Number(document.getElementById('ei-party').value)||null);
-      const replacement={...inv,items:items.map(it=>({...it,name:invoiceItemDisplayName(it)})),subtotal:newSubtotal,discountAmount:newDiscount,total:newSubtotal-newDiscount,date:newDate,partyId,partyName:isReturn?inv.partyName:(parties.find(p=>Number(p.id)===Number(partyId))?.name||''),payMethod:inv.payMethod,note:document.getElementById('ei-note').value};
+      const replacement={...inv,items:items.map(it=>({...it,name:invoiceItemDisplayName(it),...(inv.type==='purchase'?{costPrice:Number(it.price)}:{})})),subtotal:newSubtotal,discountAmount:newDiscount,total:newSubtotal-newDiscount,date:newDate,partyId,partyName:isReturn?inv.partyName:(parties.find(p=>Number(p.id)===Number(partyId))?.name||''),payMethod:inv.payMethod,note:document.getElementById('ei-note').value};
       if(!isReturn&&document.getElementById('ei-payment-change')?.checked){
         const method=document.getElementById('ei-pay-method')?.value||'credit',entries=[];
         const makeDate=(v)=>{const n=parseJalaliDate(v);return n?Number(n):null;};

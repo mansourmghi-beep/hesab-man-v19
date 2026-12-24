@@ -269,3 +269,5 @@ test('sale check replacement remains pending and is not counted as received cash
  const checks=await all(db,'checks');assert.equal(checks.length,1);assert.equal(checks[0].number,'123');assert.equal(checks[0].paymentDocumentId,docs[0].id);
  db.close();
 });
+
+test('voiding a purchase reverses inventory value at its recorded cost',async()=>{const db=await open('life-void-purchase-value');await seed(db,'products',{id:1,stock:13,buyPrice:10,averageCost:10,inventoryValue:130});await seed(db,'invoices',{id:5,type:'purchase',items:[{productId:1,qty:3,price:8,costPrice:8}],total:24,paidAmount:0});await voidInvoiceV21(db,5,'life-void-purchase-value-op');const p=(await all(db,'products'))[0];assert.equal(p.stock,10);assert.equal(p.inventoryValue,106);assert.equal(p.averageCost,10.6);db.close();});

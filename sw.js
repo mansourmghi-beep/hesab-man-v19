@@ -1,8 +1,9 @@
-const CACHE = 'hesab-man-v46';
+const CACHE = 'hesab-man-v47';
 const ASSETS = [
   './',
   './index.html',
   './src/core/atomic-indexeddb.js',
+  './src/core/inventory-cost-v21.js',
   './src/core/stock-ledger-migration.js',
   './src/core/sync-outbox-migration.js',
   './src/core/sync-outbox-v21.js',
