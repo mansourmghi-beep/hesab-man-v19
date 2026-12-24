@@ -22,6 +22,7 @@ test('purchase invoice includes its linked cash/check documents only as details'
   assert.equal(result.purchaseGross,10000000);
   assert.equal(result.purchaseReturnTotal,1000000);
   assert.equal(result.netPurchases,9000000);
+  assert.equal(result.totalRed,9800000);
   assert.equal(result.independentSupplierPayments,300000);
   assert.equal(result.expenses,500000);
   assert.equal(result.linkedPaymentDetails.length,2);
