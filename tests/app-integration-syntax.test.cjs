@@ -27,11 +27,12 @@ test('application loads the shared storage modules before its main script', () =
   const lifecycle = html.indexOf('src/core/invoice-lifecycle-v21.js');
   const partyLedger = html.indexOf('src/core/party-ledger-v21.js');
   const financialLedger = html.indexOf('src/core/financial-ledger-v21.js');
+  const storeFinancialReport = html.indexOf('src/core/store-financial-report-v21.js');
   const checkCommit = html.indexOf('src/core/check-commit-v21.js');
   const recordCommit = html.indexOf('src/core/record-commit-v21.js');
   const partyCommit = html.indexOf('src/core/party-commit-v21.js');
   const inline = html.indexOf('<script>');
-  assert.ok(atomic >= 0 && migration > atomic && syncMigration > migration && syncOutbox > syncMigration && purchase > syncOutbox && product > purchase && sale > product && returns > sale && lifecycle > returns && partyLedger > lifecycle && financialLedger > partyLedger && checkCommit > financialLedger && recordCommit > checkCommit && partyCommit > recordCommit && inline > partyCommit);
+  assert.ok(atomic >= 0 && migration > atomic && syncMigration > migration && syncOutbox > syncMigration && purchase > syncOutbox && product > purchase && sale > product && returns > sale && lifecycle > returns && partyLedger > lifecycle && financialLedger > partyLedger && storeFinancialReport > financialLedger && checkCommit > storeFinancialReport && recordCommit > checkCommit && partyCommit > recordCommit && inline > partyCommit);
 });
 
 test('v21 app uses the v5 database and the service worker caches its modules', () => {
@@ -98,27 +99,23 @@ test('sale-return invoices remain editable but do not expose a void action and e
   assert.match(html,/onclick="editInvoice\(\$\{inv\.id\}\)">ویرایش فاکتور/);
 });
 
-test('store balance separates gross sales, sale returns, net sales, and actual cash receipts',()=>{
-  const html=fs.readFileSync('index.html','utf8');
-  assert.match(html,/const grossSalesInvoices=invoices\.filter\(i=>!i\.voided&&i\.type==='sale'/);
-  assert.match(html,/const salesReturns=invoices\.filter\(i=>!i\.voided&&i\.type==='saleReturn'/);
-  assert.match(html,/const salesInvoices=grossSalesInvoices-salesReturns/);
-  assert.match(html,/const settledSales=grossSettledSales-settledSalesReturns/);
-  const periodTotals = html.match(/function periodTotals\(start, end\) \{([\s\S]*?)\n    \}/)?.[1] || '';
-  assert.match(periodTotals,/!i\.voided/,'voided invoices must remain auditable but be excluded from operating sales and profit');
-  assert.match(periodTotals,/\['sale','saleReturn'\]\.includes\(i\.type\)/,'unpaid sales and their returns must be included by invoice date');
-  assert.doesNotMatch(periodTotals,/saleIsSettled/,'sales performance must not depend on payment settlement');
-  assert.match(html,/const refunds=paymentDocuments\.filter\(d=>d\.scope!=='personal'&&d\.kind==='invoiceRefund'&&!d\.voided/,'actual store refunds must remain separately counted while personal records stay isolated');
-  assert.ok(html.includes('${formatMoney(refunds)}</div><div class="label">استرداد واقعی وجه به مشتری</div>'),'actual refunds must be visible as a separate balance card');
-  assert.match(html,/فروش ناخالص فاکتورها/);
-  assert.match(html,/برگشت از فروش/);
-  assert.match(html,/فروش خالص پس از برگشت/);
-  assert.match(html,/خالص جریان پول/);
-  assert.match(html,/function isActualReceiptDocument/);
- assert.match(html,/قیمت خرید فعلی ثبت‌شده برای هر کالا/,'inventory value must be labeled as an estimate based on current buy price');
-  assert.match(html,/return status==='paid'\|\|status==='passed'/,'pending customer checks must not be treated as actual cash receipts');
-  assert.match(html,/const supplierChecksIssued=supplierPaymentDocs\.filter/,'supplier checks must be separated from cash and bank outflows');
-  assert.match(html,/سود \/ زیان پس از هزینه مغازه/);
+test('store financial report counts purchase invoices once and displays linked payment details without adding them twice',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ const report=fs.readFileSync('src/core/store-financial-report-v21.js','utf8');
+ assert.match(html,/id="reportTab-balance"[^>]*>گزارش مالی/);
+ assert.match(html,/مبلغ فروش خالص پس از برگشت/);
+ assert.match(html,/سود حاصل از همین فروش \(اطلاعی؛ داخل فروش\)/);
+ assert.match(html,/جزئیات چک‌ها و اسناد پرداختیِ داخل فاکتورهای خرید/);
+ assert.match(html,/مبالغ زیر در مبلغ فاکتور خرید منظور شده‌اند و دوباره به جمع قرمز اضافه نمی‌شوند/);
+ assert.match(html,/computeStoreFinancialReport/);
+ assert.match(report,/const purchaseGross=purchases\.reduce/);
+ assert.match(report,/const purchaseReturnTotal=purchaseReturns\.reduce/);
+ assert.match(report,/const netPurchases=purchaseGross-purchaseReturnTotal/);
+ assert.match(report,/const independentSupplierPayments=independentDocTotal\+standaloneCheckTotal/);
+ assert.match(report,/const net=Number\(sales\|\|0\)-netPurchases-expenses-independentSupplierPayments/);
+ assert.match(report,/sourceInvoiceId\)===Number\(invoice\.id\)/);
+ assert.match(report,/linkedPaymentDetails\.push/);
+ assert.doesNotMatch(html,/بیلان دخل‌وخرج/);
 });
 
 
