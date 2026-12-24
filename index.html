@@ -2392,6 +2392,7 @@
         '<div class="stat-card"><div class="num" style="color:var(--danger)">'+formatMoney(report.netPurchases)+'</div><div class="label">خرید خالص پس از برگشت</div></div>'+
         '<div class="stat-card"><div class="num" style="color:var(--danger)">'+formatMoney(report.expenses)+'</div><div class="label">هزینه‌های مغازه</div></div>'+
         '<div class="stat-card"><div class="num" style="color:var(--danger)">'+formatMoney(report.independentSupplierPayments)+'</div><div class="label">پرداخت‌های مستقل به تأمین‌کننده (خارج از فاکتور)</div></div>'+
+        '<div class="stat-card"><div class="num" style="color:var(--danger)">'+formatMoney(report.totalRed)+'</div><div class="label">جمع کل موارد قرمز (بدون دوباره‌شماری اسناد خرید)</div></div>'+
         '<div class="stat-card"><div class="num" style="color:'+(net>=0?'var(--success)':'var(--danger)')+'">'+formatMoney(net)+'</div><div class="label">نتیجه مالی '+label+' · فروش خالص − خرید خالص − هزینه‌ها − پرداخت مستقل</div></div>'+
         '</div><p class="text-muted text-sm mt-2">سود جداگانه نمایش داده شده و دوباره به فروش اضافه نشده است. چک و پرداخت متصل به فاکتور خرید نیز در مبلغ خرید منظور شده و در جمع قرمز دوباره شمرده نمی‌شود.</p>';
       const details=document.getElementById('storePurchasePaymentDetails');
