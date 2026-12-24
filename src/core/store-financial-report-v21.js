@@ -60,8 +60,9 @@
           checkNumber:invoice.checkNum||'',status:'legacy'});
       }
     }
-    const net=Number(sales||0)-netPurchases-expenses-independentSupplierPayments;
-    return {purchaseGross,purchaseReturnTotal,netPurchases,expenses,independentSupplierPayments,linkedPaymentDetails,net,purchaseInvoiceCount:purchases.length,purchaseReturnCount:purchaseReturns.length};
+    const totalRed=netPurchases+expenses+independentSupplierPayments;
+    const net=Number(sales||0)-totalRed;
+    return {purchaseGross,purchaseReturnTotal,netPurchases,expenses,independentSupplierPayments,totalRed,linkedPaymentDetails,net,purchaseInvoiceCount:purchases.length,purchaseReturnCount:purchaseReturns.length};
   }
   return {computeStoreFinancialReport};
 });
