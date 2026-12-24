@@ -816,6 +816,8 @@
   <script src="src/core/party-commit-v21.js"></script>
   <script src="src/core/backup-v21.js"></script>
   <script src="vendor/html5-qrcode-2.3.9.min.js"></script>
+<script src="vendor/JsBarcode.all.min.js"></script>
+<script src="vendor/qrcode.min.js"></script>
   <script>
     // ========== Local app access password ==========
     // Password verifier only; business records remain in the existing IndexedDB format.
@@ -1261,7 +1263,7 @@
       renderStockMovements();
       const q = (document.getElementById('productSearch')?.value || '').trim().toLowerCase();
       let list = products;
-      if (q) list = products.filter(p => p.name.toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q));
+      if (q) list = products.filter(p => p.name.toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q) || String(p.internalCode || '').toLowerCase().includes(q));
       const el = document.getElementById('productsList');
       if (!list.length) {
         el.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="icon">📦</div>کالایی ثبت نشده</div>';
@@ -1305,7 +1307,8 @@
       showModal(`
         <h3>${p ? 'ویرایش کالا' : 'کالای جدید'}</h3>
         <div class="form-row"><label>نام کالا</label><input id="p-name" value="${escapeCategoryHtml(p?.name || '')}" placeholder="مثال: مانتو مشکی" /></div>
-        <div class="form-row"><label>بارکد کالا (اختیاری)</label><div class="flex" style="gap:8px"><input id="p-barcode" inputmode="numeric" value="${escapeCategoryHtml(p?.barcode || '')}" placeholder="شماره بارکد" /><button class="btn btn-outline btn-sm" type="button" onclick="startBarcodeScan('product')">📷 اسکن</button></div><div class="text-muted text-sm">بارکد باید برای هر کالا یکتا باشد.</div></div>
+        <div class="form-row"><label>بارکد کارخانه‌ای (اختیاری)</label><div class="flex" style="gap:8px"><input id="p-barcode" inputmode="numeric" value="${escapeCategoryHtml(p?.barcode || '')}" placeholder="شماره بارکد روی کالا" /><button class="btn btn-outline btn-sm" type="button" onclick="startBarcodeScan('product')">📷 اسکن</button></div><div class="text-muted text-sm">این کد متعلق به سازنده است و با شناسه اختصاصی برنامه جدا نگهداری می‌شود.</div></div>
+        <div class="form-row"><label>شناسه اختصاصی حساب من ۲۱</label><input id="p-internal-code" value="${escapeCategoryHtml(p?.internalCode || '')}" placeholder="با زدن دکمه، خودکار ساخته می‌شود" readonly /><div class="flex" style="gap:8px"><button class="btn btn-outline btn-sm flex-1" type="button" onclick="generateProductInternalCode()">ساخت شناسه و بارکد</button><button class="btn btn-outline btn-sm flex-1" type="button" onclick="showProductLabelPreview()">نمایش برچسب</button></div><div id="product-label-preview" style="margin-top:10px;text-align:center" class="text-muted text-sm">${p?.internalCode ? 'در حال آماده‌سازی برچسب…' : 'برای تولید بارکد اختصاصی، دکمه ساخت را بزنید.'}</div><div class="text-muted text-sm">کد اختصاصی ثابت می‌ماند و با تغییر نام یا قیمت کالا عوض نمی‌شود. تولید و نمایش آن بدون اینترنت انجام می‌شود.</div></div>
         <div class="form-row"><label>دسته‌بندی (اختیاری) — همه دسته‌ها</label><select id="p-cat-select"><option value="">بدون دسته‌بندی</option>${categoryOptions}<option value="__new__">+ ثبت دسته‌بندی جدید</option></select><input id="p-cat-new" style="display:none;margin-top:6px" placeholder="نام دسته‌بندی جدید را بنویسید" /></div>
         <div class="form-row"><label>قیمت خرید (مخفی)</label><div class="flex" style="gap:8px"><input id="p-buy" type="password" inputmode="numeric" value="${p?.buyPrice || 0}" placeholder="••••••" readonly /><button class="btn btn-outline btn-sm" type="button" onclick="unlockProductBuyPrice()" aria-label="نمایش قیمت خرید"><span id="buy-eye-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span></button></div></div>
         <div class="form-row"><label>قیمت فروش</label><input id="p-sale" type="number" value="${p?.salePrice || ''}" placeholder="0" /></div>
@@ -1360,6 +1363,7 @@
       const data = {
         name,
         barcode,
+        internalCode: String(document.getElementById('p-internal-code')?.value || '').trim(),
         category: document.getElementById('p-cat-select').value === '__new__' ? document.getElementById('p-cat-new').value.trim() : document.getElementById('p-cat-select').value.trim(),
         buyPrice: Number(document.getElementById('p-buy').value) || 0,
         salePrice: Number(document.getElementById('p-sale').value) || 0,
@@ -1424,7 +1428,7 @@
           Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8,
           Html5QrcodeSupportedFormats.UPC_A, Html5QrcodeSupportedFormats.UPC_E,
           Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.CODE_39,
-          Html5QrcodeSupportedFormats.ITF
+          Html5QrcodeSupportedFormats.ITF, Html5QrcodeSupportedFormats.QR_CODE
         ];
         const scanner = new Html5Qrcode('barcode-scan-reader', { verbose:false, formatsToSupport:formats, useBarCodeDetectorIfSupported:false });
         barcodeScannerInstance = scanner;
@@ -1443,7 +1447,7 @@
               else toast('فرم کالا دیگر باز نیست');
               return;
             }
-            const product = products.find(p => String(p.barcode || '').trim() === value);
+            const product = products.find(p => String(p.barcode || '').trim() === value || String(p.internalCode || '').trim() === value);
             if (!product) {
               if (target === 'sale' || target === 'purchase') {
                 const input = document.getElementById(target + 'Search');
@@ -1476,11 +1480,44 @@
       }
     }
 
+
+    // ========== Offline product barcode / QR label generator ==========
+    function nextProductInternalCode(){
+      const used=new Set(products.map(p=>String(p.internalCode||'').trim()).filter(Boolean));
+      let max=0;products.forEach(p=>{const m=String(p.internalCode||'').match(/^HM(\\d{6,})$/);if(m)max=Math.max(max,Number(m[1]));});
+      let n=max+1,code='';do{code='HM'+String(n++).padStart(6,'0');}while(used.has(code));return code;
+    }
+    function generateProductInternalCode(){
+      const input=document.getElementById('p-internal-code');if(!input)return;
+      if(input.value.trim())return toast('این کالا قبلاً شناسه اختصاصی دارد؛ برای حفظ سوابق تغییر نمی‌کند');
+      input.value=nextProductInternalCode();showProductLabelPreview();toast('شناسه اختصاصی ساخته شد؛ برای ذخیره، کالا را ذخیره کنید');
+    }
+    function showProductLabelPreview(){
+      const code=String(document.getElementById('p-internal-code')?.value||'').trim(),box=document.getElementById('product-label-preview');if(!box)return;
+      if(!code){box.textContent='ابتدا شناسه اختصاصی را بسازید.';return;}
+      if(!window.JsBarcode||!window.QRCode){box.textContent='موتور تولید برچسب بارگذاری نشده است.';return;}
+      const linear=document.createElementNS('http://www.w3.org/2000/svg','svg');
+      try{JsBarcode(linear,code,{format:'CODE128',displayValue:true,font:'Arial',fontSize:15,height:58,margin:8,background:'#ffffff',lineColor:'#111111'});}catch(e){box.textContent='ساخت بارکد ممکن نشد: '+e.message;return;}
+      const qr=document.createElement('div');qr.style.cssText='display:inline-block;background:#fff;padding:8px;border:1px solid #d5dee8;border-radius:8px';
+      new QRCode(qr,{text:code,width:116,height:116,colorDark:'#111111',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});
+      const title=escapeCategoryHtml(document.getElementById('p-name')?.value.trim()||'کالای جدید');
+      box.innerHTML='<div style="border:1px solid var(--border);border-radius:12px;padding:12px;background:#fff;color:#111"><div style="font-weight:700;margin-bottom:8px">'+title+'</div><div id="generated-linear-barcode" style="max-width:100%;overflow:hidden"></div><div style="font-weight:700;margin:5px 0">'+code+'</div><div id="generated-qr-code" style="margin-top:8px"></div><div style="font-size:11px;color:#64748b;margin-top:6px">بارکد خطی و QR Code هر دو همین شناسه را دارند</div><button class="btn btn-outline btn-sm" type="button" style="margin-top:10px" onclick="printProductLabel()">چاپ برچسب</button></div>';
+      box.querySelector('#generated-linear-barcode').appendChild(linear);box.querySelector('#generated-qr-code').appendChild(qr);
+      window._hesabProductLabel={code,title,linearSvg:linear.outerHTML,qrText:code};
+    }
+    function printProductLabel(){
+      const data=window._hesabProductLabel;if(!data)return toast('ابتدا پیش‌نمایش برچسب را بسازید');
+      const qrHost=document.createElement('div');new QRCode(qrHost,{text:data.qrText,width:150,height:150,correctLevel:QRCode.CorrectLevel.M});
+      const qrNode=qrHost.querySelector('img')||qrHost.querySelector('canvas');const qrSrc=qrNode?(qrNode.tagName==='CANVAS'?qrNode.toDataURL('image/png'):qrNode.src):'';
+      const win=window.open('','_blank','width=520,height=640');if(!win)return toast('مرورگر اجازه بازشدن پنجره چاپ را نداد');
+      win.document.write('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>برچسب کالا</title><style>body{font-family:Arial,sans-serif;text-align:center;padding:18px;color:#111}.label{width:320px;margin:auto;border:1px solid #bbb;padding:14px}.label img{max-width:100%}@media print{body{padding:0}.label{border:0}}</style><div class="label"><h3>'+data.title+'</h3>'+data.linearSvg+'<h3>'+data.code+'</h3>'+(qrSrc?'<img src="'+qrSrc+'">':'')+'</div><script>window.onload=function(){setTimeout(function(){window.print()},250)};<\/script></html>');win.document.close();
+    }
+
     // ========== Sale Cart ==========
     function renderSaleProducts() {
       const q = (document.getElementById('saleSearch')?.value || '').trim().toLowerCase();
       let list = products;
-      if (q) list = products.filter(p => p.name.toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q));
+      if (q) list = products.filter(p => p.name.toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q) || String(p.internalCode || '').toLowerCase().includes(q));
       const el = document.getElementById('saleProducts');
       if (!list.length) {
         el.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="icon">📦</div>کالایی نیست</div>';
