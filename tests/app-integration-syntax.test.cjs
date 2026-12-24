@@ -293,3 +293,19 @@ test('offline camera barcode engine is bundled locally and cached for offline us
  assert.match(html,/facingMode:'environment'/);
  assert.doesNotMatch(html,/new BarcodeDetector/);
 });
+
+
+test('offline product labels generate stable internal Code 128 and QR identifiers',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
+ assert.ok(html.indexOf('vendor/JsBarcode.all.min.js')<html.indexOf('<script>'));
+ assert.ok(html.indexOf('vendor/qrcode.min.js')<html.indexOf('<script>'));
+ assert.match(html,/function nextProductInternalCode\(\)/);
+ assert.match(html,/function generateProductInternalCode\(\)/);
+ assert.match(html,/format:'CODE128'/);
+ assert.match(html,/new QRCode\(/);
+ assert.match(html,/internalCode: String\(document\.getElementById\('p-internal-code'\)/);
+ assert.match(html,/p\.internalCode/);
+ assert.match(html,/Html5QrcodeSupportedFormats\.QR_CODE/);
+ assert.match(sw,/hesab-man-v51/);
+ assert.ok(sw.includes('./vendor/JsBarcode.all.min.js')&&sw.includes('./vendor/qrcode.min.js'));
+});
