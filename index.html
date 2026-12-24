@@ -533,7 +533,7 @@
 
   <!-- Products -->
   <div class="page" id="page-products">
-    <input type="text" class="search-box" id="productSearch" placeholder="جستجوی کالا..." oninput="renderProducts()" />
+    <div class="flex" style="gap:8px"><input type="text" class="search-box" style="flex:1" id="productSearch" placeholder="جستجوی نام یا بارکد کالا..." oninput="renderProducts()" /><button class="btn btn-outline" onclick="startBarcodeScan('product-search')">📷 اسکن</button></div>
     <div class="flex mb-2"><button class="btn btn-primary flex-1" onclick="openProductModal()">+ کالای جدید</button><button class="btn btn-outline flex-1" onclick="openCategoryManager()">مدیریت دسته‌بندی‌ها</button></div>
     <details class="card mb-2">
       <summary style="cursor:pointer;font-weight:700;padding:4px 0">گردش انبار اخیر</summary>
@@ -544,7 +544,7 @@
 
   <!-- Sale -->
   <div class="page" id="page-sale">
-    <input type="text" class="search-box" id="saleSearch" placeholder="جستجوی کالا برای فروش..." oninput="renderSaleProducts()" />
+    <div class="flex" style="gap:8px"><input type="text" class="search-box" style="flex:1" id="saleSearch" placeholder="جستجوی نام یا بارکد کالا..." oninput="renderSaleProducts()" /><button class="btn btn-outline" onclick="startBarcodeScan('sale')">📷 اسکن</button></div>
     <div id="saleProducts" class="grid-products"></div>
     <div class="cart-bar" id="saleCartBar">
       <div>
@@ -560,7 +560,7 @@
     <div id="purchasePriceControl" class="card hidden" style="padding:10px;margin-bottom:10px"><button id="purchasePriceToggle" class="btn btn-outline btn-block" onclick="togglePurchasePrices()">مخفی کردن قیمت خرید</button></div>
     <div id="purchaseLockedPanel" class="card"><p class="text-muted">برای مشاهده قیمت‌های خرید، رمز چهاررقمی را وارد کنید.</p><button class="btn btn-primary btn-block" onclick="unlockPurchasePage()">نمایش قیمت‌های خرید</button></div>
     <div id="purchaseUnlockedPanel" class="hidden">
-      <input type="text" class="search-box" id="purchaseSearch" placeholder="جستجوی کالا برای خرید..." oninput="renderPurchaseProducts()" />
+      <div class="flex" style="gap:8px"><input type="text" class="search-box" style="flex:1" id="purchaseSearch" placeholder="جستجوی نام یا بارکد کالا..." oninput="renderPurchaseProducts()" /><button class="btn btn-outline" onclick="startBarcodeScan('purchase')">📷 اسکن</button></div>
       <div id="purchaseProducts" class="grid-products"></div>
     </div>
     <div class="cart-bar" id="purchaseCartBar">
@@ -1259,7 +1259,7 @@
       renderStockMovements();
       const q = (document.getElementById('productSearch')?.value || '').trim().toLowerCase();
       let list = products;
-      if (q) list = products.filter(p => p.name.toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q));
+      if (q) list = products.filter(p => p.name.toLowerCase().includes(q) || (p.category || '').toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q));
       const el = document.getElementById('productsList');
       if (!list.length) {
         el.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="icon">📦</div>کالایی ثبت نشده</div>';
@@ -1303,6 +1303,7 @@
       showModal(`
         <h3>${p ? 'ویرایش کالا' : 'کالای جدید'}</h3>
         <div class="form-row"><label>نام کالا</label><input id="p-name" value="${escapeCategoryHtml(p?.name || '')}" placeholder="مثال: مانتو مشکی" /></div>
+        <div class="form-row"><label>بارکد کالا (اختیاری)</label><div class="flex" style="gap:8px"><input id="p-barcode" inputmode="numeric" value="${escapeCategoryHtml(p?.barcode || '')}" placeholder="شماره بارکد" /><button class="btn btn-outline btn-sm" type="button" onclick="startBarcodeScan('product')">📷 اسکن</button></div><div class="text-muted text-sm">بارکد باید برای هر کالا یکتا باشد.</div></div>
         <div class="form-row"><label>دسته‌بندی (اختیاری) — همه دسته‌ها</label><select id="p-cat-select"><option value="">بدون دسته‌بندی</option>${categoryOptions}<option value="__new__">+ ثبت دسته‌بندی جدید</option></select><input id="p-cat-new" style="display:none;margin-top:6px" placeholder="نام دسته‌بندی جدید را بنویسید" /></div>
         <div class="form-row"><label>قیمت خرید (مخفی)</label><div class="flex" style="gap:8px"><input id="p-buy" type="password" inputmode="numeric" value="${p?.buyPrice || 0}" placeholder="••••••" readonly /><button class="btn btn-outline btn-sm" type="button" onclick="unlockProductBuyPrice()" aria-label="نمایش قیمت خرید"><span id="buy-eye-icon"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></span></button></div></div>
         <div class="form-row"><label>قیمت فروش</label><input id="p-sale" type="number" value="${p?.salePrice || ''}" placeholder="0" /></div>
@@ -1352,8 +1353,11 @@
       if (productSaveInProgress) return toast('کالا در حال ذخیره است');
       const name = document.getElementById('p-name').value.trim();
       if (!name) return toast('نام را وارد کنید');
+      const barcode = String(document.getElementById('p-barcode')?.value || '').trim();
+      if (barcode && products.some(p => String(p.barcode || '').trim() === barcode && Number(p.id) !== Number(id))) return toast('این بارکد قبلاً برای کالای دیگری ثبت شده است');
       const data = {
         name,
+        barcode,
         category: document.getElementById('p-cat-select').value === '__new__' ? document.getElementById('p-cat-new').value.trim() : document.getElementById('p-cat-select').value.trim(),
         buyPrice: Number(document.getElementById('p-buy').value) || 0,
         salePrice: Number(document.getElementById('p-sale').value) || 0,
@@ -1388,11 +1392,87 @@
       } catch(error) { console.error(error);toast('کالا حذف نشد؛ موجودی باید صفر باشد و سابقه فاکتور نداشته باشد'); }
     }
 
+
+    // ========== Offline camera barcode scanner ==========
+    let barcodeScannerStream = null;
+    let barcodeScannerFrame = null;
+    let barcodeScannerBusy = false;
+    function stopBarcodeScan() {
+      if (barcodeScannerFrame) cancelAnimationFrame(barcodeScannerFrame);
+      barcodeScannerFrame = null;
+      if (barcodeScannerStream) barcodeScannerStream.getTracks().forEach(track => track.stop());
+      barcodeScannerStream = null;
+      barcodeScannerBusy = false;
+      const video = document.getElementById('barcode-scan-video');
+      if (video) video.srcObject = null;
+    }
+    async function startBarcodeScan(target) {
+      if (!navigator.mediaDevices?.getUserMedia) return toast('دسترسی دوربین در این مرورگر ممکن نیست؛ سایت را با HTTPS باز کنید');
+      if (!('BarcodeDetector' in window)) return toast('اسکن خودکار بارکد در این نسخه مرورگر پشتیبانی نمی‌شود؛ شماره بارکد را دستی وارد یا جستجو کنید');
+      stopBarcodeScan();
+      showModal('<h3>اسکن بارکد کالا</h3><p class="text-muted text-sm">بارکد را داخل کادر نگه دارید. دوربین فقط هنگام باز بودن این پنجره فعال است.</p><video id="barcode-scan-video" playsinline muted autoplay style="width:100%;max-height:55vh;object-fit:contain;background:#111;border-radius:12px"></video><div id="barcode-scan-status" class="text-sm" style="margin:10px 0">در حال آماده‌سازی دوربین…</div><button class="btn btn-outline btn-block" onclick="stopBarcodeScan();closeModal()">بستن دوربین</button>');
+      try {
+        const video = document.getElementById('barcode-scan-video');
+        const status = document.getElementById('barcode-scan-status');
+        const supported = await BarcodeDetector.getSupportedFormats();
+        const formats = ['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'].filter(x => supported.includes(x));
+        if (!formats.length) throw new Error('فرمت بارکد پشتیبانی‌شده‌ای در مرورگر پیدا نشد');
+        const detector = new BarcodeDetector({formats});
+        barcodeScannerStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+        video.srcObject = barcodeScannerStream;
+        await video.play();
+        status.textContent = 'دوربین فعال است؛ بارکد را مقابل دوربین بگیرید';
+        const canvas = document.createElement('canvas'), context = canvas.getContext('2d',{willReadFrequently:true});
+        const scan = async () => {
+          if (!barcodeScannerStream || barcodeScannerBusy) return;
+          if (video.readyState >= 2 && video.videoWidth) {
+            barcodeScannerBusy = true;
+            try {
+              canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+              context.drawImage(video,0,0,canvas.width,canvas.height);
+              const codes=await detector.detect(canvas);
+              const value=String(codes[0]?.rawValue||'').trim();
+              if(value) {
+                stopBarcodeScan();
+                if(target==='product') {
+                  const input=document.getElementById('p-barcode');
+                  if(input){input.value=value;toast('بارکد خوانده شد؛ برای ثبت، کالا را ذخیره کنید');}
+                  else toast('فرم کالا دیگر باز نیست');
+                } else {
+                  const product=products.find(p=>String(p.barcode||'').trim()===value);
+                  if(!product) {
+                    if(target==='sale'||target==='purchase') {
+                      const input=document.getElementById(target+'Search');
+                      if(input){input.value=value;target==='sale'?renderSaleProducts():renderPurchaseProducts();}
+                      toast('این بارکد به کالایی متصل نیست؛ ابتدا بارکد را در مشخصات کالا ثبت کنید');
+                    } else {const input=document.getElementById('productSearch');if(input){input.value=value;renderProducts();}toast('کالایی با این بارکد پیدا نشد');}
+                  } else if(target==='sale') addToSaleCart(product.id);
+                  else if(target==='purchase') addToPurchaseCart(product.id);
+                  else {const input=document.getElementById('productSearch');if(input){input.value=value;renderProducts();}openProductModal(product.id);}
+                  if(target==='sale'||target==='purchase') {const input=document.getElementById(target+'Search');if(input)input.value='';}
+                }
+                return;
+              }
+            } catch(error) { console.warn('Barcode detection frame failed',error); }
+            finally { barcodeScannerBusy=false; }
+          }
+          if(barcodeScannerStream) barcodeScannerFrame=requestAnimationFrame(scan);
+        };
+        scan();
+      } catch(error) {
+        stopBarcodeScan();
+        const message=error?.name==='NotAllowedError'?'اجازه دسترسی به دوربین داده نشد':error?.message||'راه‌اندازی دوربین ناموفق بود';
+        const status=document.getElementById('barcode-scan-status');
+        if(status) status.textContent=message;
+        else toast(message);
+      }
+    }
+
     // ========== Sale Cart ==========
     function renderSaleProducts() {
       const q = (document.getElementById('saleSearch')?.value || '').trim().toLowerCase();
       let list = products;
-      if (q) list = products.filter(p => p.name.toLowerCase().includes(q));
+      if (q) list = products.filter(p => p.name.toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q));
       const el = document.getElementById('saleProducts');
       if (!list.length) {
         el.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="icon">📦</div>کالایی نیست</div>';
@@ -1557,7 +1637,7 @@
     function renderPurchaseProducts() {
       const q = (document.getElementById('purchaseSearch')?.value || '').trim().toLowerCase();
       let list = products;
-      if (q) list = products.filter(p => p.name.toLowerCase().includes(q));
+      if (q) list = products.filter(p => p.name.toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q));
       const el = document.getElementById('purchaseProducts');
       if (!list.length) {
         el.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="icon">📦</div>کالایی نیست. اول کالا تعریف کنید</div>';
