@@ -19,8 +19,7 @@
     const expenses=storeExpenses.filter(x=>inPeriod(x.date,start,end)).reduce((sum,x)=>sum+Number(x.amount||0),0);
     const activeSupplierDocs=paymentDocuments.filter(d=>
       !d.voided&&d.scope!=='personal'&&
-      ((d.kind==='partyPayment'&&d.direction==='pay')||d.direction==='pay'||d.invoiceType==='purchase')&&
-      !(d.sourceInvoiceId!=null&&d.sourceInvoiceType==='purchase'&&!d.invoiceId&&activePurchases.some(i=>Number(i.id)===Number(d.sourceInvoiceId)))
+      ((d.kind==='partyPayment'&&d.direction==='pay')||d.direction==='pay'||d.invoiceType==='purchase')
     );
     const independentDocs=activeSupplierDocs.filter(d=>d.invoiceId==null&&d.sourceInvoiceId==null&&inPeriod(d.date,start,end));
     const independentDocTotal=independentDocs.filter(d=>{
