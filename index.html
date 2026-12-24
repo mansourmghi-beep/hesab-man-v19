@@ -1405,19 +1405,31 @@
     // ========== Offline camera barcode scanner (vendored html5-qrcode) ==========
     let barcodeScannerInstance = null;
     let barcodeScannerStarting = false;
+    let barcodeScannerStartPromise = null;
+    let barcodeScannerStopRequested = false;
     let barcodeScannerHandled = false;
     async function stopBarcodeScan() {
       const scanner = barcodeScannerInstance;
-      barcodeScannerInstance = null;
-      barcodeScannerStarting = false;
+      barcodeScannerStopRequested = true;
+      if (barcodeScannerStartPromise) {
+        try { await barcodeScannerStartPromise; } catch (_) {}
+        barcodeScannerStartPromise = null;
+      }
       if (scanner) {
         try {
           const state = scanner.getState();
-          if (state === 2) await scanner.stop();
+          if (state === 2 || state === 3) await scanner.stop();
         } catch (error) { console.warn('Barcode scanner stop:', error); }
         try { scanner.clear(); } catch (_) {}
       }
+      if (barcodeScannerInstance === scanner) barcodeScannerInstance = null;
+      barcodeScannerStarting = false;
+      barcodeScannerStopRequested = false;
       barcodeScannerHandled = false;
+    }
+    async function closeBarcodeScanner() {
+      await stopBarcodeScan();
+      closeModal();
     }
     async function startBarcodeScan(target) {
       if (!window.Html5Qrcode || !window.Html5QrcodeSupportedFormats) return toast('موتور اسکن آفلاین بارگذاری نشده؛ لطفاً برنامه را به‌روزرسانی کنید');
@@ -1425,7 +1437,7 @@
       await stopBarcodeScan();
       barcodeScannerHandled = false;
       barcodeScannerStarting = true;
-      showModal('<h3>اسکن بارکد کالا</h3><p class="text-muted text-sm">بارکد را مقابل دوربین پشت گوشی نگه دارید. برای اسکن نیازی به اینترنت نیست.</p><div id="barcode-scan-reader" style="width:100%;min-height:240px;background:#111;border-radius:12px;overflow:hidden"></div><div id="barcode-scan-status" class="text-sm" style="margin:10px 0">در حال آماده‌سازی دوربین…</div><button class="btn btn-outline btn-block" onclick="stopBarcodeScan();closeModal()">بستن دوربین</button>');
+      showModal('<h3>اسکن بارکد کالا</h3><p class="text-muted text-sm">بارکد را مقابل دوربین پشت گوشی نگه دارید. برای اسکن نیازی به اینترنت نیست.</p><div id="barcode-scan-reader" style="width:100%;min-height:240px;background:#111;border-radius:12px;overflow:hidden"></div><div id="barcode-scan-status" class="text-sm" style="margin:10px 0">در حال آماده‌سازی دوربین…</div><button class="btn btn-outline btn-block" onclick="closeBarcodeScanner()">بستن دوربین</button>');
       try {
         const formats = [
           Html5QrcodeSupportedFormats.EAN_13, Html5QrcodeSupportedFormats.EAN_8,
@@ -1435,7 +1447,7 @@
         ];
         const scanner = new Html5Qrcode('barcode-scan-reader', { verbose:false, formatsToSupport:formats, useBarCodeDetectorIfSupported:false });
         barcodeScannerInstance = scanner;
-        await scanner.start(
+        barcodeScannerStartPromise = scanner.start(
           { facingMode:'environment' },
           { fps:10, aspectRatio:1.777, disableFlip:false },
           async decodedText => {
@@ -1470,10 +1482,17 @@
           },
           errorMessage => { /* no decode in this frame; keep scanning */ }
         );
+        await barcodeScannerStartPromise;
+        barcodeScannerStartPromise = null;
+        if (barcodeScannerStopRequested || barcodeScannerInstance !== scanner) {
+          await stopBarcodeScan();
+          return;
+        }
         barcodeScannerStarting = false;
         const status = document.getElementById('barcode-scan-status');
         if (status) status.textContent = 'دوربین فعال است؛ بارکد را مقابل دوربین بگیرید';
       } catch (error) {
+        barcodeScannerStartPromise = null;
         barcodeScannerStarting = false;
         await stopBarcodeScan();
         const message = error?.name === 'NotAllowedError' ? 'اجازه دسترسی به دوربین داده نشد' : error?.message || 'راه‌اندازی دوربین ناموفق بود';
@@ -1513,7 +1532,7 @@
       const qrHost=document.createElement('div');new QRCode(qrHost,{text:data.qrText,width:150,height:150,correctLevel:QRCode.CorrectLevel.M});
       const qrNode=qrHost.querySelector('img')||qrHost.querySelector('canvas');const qrSrc=qrNode?(qrNode.tagName==='CANVAS'?qrNode.toDataURL('image/png'):qrNode.src):'';
       const win=window.open('','_blank','width=520,height=640');if(!win)return toast('مرورگر اجازه بازشدن پنجره چاپ را نداد');
-      win.document.write('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>برچسب کالا</title><style>body{font-family:Arial,sans-serif;text-align:center;padding:18px;color:#111}.label{width:320px;margin:auto;border:1px solid #bbb;padding:14px}.label img{max-width:100%}@media print{body{padding:0}.label{border:0}}</style><div class="label"><h3>'+data.title+'</h3>'+data.linearSvg+'<h3>'+data.code+'</h3>'+(qrSrc?'<img src="'+qrSrc+'">':'')+'</div><script>window.onload=function(){setTimeout(function(){window.print()},250)};<\/script></html>');win.document.close();
+      win.document.write('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>برچسب کالا</title><style>body{font-family:Arial,sans-serif;text-align:center;padding:18px;color:#111}.return-bar{position:sticky;top:0;display:block;margin:0 auto 16px;padding:12px 20px;border:0;border-radius:10px;background:#1f6feb;color:#fff;font-size:16px;font-weight:700}.label{width:320px;max-width:100%;margin:auto;border:1px solid #bbb;padding:14px;box-sizing:border-box}.label img{max-width:100%}@media print{body{padding:0}.return-bar{display:none}.label{border:0}}</style><button class="return-bar" onclick="window.close();setTimeout(function(){if(!window.closed)history.back()},200)">بازگشت به برنامه / بستن صفحه</button><div class="label"><h3>'+data.title+'</h3>'+data.linearSvg+'<h3>'+data.code+'</h3>'+(qrSrc?'<img src="'+qrSrc+'">':'')+'</div><script>window.onload=function(){setTimeout(function(){window.print()},250)};<\\/script></html>');win.document.close();
     }
 
     // ========== Sale Cart ==========
