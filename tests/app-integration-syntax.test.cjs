@@ -278,3 +278,18 @@ test('moving average combines old and new purchases and keeps historical sale co
  const soldCost=p.averageCost;p.stock--;c.applyValueDelta(p,-soldCost);assert.ok(Math.abs(p.inventoryValue-(112500000-soldCost))<1e-6);
  p.stock++;c.applyValueDelta(p,soldCost);assert.equal(p.inventoryValue,112500000);
 });
+
+
+test('offline camera barcode engine is bundled locally and cached for offline use',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ const sw=fs.readFileSync('sw.js','utf8');
+ const engine=html.indexOf('vendor/html5-qrcode-2.3.9.min.js');
+ const main=html.indexOf('<script>');
+ assert.ok(engine>=0&&engine<main,'scanner engine must load before the application script');
+ assert.match(sw,/hesab-man-v50/);
+ assert.match(sw,/vendor\\/html5-qrcode-2\\.3\\.9\\.min\\.js/);
+ assert.match(html,/new Html5Qrcode\\('barcode-scan-reader'/);
+ assert.match(html,/formatsToSupport:formats/);
+ assert.match(html,/facingMode:'environment'/);
+ assert.doesNotMatch(html,/new BarcodeDetector/);
+});
