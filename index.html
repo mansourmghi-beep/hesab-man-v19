@@ -1327,6 +1327,7 @@
         newCategoryInput.style.display = isNew ? 'block' : 'none';
         if (isNew) newCategoryInput.focus();
       });
+      if (p?.internalCode) showProductLabelPreview();
     }
 
     function openCategoryManager(){
@@ -1360,10 +1361,12 @@
       if (!name) return toast('نام را وارد کنید');
       const barcode = String(document.getElementById('p-barcode')?.value || '').trim();
       if (barcode && products.some(p => String(p.barcode || '').trim() === barcode && Number(p.id) !== Number(id))) return toast('این بارکد قبلاً برای کالای دیگری ثبت شده است');
+      const internalCode = String(document.getElementById('p-internal-code')?.value || '').trim();
+      if (internalCode && products.some(p => String(p.internalCode || '').trim() === internalCode && Number(p.id) !== Number(id))) return toast('این شناسه اختصاصی قبلاً برای کالای دیگری ثبت شده است');
       const data = {
         name,
         barcode,
-        internalCode: String(document.getElementById('p-internal-code')?.value || '').trim(),
+        internalCode,
         category: document.getElementById('p-cat-select').value === '__new__' ? document.getElementById('p-cat-new').value.trim() : document.getElementById('p-cat-select').value.trim(),
         buyPrice: Number(document.getElementById('p-buy').value) || 0,
         salePrice: Number(document.getElementById('p-sale').value) || 0,
@@ -1682,7 +1685,7 @@
     function renderPurchaseProducts() {
       const q = (document.getElementById('purchaseSearch')?.value || '').trim().toLowerCase();
       let list = products;
-      if (q) list = products.filter(p => p.name.toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q));
+      if (q) list = products.filter(p => p.name.toLowerCase().includes(q) || String(p.barcode || '').toLowerCase().includes(q) || String(p.internalCode || '').toLowerCase().includes(q));
       const el = document.getElementById('purchaseProducts');
       if (!list.length) {
         el.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="icon">📦</div>کالایی نیست. اول کالا تعریف کنید</div>';
