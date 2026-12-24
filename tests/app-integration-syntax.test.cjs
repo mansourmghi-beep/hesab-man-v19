@@ -303,7 +303,7 @@ test('offline product labels generate stable internal Code 128 and QR identifier
  assert.match(html,/function generateProductInternalCode\(\)/);
  assert.match(html,/format:'CODE128'/);
  assert.match(html,/new QRCode\(/);
- assert.match(html,/internalCode: String\(document\.getElementById\('p-internal-code'\)/);
+ assert.match(html,/const internalCode = String\\(document\\.getElementById\\('p-internal-code'\\)/);
  assert.match(html,/p\.internalCode/);
  assert.match(html,/Html5QrcodeSupportedFormats\.QR_CODE/);
  assert.match(sw,/hesab-man-v51/);
