@@ -24,7 +24,8 @@
     if (!operationId) return Promise.reject(new TypeError('A stable operation ID is required'));
 
     if(!getAverageCost||!getInventoryValue||!applyValueDelta)return Promise.reject(new Error('Inventory cost helper unavailable'));
-    const groupedCost = new Map();
+    const groupedCost = new Map();    const grouped = new Map();
+
     for (const line of invoice.items) {
       const productId = line && line.productId;
       const qty = Number(line && line.qty);

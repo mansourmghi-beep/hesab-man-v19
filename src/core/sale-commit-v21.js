@@ -20,7 +20,8 @@
     if (!invoice || invoice.type !== 'sale') return Promise.reject(new TypeError('A sale invoice is required'));
     if (!Array.isArray(invoice.items) || invoice.items.length === 0) return Promise.reject(new Error('Sale invoice has no items'));
     if (!operationId) return Promise.reject(new TypeError('A stable operation ID is required'));
-    if(!getAverageCost||!getInventoryValue||!applyValueDelta)return Promise.reject(new Error('Inventory cost helper unavailable'));
+    if(!getAverageCost||!getInventoryValue||!applyValueDelta)return Promise.reject(new Error('Inventory cost helper unavailable'));    const grouped = new Map();
+
     for (const line of invoice.items) {
       const productId = line && line.productId, qty = Number(line && line.qty);
       if (productId === undefined || productId === null || !Number.isFinite(qty) || qty <= 0) return Promise.reject(new Error('Sale invoice contains an invalid product or quantity'));
