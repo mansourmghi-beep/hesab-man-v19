@@ -288,7 +288,7 @@ test('offline camera barcode engine is bundled locally and cached for offline us
  assert.ok(engine>=0&&engine<main,'scanner engine must load before the application script');
  assert.match(sw,/hesab-man-v50/);
  assert.match(sw,/vendor\\/html5-qrcode-2\\.3\\.9\\.min\\.js/);
- assert.match(html,/new Html5Qrcode\\('barcode-scan-reader'/);
+ assert.ok(html.includes("new Html5Qrcode('barcode-scan-reader'"));
  assert.match(html,/formatsToSupport:formats/);
  assert.match(html,/facingMode:'environment'/);
  assert.doesNotMatch(html,/new BarcodeDetector/);
