@@ -711,7 +711,7 @@
     <div class="flex" style="flex-wrap:wrap;gap:8px;margin:12px 0">
       <button class="btn btn-primary flex-1" id="reportTab-ledger" onclick="setReportTab('ledger')">گردش حساب اشخاص</button>
       <button class="btn btn-outline flex-1" id="reportTab-inventory" onclick="setReportTab('inventory')">ارزش انبار</button>
-      <button class="btn btn-outline flex-1" id="reportTab-balance" onclick="setReportTab('balance')">بیلان دخل‌وخرج</button>
+      <button class="btn btn-outline flex-1" id="reportTab-balance" onclick="setReportTab('balance')">گزارش مالی</button>
     </div>
     <div id="reportInventoryPanel" class="hidden">
       <div class="card">
@@ -734,14 +734,16 @@
     </div>
     <div id="reportBalancePanel" class="hidden">
       <div class="card">
-        <div class="section-title" style="margin-top:0">بیلان دخل‌وخرج مغازه</div>
-        <p class="text-muted text-sm">فروش بر اساس تاریخ فاکتور و مستقل از تسویه محاسبه می‌شود. چک‌های دریافتی تا زمان پاس‌شدن، پول وصول‌شده نیستند؛ چک تحویلی به تأمین‌کننده نیز جدا از خروج نقدی/بانکی نمایش داده می‌شود. ارزش کالاهای باقی‌مانده در انبار را در تب «ارزش انبار» ببین.</p>
+        <div class="section-title" style="margin-top:0">گزارش مالی مغازه</div>
+        <p class="text-muted text-sm">فروش و سود بر اساس تاریخ فاکتور محاسبه می‌شوند. سود داخل مبلغ فروش است و فقط برای اطلاع جدا نمایش داده می‌شود؛ به فروش اضافه نمی‌شود. مبلغ فاکتور خرید فقط یک‌بار در جمع قرمز حساب می‌شود؛ چک‌ها و اسناد پرداختیِ وصل به همان فاکتور فقط به‌عنوان جزئیات نمایش داده می‌شوند.</p>
         <div class="flex" style="flex-wrap:wrap;gap:8px;margin-bottom:10px">
-          <button class="btn btn-outline flex-1" onclick="renderStoreBalance('day')">امروز</button><button class="btn btn-outline flex-1" onclick="renderStoreBalance('week')">این هفته</button><button class="btn btn-outline flex-1" onclick="renderStoreBalance('month')">این ماه</button><button class="btn btn-outline flex-1" onclick="renderStoreBalance('year')">این سال</button>
-        </div><div id="storeBalanceSummary"></div>
+          <button class="btn btn-outline flex-1" onclick="renderStoreBalance('day')">روزانه</button><button class="btn btn-outline flex-1" onclick="renderStoreBalance('week')">هفتگی</button><button class="btn btn-outline flex-1" onclick="renderStoreBalance('month')">ماهانه</button><button class="btn btn-outline flex-1" onclick="renderStoreBalance('year')">سالانه</button>
+        </div>
+        <div id="storeBalanceSummary"></div>
         <button class="btn btn-primary btn-block mt-2" onclick="openStoreExpenseModal()">+ ثبت هزینه مغازه</button>
       </div>
-      <div class="card"><div class="section-title" style="margin-top:0">هزینه‌های ثبت‌شده</div><div id="storeExpensesList"></div></div>
+      <div class="card"><div class="section-title" style="margin-top:0">جزئیات چک‌ها و اسناد پرداختیِ داخل فاکتورهای خرید</div><p class="text-muted text-sm">مبالغ زیر در مبلغ فاکتور خرید منظور شده‌اند و دوباره به جمع قرمز اضافه نمی‌شوند.</p><div id="storePurchasePaymentDetails"></div></div>
+      <div class="card"><div class="section-title" style="margin-top:0">هزینه‌های ثبت‌شده مغازه</div><div id="storeExpensesList"></div></div>
     </div>
   </div>
 
@@ -808,6 +810,7 @@
   <script src="src/core/invoice-lifecycle-v21.js"></script>
   <script src="src/core/party-ledger-v21.js"></script>
   <script src="src/core/financial-ledger-v21.js"></script>
+  <script src="src/core/store-financial-report-v21.js"></script>
   <script src="src/core/check-commit-v21.js"></script>
   <script src="src/core/record-commit-v21.js"></script>
   <script src="src/core/party-commit-v21.js"></script>
@@ -2371,45 +2374,39 @@
       return true;
     }
     function renderStoreBalance(period='day'){
-      activeBalancePeriod=period; const b=storePeriodBounds(period);
-      const receipts=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&isActualReceiptDocument(d)).reduce((a,d)=>a+Number(d.amount||0),0);
-      const supplierPaymentDocs=paymentDocuments.filter(d=>!d.voided&&d.scope!=='personal'&&!isLegacyVoidedPurchasePayment(d)&&dateInPeriod(d.date,b)&&((d.kind==='partyPayment'&&d.direction==='pay')||d.invoiceType==='purchase'));
-      const supplierPayments=supplierPaymentDocs.filter(d=>d.method!=='check'&&d.checkId==null).reduce((a,d)=>a+Number(d.amount||0),0);
-      const supplierChecksIssued=supplierPaymentDocs.filter(d=>(d.method==='check'||d.checkId!=null)&&(checks.find(c=>Number(c.id)===Number(d.checkId))?.status||d.checkStatus)!=='returned').reduce((a,d)=>a+Number(d.amount||0),0);
-      const expenses=storeExpenses.filter(x=>dateInPeriod(x.date,b)).reduce((a,x)=>a+Number(x.amount||0),0);
-      const grossSalesInvoices=invoices.filter(i=>!i.voided&&i.type==='sale'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
-      const salesReturns=invoices.filter(i=>!i.voided&&i.type==='saleReturn'&&dateInPeriod(i.date,b)).reduce((a,i)=>a+Number(i.total||0),0);
-      const salesInvoices=grossSalesInvoices-salesReturns;
-      const oldCollections=paymentDocuments.filter(d=>dateInPeriod(d.date,b)&&isActualReceiptDocument(d)&&((d.kind==='partyPayment'&&d.direction==='receive')||(d.invoiceType==='sale'&&invoices.some(i=>Number(i.id)===Number(d.invoiceId)&&Number(i.date||0)<b.start)))).reduce((a,d)=>a+Number(d.amount||0),0);
-      const grossSettledSales=invoices.filter(i=>!i.voided&&i.type==='sale'&&saleIsSettled(i)&&dateInPeriod(saleSettlementTimestamp(i),b)).reduce((a,i)=>a+Number(i.total||0),0);
-      const settledSalesReturns=invoices.filter(i=>{const original=invoices.find(x=>Number(x.id)===Number(i.originalInvoiceId));return !i.voided&&i.type==='saleReturn'&&dateInPeriod(i.date,b)&&original&&!original.voided&&original.type==='sale'&&saleIsSettled(original);}).reduce((a,i)=>a+Number(i.total||0),0);
-      const settledSales=grossSettledSales-settledSalesReturns;
-      const refunds=paymentDocuments.filter(d=>d.scope!=='personal'&&d.kind==='invoiceRefund'&&!d.voided&&d.direction!=='receive'&&dateInPeriod(d.date,b)).reduce((a,d)=>a+Number(d.amount||0),0);
-      const net=receipts-supplierPayments-expenses-refunds;
+      activeBalancePeriod=period;
+      const b=storePeriodBounds(period);
       const performance=periodTotals(b.start,b.end);
-      const operatingAfterExpenses=performance.profit-expenses;
+      const report=window.HesabManStoreFinancialReport.computeStoreFinancialReport({
+        invoices:invoices,paymentDocuments:paymentDocuments,checks:checks,storeExpenses:storeExpenses,
+        sales:performance.sales,start:b.start,end:b.end
+      });
+      const net=report.net;
       const label={day:'امروز',week:'این هفته',month:'این ماه',year:'این سال'}[period];
       const summary=document.getElementById('storeBalanceSummary');
-      if(summary)summary.innerHTML=`<div class="stats">
-        <div class="stat-card"><div class="num">${formatMoney(grossSalesInvoices)}</div><div class="label">فروش ناخالص فاکتورها</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(salesReturns)}</div><div class="label">برگشت از فروش</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(salesInvoices)}</div><div class="label">فروش خالص پس از برگشت</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(performance.profit)}</div><div class="label">سود ناخالص پس از بهای کالای فروخته‌شده</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(expenses)}</div><div class="label">هزینه‌های ثبت‌شده مغازه</div></div>
-        <div class="stat-card"><div class="num" style="color:${operatingAfterExpenses>=0?'var(--success)':'var(--danger)'}">${formatMoney(operatingAfterExpenses)}</div><div class="label">سود / زیان پس از هزینه مغازه</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(grossSettledSales)}</div><div class="label">فروش ناخالص تسویه‌شده</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(settledSalesReturns)}</div><div class="label">برگشت از فروشِ فاکتورهای تسویه‌شده</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(settledSales)}</div><div class="label">فروش خالص تسویه‌شده</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(receipts)}</div><div class="label">دریافتی واقعی و چک‌های وصول‌شده</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(refunds)}</div><div class="label">استرداد واقعی وجه به مشتری</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(oldCollections)}</div><div class="label">وصول طلب فاکتورهای قبل از بازه</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(supplierPayments)}</div><div class="label">پرداخت نقدی / بانکی بابت خرید</div></div>
-        <div class="stat-card"><div class="num">${formatMoney(supplierChecksIssued)}</div><div class="label">چک‌های تحویلی به تأمین‌کننده (تعهد پرداخت)</div></div>
-        <div class="stat-card"><div class="num" style="color:${net>=0?'var(--success)':'var(--danger)'}">${formatMoney(net)}</div><div class="label">خالص جریان پول ${label} (دریافت واقعی − پرداخت خرید − هزینه − استرداد)</div></div>
-      </div>`;
+      if(summary)summary.innerHTML='<div class="stats">'+
+        '<div class="stat-card"><div class="num" style="color:var(--success)">'+formatMoney(performance.sales)+'</div><div class="label">مبلغ فروش خالص پس از برگشت</div></div>'+
+        '<div class="stat-card"><div class="num" style="color:var(--success)">'+formatMoney(performance.profit)+'</div><div class="label">سود حاصل از همین فروش (اطلاعی؛ داخل فروش)</div></div>'+
+        '<div class="stat-card"><div class="num" style="color:var(--danger)">'+formatMoney(report.purchaseGross)+'</div><div class="label">فاکتورهای خرید</div></div>'+
+        '<div class="stat-card"><div class="num" style="color:var(--success)">'+formatMoney(report.purchaseReturnTotal)+'</div><div class="label">کسر برگشت از خرید</div></div>'+
+        '<div class="stat-card"><div class="num" style="color:var(--danger)">'+formatMoney(report.netPurchases)+'</div><div class="label">خرید خالص پس از برگشت</div></div>'+
+        '<div class="stat-card"><div class="num" style="color:var(--danger)">'+formatMoney(report.expenses)+'</div><div class="label">هزینه‌های مغازه</div></div>'+
+        '<div class="stat-card"><div class="num" style="color:var(--danger)">'+formatMoney(report.independentSupplierPayments)+'</div><div class="label">پرداخت‌های مستقل به تأمین‌کننده (خارج از فاکتور)</div></div>'+
+        '<div class="stat-card"><div class="num" style="color:'+(net>=0?'var(--success)':'var(--danger)')+'">'+formatMoney(net)+'</div><div class="label">نتیجه مالی '+label+' · فروش خالص − خرید خالص − هزینه‌ها − پرداخت مستقل</div></div>'+
+        '</div><p class="text-muted text-sm mt-2">سود جداگانه نمایش داده شده و دوباره به فروش اضافه نشده است. چک و پرداخت متصل به فاکتور خرید نیز در مبلغ خرید منظور شده و در جمع قرمز دوباره شمرده نمی‌شود.</p>';
+      const details=document.getElementById('storePurchasePaymentDetails');
+      if(details){
+        const methodName=m=>({cash:'نقدی',card:'کارت',card2card:'کارت‌به‌کارت',transfer:'حواله',check:'چک',credit:'نسیه'})[m]||m||'پرداخت';
+        const statusName=v=>({pending:'در انتظار',paid:'پاس‌شده',passed:'پاس‌شده',returned:'برگشتی',legacy:'ثبت قدیمی'})[v]||'';
+        details.innerHTML=report.linkedPaymentDetails.length?report.linkedPaymentDetails.map(d=>'<div class="list-item"><div><b>فاکتور خرید شماره '+escapeCategoryHtml(String(d.invoiceNumber))+'</b><div class="text-muted text-sm">'+methodName(d.method)+' · '+jalaliParts(d.date)+(d.checkNumber?' · شماره چک: '+escapeCategoryHtml(String(d.checkNumber)):'')+(statusName(d.status)?' · '+statusName(d.status):'')+'</div></div><b style="color:var(--danger)">'+formatMoney(d.amount)+'</b></div>').join(''):'<div class="empty-state">برای فاکتورهای خرید این بازه سند پرداخت یا چک ثبت‌شده‌ای وجود ندارد.</div>';
+      }
+      for(const key of ['day','week','month','year']){
+        const btn=[...document.querySelectorAll('#reportBalancePanel button')].find(x=>x.getAttribute('onclick')==="renderStoreBalance('"+key+"')");
+        if(btn){btn.classList.toggle('btn-primary',key===period);btn.classList.toggle('btn-outline',key!==period);}
+      }
       const list=document.getElementById('storeExpensesList'); if(!list)return;
       const items=storeExpenses.filter(x=>dateInPeriod(x.date,b)).sort((a,c)=>c.date-a.date);
-      list.innerHTML=items.length?items.map(x=>`<div class="list-item"><div><b>${escapeCategoryHtml(x.title||'هزینه')}</b><div class="text-muted text-sm">${escapeCategoryHtml(x.category||'—')} · ${x.jalaliDate||jalaliParts(x.date)} · ${paymentMethodLabel(x.method||'cash')}</div>${x.note?`<div class="text-muted text-sm">${escapeCategoryHtml(x.note)}</div>`:''}</div><div style="text-align:left"><b>${formatMoney(x.amount)}</b><div class="flex mt-1"><button class="btn btn-outline btn-sm" onclick="editStoreExpense(${x.id})">ویرایش</button><button class="btn btn-danger btn-sm" onclick="deleteStoreExpense(${x.id})">حذف</button></div></div></div>`).join(''):'<div class="empty-state">در این بازه هزینه‌ای ثبت نشده است</div>';
+      list.innerHTML=items.length?items.map(x=>'<div class="list-item"><div><b>'+escapeCategoryHtml(x.title||'هزینه')+'</b><div class="text-muted text-sm">'+escapeCategoryHtml(x.category||'—')+' · '+(x.jalaliDate||jalaliParts(x.date))+' · '+paymentMethodLabel(x.method||'cash')+'</div>'+(x.note?'<div class="text-muted text-sm">'+escapeCategoryHtml(x.note)+'</div>':'')+'</div><div style="text-align:left"><b>'+formatMoney(x.amount)+'</b><div class="flex mt-1"><button class="btn btn-outline btn-sm" onclick="editStoreExpense('+x.id+')">ویرایش</button><button class="btn btn-danger btn-sm" onclick="deleteStoreExpense('+x.id+')">حذف</button></div></div></div>').join(''):'<div class="empty-state">در این بازه هزینه‌ای ثبت نشده است</div>';
     }
 
     function openStoreExpenseModal(id=null){
