@@ -50,3 +50,12 @@ test('voided purchase invoices and returns do not affect report',()=>{
   assert.equal(result.purchaseReturnTotal,0);
   assert.equal(result.net,1000);
 });
+
+test('standalone supplier-issued check is counted once when no payment document exists',()=>{
+  const result=computeStoreFinancialReport({
+    sales:500,start:0,end:100,
+    checks:[{id:8,direction:'pay',amount:125,number:'S-8',date:50,status:'pending'}]
+  });
+  assert.equal(result.independentSupplierPayments,125);
+  assert.equal(result.net,375);
+});
