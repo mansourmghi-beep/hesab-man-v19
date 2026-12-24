@@ -1484,7 +1484,7 @@
     }
 
 
-    // ========== Offline product barcode / QR label generator ==========
+    // ========== Offline product barcode / QR label generator (local-only engines) ==========
     function nextProductInternalCode(){
       const used=new Set(products.map(p=>String(p.internalCode||'').trim()).filter(Boolean));
       let max=0;products.forEach(p=>{const m=String(p.internalCode||'').match(/^HM(\\d{6,})$/);if(m)max=Math.max(max,Number(m[1]));});
