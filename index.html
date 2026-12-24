@@ -2653,7 +2653,7 @@
       if(!Number.isFinite(newDiscount)||newDiscount<0||newDiscount>newSubtotal)return toast('مبلغ تخفیف نمی‌تواند بیشتر از جمع فاکتور باشد');
       const isReturn=['saleReturn','purchaseReturn'].includes(inv.type);
       const partyId=isReturn?inv.partyId:(Number(document.getElementById('ei-party').value)||null);
-      const replacement={...inv,items:items.map(it=>({...it,name:invoiceItemDisplayName(it),...(inv.type==='purchase'?{costPrice:Number(it.price)}:{})})),subtotal:newSubtotal,discountAmount:newDiscount,total:newSubtotal-newDiscount,date:newDate,partyId,partyName:isReturn?inv.partyName:(parties.find(p=>Number(p.id)===Number(partyId))?.name||''),payMethod:inv.payMethod,note:document.getElementById('ei-note').value};
+      const replacement={...inv,items:items.map(it=>({...it,name:invoiceItemDisplayName(it),...(inv.type==='purchase'?{costPrice:Number(it.price)*(newSubtotal>0?Math.max(0,1-newDiscount/newSubtotal):1)}:{})})),subtotal:newSubtotal,discountAmount:newDiscount,total:newSubtotal-newDiscount,date:newDate,partyId,partyName:isReturn?inv.partyName:(parties.find(p=>Number(p.id)===Number(partyId))?.name||''),payMethod:inv.payMethod,note:document.getElementById('ei-note').value};
       if(!isReturn&&document.getElementById('ei-payment-change')?.checked){
         const method=document.getElementById('ei-pay-method')?.value||'credit',entries=[];
         const makeDate=(v)=>{const n=parseJalaliDate(v);return n?Number(n):null;};

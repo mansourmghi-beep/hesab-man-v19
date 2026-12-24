@@ -24,7 +24,9 @@
     if (!operationId) return Promise.reject(new TypeError('A stable operation ID is required'));
 
     if(!getAverageCost||!getInventoryValue||!applyValueDelta)return Promise.reject(new Error('Inventory cost helper unavailable'));
-    const groupedCost = new Map();    const grouped = new Map();
+    const groupedCost = new Map();
+    const grouped = new Map();
+    const purchaseCostFactor=Number(invoice.subtotal)>0?Math.max(0,1-Math.max(0,Number(invoice.discountAmount||0))/Number(invoice.subtotal)):1;
 
     for (const line of invoice.items) {
       const productId = line && line.productId;
@@ -33,7 +35,7 @@
         return Promise.reject(new Error('Purchase invoice contains an invalid product or quantity'));
       }
       grouped.set(productId, (grouped.get(productId) || 0) + qty);
-      const unitCost=Number(line.costPrice??line.price??0);if(!Number.isFinite(unitCost)||unitCost<0)return Promise.reject(new Error('Invalid purchase unit cost'));
+      const unitCost=Number(line.costPrice??line.price??0)*purchaseCostFactor;if(!Number.isFinite(unitCost)||unitCost<0)return Promise.reject(new Error('Invalid purchase unit cost'));
       groupedCost.set(productId,(groupedCost.get(productId)||0)+qty*unitCost);
     }
 
@@ -70,7 +72,7 @@
             stores.products.put(product);
           }
 
-          const invoiceToSave = { ...invoice, items: invoice.items.map(line=>({...line,costPrice:Number(line.costPrice??line.price??0)})), syncRevision: 1 };
+          const invoiceToSave = { ...invoice, items: invoice.items.map(line=>({...line,costPrice:Number(line.costPrice??line.price??0)*purchaseCostFactor})), syncRevision: 1 };
           const invoiceRequest = stores.invoices.add(invoiceToSave);
           invoiceRequest.onsuccess = () => {
             const invoiceId = invoiceRequest.result;
