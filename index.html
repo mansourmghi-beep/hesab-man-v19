@@ -813,6 +813,7 @@
   <script src="src/core/party-ledger-v21.js"></script>
   <script src="src/core/financial-ledger-v21.js"></script>
   <script src="src/core/store-financial-report-v21.js"></script>
+  <script src="src/core/sale-settlement-v21.js"></script>
   <script src="src/core/check-commit-v21.js"></script>
   <script src="src/core/record-commit-v21.js"></script>
   <script src="src/core/party-commit-v21.js"></script>
@@ -2349,17 +2350,11 @@
       const itemProfit=(inv.items||[]).reduce((sum,it) => sum + (Number(it.price||0)-Number(it.costPrice ?? products.find(p=>Number(p.id)===Number(it.productId))?.averageCost ?? products.find(p=>Number(p.id)===Number(it.productId))?.buyPrice ?? 0))*Number(it.qty||0),0);
       return itemProfit - Number(inv.discountAmount||0);
     }
-    function saleIsSettled(i) { return i.type !== 'sale' || Number(i.paidAmount||0) >= Number(i.total||0) - 0.0001; }
+    function saleIsSettled(i) {
+      return window.HesabManSaleSettlementV21.isSaleSettled(i,paymentDocuments,checks,invoices,isLegacyVoidedPurchasePayment);
+    }
     function saleSettlementTimestamp(i) {
-      if(!i || !saleIsSettled(i)) return Number(i?.date||0);
-      const docs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(i.id)&&isActualReceiptDocument(d))
-        .sort((a,b)=>Number(a.date||0)-Number(b.date||0));
-      let received=0;
-      for(const doc of docs){
-        received+=Number(doc.amount||0);
-        if(received>=Number(i.total||0)-0.0001)return Number(doc.date||i.date||0);
-      }
-      return Number(i.date||0);
+      return window.HesabManSaleSettlementV21.saleSettlementTimestamp(i,paymentDocuments,checks,invoices,isLegacyVoidedPurchasePayment);
     }
     function periodTotals(start, end) {
       const settledSales=invoices.filter(i=>!i.voided&&i.type==='sale'&&saleIsSettled(i));
@@ -2571,17 +2566,7 @@
       for(const key of ['day','week','month','year']){const btn=document.getElementById('profitPeriod-'+key);if(btn){btn.classList.toggle('btn-primary',key===period);btn.classList.toggle('btn-outline',key!==period);}}
     }
     function isActualReceiptDocument(d){
-      if(!d||d.voided||d.scope==='personal'||isLegacyVoidedPurchasePayment(d))return false;
-      if(d.kind==='invoiceRefund')return d.direction==='receive';
-      const isReceipt=(d.kind==='partyPayment'&&d.direction==='receive')||d.invoiceType==='sale';
-      if(!isReceipt)return false;
-      if(d.invoiceId!=null&&invoices.some(i=>Number(i.id)===Number(d.invoiceId)&&i.voided))return false;
-      if(d.method==='check'||d.checkId!=null){
-        const linked=checks.find(c=>Number(c.id)===Number(d.checkId)||(c.paymentDocumentId!=null&&Number(c.paymentDocumentId)===Number(d.id)));
-        const status=linked?.status||d.checkStatus||d.status;
-        return status==='paid'||status==='passed';
-      }
-      return true;
+      return window.HesabManSaleSettlementV21.isActualReceiptDocument(d,checks,invoices,isLegacyVoidedPurchasePayment);
     }
     function renderStoreBalance(period='day'){
       activeBalancePeriod=period;
