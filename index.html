@@ -2350,13 +2350,27 @@
     function saleIsSettled(i) { return i.type !== 'sale' || Number(i.paidAmount||0) >= Number(i.total||0) - 0.0001; }
     function saleSettlementTimestamp(i) {
       if(!i || !saleIsSettled(i)) return Number(i?.date||0);
-      const docs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(i.id)&&Number(d.amount||0)>0);
-      return docs.length?Math.max(...docs.map(d=>Number(d.date||i.date||0))):Number(i.date||0);
+      const docs=paymentDocuments.filter(d=>Number(d.invoiceId)===Number(i.id)&&isActualReceiptDocument(d))
+        .sort((a,b)=>Number(a.date||0)-Number(b.date||0));
+      let received=0;
+      for(const doc of docs){
+        received+=Number(doc.amount||0);
+        if(received>=Number(i.total||0)-0.0001)return Number(doc.date||i.date||0);
+      }
+      return Number(i.date||0);
     }
     function periodTotals(start, end) {
-      const relevant=invoices.filter(i=>!i.voided&&['sale','saleReturn'].includes(i.type)&&Number(i.date||0)>=start&&Number(i.date||0)<end);
-      const sales=relevant.filter(i=>i.type==='sale').reduce((sum,i)=>sum+Number(i.total||0),0)-relevant.filter(i=>i.type==='saleReturn').reduce((sum,i)=>sum+Number(i.total||0),0);
-      const profit=relevant.filter(i=>i.type==='sale').reduce((sum,i)=>sum+invoiceProfit(i),0)-relevant.filter(i=>i.type==='saleReturn').reduce((sum,i)=>sum+Number(i.profitAmount??invoiceProfit({...i,type:'sale'})),0);
+      const settledSales=invoices.filter(i=>!i.voided&&i.type==='sale'&&saleIsSettled(i));
+      const salesInPeriod=settledSales.filter(i=>saleSettlementTimestamp(i)>=start&&saleSettlementTimestamp(i)<end);
+      const returnsInPeriod=invoices.filter(i=>{
+        if(i.voided||i.type!=='saleReturn')return false;
+        const original=invoices.find(x=>Number(x.id)===Number(i.originalInvoiceId));
+        if(!original||original.voided||original.type!=='sale'||!saleIsSettled(original))return false;
+        const recognizedDate=Math.max(Number(i.date||0),saleSettlementTimestamp(original));
+        return recognizedDate>=start&&recognizedDate<end;
+      });
+      const sales=salesInPeriod.reduce((sum,i)=>sum+Number(i.total||0),0)-returnsInPeriod.reduce((sum,i)=>sum+Number(i.total||0),0);
+      const profit=salesInPeriod.reduce((sum,i)=>sum+invoiceProfit(i),0)-returnsInPeriod.reduce((sum,i)=>sum+Number(i.profitAmount??invoiceProfit({...i,type:'sale'})),0);
       return {sales,profit};
     }
     let activeReportTab = 'ledger';
