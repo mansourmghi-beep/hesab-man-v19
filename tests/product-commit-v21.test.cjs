@@ -7,11 +7,12 @@ const { commitProductV21 } = require('../src/core/product-commit-v21.js');
 
 function openDb(name) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(name, 6);
+    const request = indexedDB.open(name, 7);
     request.onupgradeneeded = () => {
       request.result.createObjectStore('products', { keyPath: 'id', autoIncrement: true });
       request.result.createObjectStore('invoices', { keyPath: 'id', autoIncrement: true });
       request.result.createObjectStore('stockMovements', { keyPath: 'id', autoIncrement: true });
+      request.result.createObjectStore('inventoryCostLayers', { keyPath: 'id' });
       request.result.createObjectStore('operationReceipts', { keyPath: 'operationId' });
       const queue = request.result.createObjectStore('syncQueue', { keyPath: 'id', autoIncrement: true });
       queue.createIndex('byOperationId', 'operationId', { unique: true });
