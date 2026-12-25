@@ -18,6 +18,8 @@ test('application loads the shared storage modules before its main script', () =
   const html = fs.readFileSync('index.html', 'utf8');
   const atomic = html.indexOf('src/core/atomic-indexeddb.js');
   const migration = html.indexOf('src/core/stock-ledger-migration.js');
+  const stockLedger = html.indexOf('src/core/stock-ledger-v21.js');
+  const costLayers = html.indexOf('src/core/inventory-cost-layers-v21.js');
   const syncMigration = html.indexOf('src/core/sync-outbox-migration.js');
   const syncOutbox = html.indexOf('src/core/sync-outbox-v21.js');
   const purchase = html.indexOf('src/core/purchase-commit-v21.js');
@@ -32,14 +34,14 @@ test('application loads the shared storage modules before its main script', () =
   const recordCommit = html.indexOf('src/core/record-commit-v21.js');
   const partyCommit = html.indexOf('src/core/party-commit-v21.js');
   const inline = html.indexOf('<script>');
-  assert.ok(atomic >= 0 && migration > atomic && syncMigration > migration && syncOutbox > syncMigration && purchase > syncOutbox && product > purchase && sale > product && returns > sale && lifecycle > returns && partyLedger > lifecycle && financialLedger > partyLedger && storeFinancialReport > financialLedger && checkCommit > storeFinancialReport && recordCommit > checkCommit && partyCommit > recordCommit && inline > partyCommit);
+  assert.ok(atomic >= 0 && migration > atomic && stockLedger > migration && costLayers > stockLedger && syncMigration > costLayers && syncOutbox > syncMigration && purchase > syncOutbox && product > purchase && sale > product && returns > sale && lifecycle > returns && partyLedger > lifecycle && financialLedger > partyLedger && storeFinancialReport > financialLedger && checkCommit > storeFinancialReport && recordCommit > checkCommit && partyCommit > recordCommit && inline > partyCommit);
 });
 
 test('v21 app uses the v5 database and the service worker caches its modules', () => {
   const html = fs.readFileSync('index.html', 'utf8');
   const sw = fs.readFileSync('sw.js', 'utf8');
-  assert.match(html, /const DB_VERSION = 6;/);
-  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'sync-outbox-migration.js', 'sync-outbox-v21.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js', 'store-financial-report-v21.js', 'check-commit-v21.js', 'record-commit-v21.js', 'party-commit-v21.js']) {
+  assert.match(html, /const DB_VERSION = 7;/);
+  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'stock-ledger-v21.js', 'inventory-cost-layers-v21.js', 'sync-outbox-migration.js', 'sync-outbox-v21.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js', 'store-financial-report-v21.js', 'check-commit-v21.js', 'record-commit-v21.js', 'party-commit-v21.js']) {
     assert.ok(sw.includes(asset), 'service worker cache is missing ' + asset);
   }
 });
@@ -287,16 +289,17 @@ test('pending customer checks are excluded from actual cash receipts until passe
  assert.deepEqual(Array.from(result),[true,false,true,false]);
 });
 
-test('moving average inventory valuation is wired into stock commits without changing payment ledger modules',()=>{
- const purchase=fs.readFileSync('src/core/purchase-commit-v21.js','utf8'),sale=fs.readFileSync('src/core/sale-commit-v21.js','utf8'),ret=fs.readFileSync('src/core/return-commit-v21.js','utf8'),life=fs.readFileSync('src/core/invoice-lifecycle-v21.js','utf8'),html=fs.readFileSync('index.html','utf8');
- assert.match(purchase,/applyValueDelta\(product,\s*groupedCost/);assert.match(sale,/costPrice:\s*getAverageCost/);assert.match(ret,/returnCosts\.get/);assert.match(life,/valueDeltaMap/);assert.match(html,/p\.averageCost\s*\?\?/);assert.match(html,/میانگین موزون متحرک بهای خرید/);
+test('actual purchase-cost layers drive purchases, sales, returns, edits, and voids',()=>{
+ const purchase=fs.readFileSync('src/core/purchase-commit-v21.js','utf8'),sale=fs.readFileSync('src/core/sale-commit-v21.js','utf8'),ret=fs.readFileSync('src/core/return-commit-v21.js','utf8'),life=fs.readFileSync('src/core/invoice-lifecycle-v21.js','utf8'),product=fs.readFileSync('src/core/product-commit-v21.js','utf8'),html=fs.readFileSync('index.html','utf8');
+ assert.match(purchase,/addIncomingStock/);assert.match(purchase,/costLayerId/);
+ assert.match(sale,/allocateCheapest/);assert.match(sale,/costAllocations/);
+ assert.match(ret,/buildSaleReturnAllocations/);assert.match(ret,/buildPurchaseReturnAllocations/);
+ assert.match(life,/applyInvoiceLifecycleCostLayers/);
+ assert.match(product,/addIncomingStock/);
+ assert.match(html,/ارزان‌ترین بهای خرید مصرف می‌شود/);
+ assert.doesNotMatch(html,/میانگین موزون متحرک بهای خرید/);
 });
-test('moving average combines old and new purchases and keeps historical sale cost stable',()=>{
- const c=require('../src/core/inventory-cost-v21.js'),p={stock:15,buyPrice:1500000};p.inventoryValue=c.getInventoryValue(p);p.stock+=50;c.applyValueDelta(p,50*1800000);
- assert.equal(p.stock,65);assert.equal(p.inventoryValue,112500000);assert.ok(Math.abs(p.averageCost-112500000/65)<1e-6);
- const soldCost=p.averageCost;p.stock--;c.applyValueDelta(p,-soldCost);assert.ok(Math.abs(p.inventoryValue-(112500000-soldCost))<1e-6);
- p.stock++;c.applyValueDelta(p,soldCost);assert.equal(p.inventoryValue,112500000);
-});
+
 
 
 test('offline camera barcode engine is bundled locally and cached for offline use',()=>{
@@ -305,7 +308,7 @@ test('offline camera barcode engine is bundled locally and cached for offline us
  const engine=html.indexOf('vendor/html5-qrcode-2.3.9.min.js');
  const main=html.indexOf('<script>');
  assert.ok(engine>=0&&engine<main,'scanner engine must load before the application script');
- assert.match(sw,/hesab-man-v53/);
+ assert.match(sw,/hesab-man-v54/);
  assert.ok(sw.includes('./vendor/html5-qrcode-2.3.9.min.js'));
  assert.ok(html.includes("new Html5Qrcode('barcode-scan-reader'"));
  assert.match(html,/formatsToSupport:formats/);
@@ -325,7 +328,7 @@ test('offline product labels generate stable internal Code 128 and QR identifier
  assert.match(html,/const internalCode = String\(document\.getElementById\('p-internal-code'\)/);
  assert.match(html,/p\.internalCode/);
  assert.match(html,/Html5QrcodeSupportedFormats\.QR_CODE/);
- assert.match(sw,/hesab-man-v53/);
+ assert.match(sw,/hesab-man-v54/);
  assert.ok(sw.includes('./vendor/JsBarcode.all.min.js')&&sw.includes('./vendor/qrcode.min.js'));
 });
 
@@ -334,7 +337,10 @@ test('stock ledger is loaded as the source of truth at startup and cached offlin
  assert.match(html,/src\/core\/stock-ledger-v21\.js/);
  assert.match(html,/ensureLedgerAuthority\(db\)/);
  assert.match(html,/applyLedgerBalances\(products, stockMovements\)/);
+ assert.match(html,/ensureCostLayers\(db\)/);
+ assert.match(html,/restoreBackupAtomic\(db, data\);\s*await window\.HesabManStockLedgerV21\.ensureLedgerAuthority\(db\);\s*await window\.HesabManInventoryCostLayersV21\.ensureCostLayers\(db\)/);
  assert.match(html,/restoreBackupAtomic\(db, data\);\s*await window\.HesabManStockLedgerV21\.ensureLedgerAuthority\(db\)/);
- assert.match(sw,/hesab-man-v53/);
+ assert.match(sw,/hesab-man-v54/);
  assert.match(sw,/stock-ledger-v21\.js/);
+ assert.match(sw,/inventory-cost-layers-v21\.js/);
 });
