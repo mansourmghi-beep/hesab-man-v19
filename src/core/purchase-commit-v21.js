@@ -74,7 +74,7 @@
               },layerId);
               for(const layer of added.createdLayers)newLayers.push(layer);
               const created=added.createdLayers[0]||null;
-              return{...line,costPrice:unitCost,costLayerId:created?created.id:null,layeredQty:created?Number(created.initialQty||0):0,costAllocations:created?[{layerId:created.id,qty:Number(created.initialQty||0),unitCost}]:[]};
+              return{...line,costPrice:unitCost,costTotal:Number(line.qty||0)*unitCost,costLayerId:created?created.id:null,layeredQty:created?Number(created.initialQty||0):0,costAllocations:created?[{layerId:created.id,qty:Number(created.initialQty||0),unitCost}]:[]};
             });
             for(const [productId,qty] of grouped){
               const product=found.get(productId),ledgerStock=ledgerStocks.get(productId);
