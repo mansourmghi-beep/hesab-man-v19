@@ -39,7 +39,7 @@
       groupedCost.set(productId,(groupedCost.get(productId)||0)+qty*unitCost);
     }
 
-    const names = ['products', 'invoices', 'stockMovements', 'operationReceipts', 'paymentDocuments', 'checks', 'syncQueue'];
+    const names = ['products', 'invoices', 'stockMovements', 'inventoryLayers', 'operationReceipts', 'paymentDocuments', 'checks', 'syncQueue'];
     const result = { invoiceId: null, duplicate: false };
     return runAtomic(db, names, stores => {
       const receiptRequest = stores.operationReceipts.get(operationId);
@@ -66,9 +66,7 @@
               receiptRequest.transaction.abort();
               return;
             }
-            product.inventoryValue=getInventoryValue(product);product.averageCost=getAverageCost(product);
             product.stock = oldStock + qty;
-            applyValueDelta(product,groupedCost.get(productId)||0);
             stores.products.put(product);
           }
 
@@ -77,6 +75,12 @@
           invoiceRequest.onsuccess = () => {
             const invoiceId = invoiceRequest.result;
             result.invoiceId = invoiceId;
+            for (const line of invoiceToSave.items) {
+              const product = found.get(line.productId);
+              const qty = Number(line.qty);
+              const unitCost = Number(line.costPrice ?? line.price ?? 0);
+              stores.inventoryLayers.add({ productId: Number(line.productId), barcode: String(product && product.barcode || '').trim(), remainingQty: qty, initialQty: qty, unitCost, sourceType: 'purchase', sourceId: String(invoiceId), createdAt: new Date().toISOString(), allocations: [] });
+            }
             for (const [productId, qty] of grouped) {
               stores.stockMovements.add({
                 productId,
