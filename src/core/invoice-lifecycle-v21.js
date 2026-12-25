@@ -157,7 +157,16 @@
         let layerResult;
         try{
          layerResult=applyInvoiceLifecycleCostLayers({kind,oldInvoice:old,replacement,cascadeReturns,allInvoices:all,layers,operationId});
-         if(kind==='edit'&&layerResult.replacementItems)replacement={...replacement,items:layerResult.replacementItems};
+         if(kind==='edit'&&layerResult.replacementItems){
+          replacement={...replacement,items:layerResult.replacementItems};
+          if(old.type==='saleReturn'){
+           const exactProfit=replacement.items.reduce((sum,line)=>{
+            const qty=Number(line.qty||0),cost=line.costTotal!=null?Number(line.costTotal):qty*Number(line.costPrice||0);
+            return sum+Number(line.price||0)*qty-cost;
+           },0)-Number(replacement.discountAmount||0);
+           replacement={...replacement,profitAmount:exactProfit};
+          }
+         }
         }catch(_){tx.abort();return;}
         for(const [id,delta] of deltaMap){
          const p=found.get(id);
