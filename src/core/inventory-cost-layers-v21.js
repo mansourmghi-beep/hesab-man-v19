@@ -219,49 +219,63 @@
    return{replacementItems:items};
   }
   if(type==='purchase'){
-   const resultItems=[],max=Math.max((oldInvoice.items||[]).length,(replacement.items||[]).length);
-   for(let i=0;i<max;i++){
-    const oldItem=(oldInvoice.items||[])[i],newItem=(replacement.items||[])[i];
-    const same=oldItem&&newItem&&Number(oldItem.productId)===Number(newItem.productId);
-    const pid=Number((same?newItem:oldItem||newItem).productId);
-    const oldQty=same?Number(oldItem.qty||0):oldItem?Number(oldItem.qty||0):0;
-    const newQty=same?Number(newItem.qty||0):newItem?Number(newItem.qty||0):0;
-    const target=same?newItem:newItem||null;
+   const resultItems=[],processedNew=new Set(),max=Math.max((oldInvoice.items||[]).length,(replacement.items||[]).length);
+   const processLine=(oldItem,newItem,index)=>{
+    const pid=Number((newItem||oldItem).productId),oldQty=oldItem?Number(oldItem.qty||0):0,newQty=newItem?Number(newItem.qty||0):0;
     const oldAlloc=oldItem&&Array.isArray(oldItem.costAllocations)?oldItem.costAllocations.map(x=>({...x})):[];
-    const newCost=Number(target&&(target.costPrice??target.price)??oldItem&&oldItem.costPrice??0);
+    const rawCost=newItem?(newItem.costPrice??newItem.price??(oldItem&&oldItem.costPrice)??0):(oldItem&&oldItem.costPrice??0);
+    const newCost=Number(rawCost);
     if(!Number.isFinite(newCost)||newCost<0)throw new Error('Invalid edited purchase unit cost');
     let allocations=oldAlloc;
     if(oldAlloc.length){
      let used=0;
-     for(const a of oldAlloc){const layer=layers.find(x=>String(x.id)===String(a.layerId));if(!layer)throw new Error('Purchase cost layer missing');used+=Math.max(0,Number(a.qty||0)-Number(layer.remainingQty||0));}
+     for(const allocation of oldAlloc){
+      const layer=layers.find(x=>String(x.id)===String(allocation.layerId));
+      if(!layer)throw new Error('Purchase cost layer missing');
+      used+=Math.max(0,Number(allocation.qty||0)-Number(layer.remainingQty||0));
+     }
      if(newQty+EPS<used)throw new Error('Purchase quantity cannot be reduced below quantities already consumed or returned');
      const delta=newQty-oldQty;
      if(delta>EPS){
-      const added=addIncomingStock(layers,pid,delta,newCost,{sourceType:'purchase-edit',operationId,sourceLineIndex:i,note:'Additional quantity from edited purchase'},'purchase-edit:'+String(operationId)+':'+String(i));
+      const added=addIncomingStock(layers,pid,delta,newCost,{sourceType:'purchase-edit',operationId,sourceLineIndex:index,note:'Additional quantity from edited purchase'},'purchase-edit:'+String(operationId)+':'+String(index));
       allocations=allocations.concat(added.createdLayers.map(x=>({layerId:x.id,qty:Number(x.initialQty||0),unitCost:newCost})));
      }else if(delta<-EPS){
       let remove=-delta;
-      const candidates=allocations.slice().sort((a,b)=>Number(b.unitCost||0)-Number(a.unitCost||0));
-      for(const a of candidates){
+      const candidates=allocations.slice().sort((x,y)=>Number(y.unitCost||0)-Number(x.unitCost||0));
+      for(const allocation of candidates){
        if(remove<=EPS)break;
-       const layer=layers.find(x=>String(x.id)===String(a.layerId));
-       const take=Math.min(remove,Math.max(0,Number(layer.remainingQty||0)),Number(a.qty||0));
-       if(take>EPS){layer.remainingQty-=take;layer.initialQty=Math.max(0,Number(layer.initialQty||0)-take);a.qty-=take;remove-=take;}
+       const layer=layers.find(x=>String(x.id)===String(allocation.layerId));
+       const take=Math.min(remove,Math.max(0,Number(layer.remainingQty||0)),Number(allocation.qty||0));
+       if(take>EPS){layer.remainingQty-=take;layer.initialQty=Math.max(0,Number(layer.initialQty||0)-take);allocation.qty-=take;remove-=take;}
       }
       if(remove>EPS)throw new Error('Edited purchase cannot remove stock already sold or returned');
-      allocations=allocations.filter(a=>Number(a.qty)>EPS);
+      allocations=allocations.filter(x=>Number(x.qty)>EPS);
      }
-     for(const a of allocations){const layer=layers.find(x=>String(x.id)===String(a.layerId));if(layer){layer.unitCost=newCost;a.unitCost=newCost;}}
+     for(const allocation of allocations){
+      const layer=layers.find(x=>String(x.id)===String(allocation.layerId));
+      if(layer){layer.unitCost=newCost;allocation.unitCost=newCost;}
+     }
     }else{
      const delta=newQty-oldQty;
      if(delta>EPS){
-      const added=addIncomingStock(layers,pid,delta,newCost,{sourceType:'purchase-edit',operationId,sourceLineIndex:i,note:'Additional quantity from legacy purchase edit'},'purchase-edit:'+String(operationId)+':'+String(i));
+      const added=addIncomingStock(layers,pid,delta,newCost,{sourceType:'purchase-edit',operationId,sourceLineIndex:index,note:'Additional quantity from legacy purchase edit'},'purchase-edit:'+String(operationId)+':'+String(index));
       allocations=added.createdLayers.map(x=>({layerId:x.id,qty:Number(x.initialQty||0),unitCost:newCost}));
      }else if(delta<-EPS){allocateCheapest(layers,pid,-delta);allocations=[];}
     }
-    if(target)resultItems.push({...target,costPrice:newCost,costAllocations:allocations,costLayerId:allocations[0]?.layerId||null,layeredQty:allocations.reduce((n,a)=>n+Number(a.qty||0),0)});
+    if(newItem){
+     processedNew.add(index);
+     resultItems[index]={...newItem,costPrice:newCost,costAllocations:allocations,costLayerId:allocations[0]?.layerId||null,layeredQty:allocations.reduce((n,x)=>n+Number(x.qty||0),0)};
+    }
+   };
+   for(let i=0;i<(oldInvoice.items||[]).length;i++){
+    const oldItem=oldInvoice.items[i],candidate=replacement.items[i],same=!!candidate&&Number(candidate.productId)===Number(oldItem.productId);
+    processLine(oldItem,same?candidate:null,i);
    }
-   return{replacementItems:resultItems};
+   for(let i=0;i<(replacement.items||[]).length;i++){
+    if(processedNew.has(i))continue;
+    processLine(null,replacement.items[i],i);
+   }
+   return{replacementItems:resultItems.filter(Boolean)};
   }
   if(type==='saleReturn'){
    consumeLegacy(oldInvoice.items,'sale-return-edit-reversal');
