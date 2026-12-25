@@ -86,6 +86,64 @@
   product.stock=qty;product.inventoryValue=value;product.averageCost=qty>EPS?value/qty:0;
   return product;
  }
+ function buildSaleReturnAllocations(layers,originalInvoice,allInvoices,productId,quantity,operationId,lineIndex,excludeReturnId){
+  let needed=Number(quantity);
+  if(!Number.isFinite(needed)||needed<=0)throw new TypeError('Invalid sale return quantity');
+  const originals=(originalInvoice.items||[]).filter(x=>Number(x.productId)===Number(productId)).flatMap(x=>Array.isArray(x.costAllocations)?x.costAllocations:[]);
+  if(!originals.length){
+   const originalLine=(originalInvoice.items||[]).find(x=>Number(x.productId)===Number(productId));
+   const fallbackCost=Number(originalLine&&originalLine.costPrice||0);
+   const id='sale-return:'+String(operationId)+':'+String(lineIndex);
+   const added=addIncomingStock(layers,productId,needed,fallbackCost,{sourceType:'sale-return',sourceInvoiceId:null,operationId,sourceLineIndex:lineIndex,note:'Legacy sale return cost layer'},id);
+   const allocations=added.createdLayers.map(x=>({layerId:x.id,qty:Number(x.initialQty||0),unitCost:Number(x.unitCost||0)}));
+   if(costOfAllocations(allocations).qty+EPS<needed)throw new Error('Legacy return could not be represented in cost layers');
+   return allocations;
+  }
+  const returnedByLayer=new Map(),legacyByProduct=new Map();
+  for(const row of(allInvoices||[])){
+   if(row.voided||Number(row.originalInvoiceId)!==Number(originalInvoice.id)||row.type!=='saleReturn'||Number(row.id)===Number(excludeReturnId))continue;
+   for(const line of(row.items||[])){
+    if(Number(line.productId)!==Number(productId))continue;
+    const allocations=Array.isArray(line.costAllocations)?line.costAllocations:[];
+    if(allocations.length)for(const a of allocations)returnedByLayer.set(String(a.layerId),(returnedByLayer.get(String(a.layerId))||0)+Number(a.qty||0));
+    else legacyByProduct.set(Number(productId),(legacyByProduct.get(Number(productId))||0)+Number(line.qty||0));
+   }
+  }
+  let legacySkip=legacyByProduct.get(Number(productId))||0;
+  const allocations=[];
+  for(const original of originals){
+   if(needed<=EPS)break;
+   const key=String(original.layerId),originalQty=Number(original.qty||0);
+   let available=Math.max(0,originalQty-(returnedByLayer.get(key)||0));
+   if(legacySkip>EPS){const skip=Math.min(available,legacySkip);available-=skip;legacySkip-=skip;returnedByLayer.set(key,(returnedByLayer.get(key)||0)+skip);}
+   const take=Math.min(available,needed);
+   if(take>EPS){allocations.push({layerId:original.layerId,qty:take,unitCost:Number(original.unitCost||0)});returnedByLayer.set(key,(returnedByLayer.get(key)||0)+take);needed-=take;}
+  }
+  if(needed>EPS)throw new Error('Return exceeds unreturned original sale cost allocations');
+  restoreAllocations(layers,allocations);
+  return allocations;
+ }
+ function buildPurchaseReturnAllocations(layers,originalInvoice,productId,quantity){
+  const qty=Number(quantity);
+  if(!Number.isFinite(qty)||qty<=0)throw new TypeError('Invalid purchase return quantity');
+  const originals=(originalInvoice.items||[]).filter(x=>Number(x.productId)===Number(productId)).flatMap(x=>Array.isArray(x.costAllocations)?x.costAllocations:(x.costLayerId?[{layerId:x.costLayerId,qty:Number(x.layeredQty??x.qty),unitCost:Number(x.costPrice||0)}]:[]));
+  let allocations=[];
+  if(originals.length){
+   let needed=qty;
+   for(const original of originals){
+    if(needed<=EPS)break;
+    const layer=(layers||[]).find(x=>String(x.id)===String(original.layerId));
+    if(!layer)throw new Error('Original purchase cost layer is missing');
+    const take=Math.min(Math.max(0,Number(layer.remainingQty||0)),Number(original.qty||0),needed);
+    if(take>EPS){allocations.push({layerId:layer.id,qty:take,unitCost:Number(layer.unitCost??original.unitCost??0)});needed-=take;}
+   }
+   if(needed>EPS)throw new Error('Original purchase layer no longer contains enough stock to return');
+   consumeAllocations(layers,allocations);
+  }else{
+   allocations=allocateCheapest(layers,productId,qty);
+  }
+  return allocations;
+ }
  function ensureCostLayers(db){
   if(typeof runAtomic!=='function'||typeof balancesByProduct!=='function')return Promise.reject(new Error('Cost-layer migration dependencies unavailable'));
   let result={created:0,reconciled:0,duplicate:false};
@@ -132,5 +190,5 @@
    };
   }).then(()=>result);
  }
- return{EPS,layerValue,layerQuantity,costOfAllocations,allocateCheapest,restoreAllocations,consumeAllocations,addIncomingStock,applyProductCostFields,ensureCostLayers};
+ return{EPS,layerValue,layerQuantity,costOfAllocations,allocateCheapest,restoreAllocations,consumeAllocations,addIncomingStock,applyProductCostFields,buildSaleReturnAllocations,buildPurchaseReturnAllocations,ensureCostLayers};
 });
