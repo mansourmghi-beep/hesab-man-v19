@@ -280,3 +280,19 @@ test('invoice void restores stock from ledger even when cached product stock is 
  assert.equal((await all(db,'stockMovements')).reduce((n,m)=>n+m.delta,0),13);
  db.close();
 });
+
+test('voiding a sale restores its exact consumed cost layers',async()=>{
+ const db=await open('life-void-exact-cost-layers');
+ await seed(db,'products',{id:1,stock:1});
+ await seed(db,'stockMovements',{productId:1,delta:1,movementType:'opening'});
+ await seed(db,'inventoryCostLayers',{id:'cheap',productId:1,unitCost:50,initialQty:2,remainingQty:0,sourceType:'purchase'});
+ await seed(db,'inventoryCostLayers',{id:'expensive',productId:1,unitCost:80,initialQty:2,remainingQty:0,sourceType:'purchase'});
+ await seed(db,'inventoryCostLayers',{id:'other',productId:1,unitCost:30,initialQty:1,remainingQty:1,sourceType:'opening'});
+ await seed(db,'invoices',{id:5,type:'sale',items:[{productId:1,qty:4,costPrice:65,costAllocations:[{layerId:'cheap',qty:2,unitCost:50},{layerId:'expensive',qty:2,unitCost:80}]}]});
+ await voidInvoiceV21(db,5,'void-exact-cost-layers');
+ const layers=await all(db,'inventoryCostLayers');
+ assert.equal(layers.find(x=>x.id==='cheap').remainingQty,2);
+ assert.equal(layers.find(x=>x.id==='expensive').remainingQty,2);
+ assert.equal((await all(db,'products'))[0].inventoryValue,290);
+ db.close();
+});
