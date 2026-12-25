@@ -11,16 +11,12 @@ test('delete invoice-linked check preserves payment document but unlinks check',
 test('missing check update aborts without outbox event',async()=>{const db=await open('check-missing');await assert.rejects(commitCheckV21(db,44,{amount:10},{id:7,name:'S',type:'supplier'},'missing'));assert.equal((await all(db,'checks')).length,0);assert.equal((await all(db,'syncQueue')).length,0);db.close();});
 
 
-test('create customer check creates a linked independent receipt and recognizes it only after clearing',async()=>{
+test('creating a new customer check is rejected without creating a receipt',async()=>{
  const db=await open('customer-check-create');
- const r=await commitCheckV21(db,null,{amount:200,number:'RC-1',issueDate:'1405/09/29',dueDate:'1405/10/29',status:'pending'},{id:8,name:'Customer',type:'customer'},'customer-check-create-op');
- assert.ok(r.checkId);
- const checks=await all(db,'checks'),docs=await all(db,'paymentDocuments'),q=await all(db,'syncQueue');
- assert.equal(checks.length,1);assert.equal(docs.length,1);
- assert.equal(docs[0].kind,'partyPayment');assert.equal(docs[0].direction,'receive');
- assert.equal(docs[0].partyId,8);assert.equal(docs[0].checkId,checks[0].id);
- const {computePartyAccountData}=require('../src/core/party-ledger-v21.js');
- assert.equal(computePartyAccountData({id:8,type:'customer'},[],docs,checks).balance,0);
+ await assert.rejects(commitCheckV21(db,null,{amount:200,number:'RC-1',issueDate:'1405/09/29',dueDate:'1405/10/29',status:'pending'},{id:8,name:'Customer',type:'customer'},'customer-check-create-op'));
+ assert.equal((await all(db,'checks')).length,0);
+ assert.equal((await all(db,'paymentDocuments')).length,0);
+ assert.equal((await all(db,'syncQueue')).length,0);
  db.close();
 });
 
@@ -63,10 +59,3 @@ test('supplier check overpayment caps invoice settlement without losing the exce
  db.close();
 });
 
-test('new checks for customer parties are rejected while supplier checks remain supported',async()=>{
- const db=await openDb('v21-check-no-customer-checks');
- await assert.rejects(commitCheckV21(db,null,{amount:100,number:'C-1',issueDate:'1405/01/01'}, {id:9,type:'customer',name:'Customer'}, 'customer-check-not-allowed'));
- assert.equal((await all(db,'checks')).length,0);
- assert.equal((await all(db,'paymentDocuments')).length,0);
- db.close();
-});
