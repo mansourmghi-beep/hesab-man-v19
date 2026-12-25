@@ -6,7 +6,6 @@ const ASSETS = [
   './vendor/JsBarcode.all.min.js',
   './vendor/qrcode.min.js',
   './src/core/atomic-indexeddb.js',
-  './src/core/inventory-cost-v21.js',
   './src/core/stock-ledger-migration.js',
   './src/core/stock-ledger-v21.js',
   './src/core/inventory-cost-layers-v21.js',
