@@ -157,7 +157,7 @@
         try{
          layerResult=applyInvoiceLifecycleCostLayers({kind,oldInvoice:old,replacement,cascadeReturns,allInvoices:all,layers,operationId});
          if(kind==='edit'&&layerResult.replacementItems)replacement={...replacement,items:layerResult.replacementItems};
-        }catch(error){if(typeof console!=='undefined'&&console.error)console.error('Invoice cost-layer lifecycle failed',error);tx.abort();return;}
+        }catch(_){tx.abort();return;}
         for(const [id,delta] of deltaMap){
          const p=found.get(id);
          if(!p||!Number.isFinite(Number(p.stock||0))||Number(p.stock||0)+delta<0){tx.abort();return;}
