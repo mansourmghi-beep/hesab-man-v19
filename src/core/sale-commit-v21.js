@@ -37,9 +37,11 @@
       }
       templateTotal+=amount;
     }
-    const expectedPaid=Number(invoice.paidAmount??(invoice.payMethod==='credit'?0:invoice.total||0));
-    if(!Number.isFinite(expectedPaid)||expectedPaid<0||Math.abs(templateTotal-expectedPaid)>0.0001){
-      return Promise.reject(new Error('Sale payment documents must exactly match the actual received amount'));
+    if(invoice.paidAmount!=null||(paymentTemplates||[]).length){
+      const expectedPaid=Number(invoice.paidAmount??(invoice.payMethod==='credit'?0:invoice.total||0));
+      if(!Number.isFinite(expectedPaid)||expectedPaid<0||Math.abs(templateTotal-expectedPaid)>0.0001){
+        return Promise.reject(new Error('Sale payment documents must exactly match the actual received amount'));
+      }
     }
     const grouped = new Map();
     for (const line of invoice.items) {
