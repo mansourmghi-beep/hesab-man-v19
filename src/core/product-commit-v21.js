@@ -143,7 +143,7 @@
           movementsReq.onsuccess=()=>{
             let ledgerBalance;
             try{ledgerBalance=balanceForProduct(movementsReq.result,productId);}catch(_){stores.products.transaction.abort();return;}
-            if(!Number.isFinite(ledgerBalance)||Math.abs(ledgerBalance)>0.0001){stores.products.transaction.abort();return;}
+            if(!Number.isFinite(ledgerBalance)||Math.abs(ledgerBalance)>0.0001||Math.abs(Number(product.stock||0))>0.0001){stores.products.transaction.abort();return;}
             const invoicesReq=stores.invoices.getAll();
             invoicesReq.onsuccess=()=>{
              const referenced=invoicesReq.result.some(inv=>(inv.items||[]).some(item=>Number(item.productId)===Number(productId)));
