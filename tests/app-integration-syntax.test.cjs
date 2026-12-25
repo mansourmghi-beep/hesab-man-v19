@@ -152,7 +152,7 @@ test('purchase and check-register issue and due dates use a full text keyboard',
 });
 
 
-test('sales do not offer customer checks or mixed check payments while purchases retain supplier checks',()=>{
+test('sales do not offer customer checks and mixed payments use real receipts while purchases retain supplier checks',()=>{
  const html=fs.readFileSync('index.html','utf8'),checkCore=fs.readFileSync('src/core/check-commit-v21.js','utf8');
  const saleSelect=html.match(/<select id="sale-pay-method"[\s\S]*?<\/select>/)?.[0]||'';
  const purchaseSelect=html.match(/<select id="purchase-pay-method"[\s\S]*?<\/select>/)?.[0]||'';
@@ -160,7 +160,9 @@ test('sales do not offer customer checks or mixed check payments while purchases
  assert.doesNotMatch(saleSelect,/value="check"/);
  assert.match(saleSelect,/value="mixed"/);
  assert.match(purchaseSelect,/value="check"/);assert.match(purchaseSelect,/value="mixed"/);
- const saleOptions=html.match(/const paymentMethodOptions=inv\.type==='sale'[\s\S]*?;\s*const currentCheck/)?.[0]||'';
+ const optionsStart=html.indexOf("const paymentMethodOptions=inv.type==='sale'");
+ const optionsElse=html.indexOf("\n        : '<option value=\"cash\">",optionsStart);
+ const saleOptions=html.slice(optionsStart,optionsElse);
  assert.match(saleOptions,/value="mixed"/);assert.doesNotMatch(saleOptions,/value="check"/);
  assert.match(html,/id="ei-mixed-card"/);assert.match(html,/id="ei-mixed-card2card"/);assert.match(html,/id="ei-mixed-transfer"/);
  assert.match(html,/برای فروش به مشتری فقط نقدی، کارت، کارت‌به‌کارت، حواله یا نسیه مجاز است/);
