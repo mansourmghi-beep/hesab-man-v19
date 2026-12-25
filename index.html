@@ -802,6 +802,7 @@
   <script src="src/core/inventory-cost-v21.js"></script>
   <script src="src/core/stock-ledger-migration.js"></script>
   <script src="src/core/stock-ledger-v21.js"></script>
+  <script src="src/core/inventory-cost-layers-v21.js"></script>
   <script src="src/core/sync-outbox-migration.js"></script>
   <script src="src/core/sync-outbox-v21.js"></script>
   <script src="src/core/purchase-commit-v21.js"></script>
@@ -922,7 +923,7 @@
 
     // ========== Database (IndexedDB) ==========
     const DB_NAME = 'HesabManDB';
-    const DB_VERSION = 6;
+    const DB_VERSION = 7;
     let db;
 
     function openDB() {
@@ -953,6 +954,11 @@
           }
           if (!database.objectStoreNames.contains('storeExpenses')) {
             database.createObjectStore('storeExpenses', { keyPath: 'id', autoIncrement: true });
+          }
+          if (!database.objectStoreNames.contains('inventoryCostLayers')) {
+            const layers=database.createObjectStore('inventoryCostLayers', { keyPath: 'id' });
+            layers.createIndex('byProductId','productId',{unique:false});
+            layers.createIndex('bySourceInvoiceId','sourceInvoiceId',{unique:false});
           }
           if (!window.HesabManStockLedgerMigration) {
             throw new Error('Stock ledger migration module failed to load; database upgrade cancelled safely.');
@@ -3008,6 +3014,7 @@
         if (!confirm('بازیابی، اطلاعات فعلی این دستگاه را با اطلاعات فایل جایگزین می‌کند. ابتدا از دستگاه فعلی بک‌آپ بگیرید. ادامه می‌دهید؟')) return;
         const result = await window.HesabManBackupV21.restoreBackupAtomic(db, data);
         await window.HesabManStockLedgerV21.ensureLedgerAuthority(db);
+        await window.HesabManInventoryCostLayersV21.ensureCostLayers(db);
         await loadAll();
         toast(`بازیابی امن انجام شد؛ ${result.restoredRecords} رکورد از ${result.restoredStores} بخش`);
         showPage('dashboard');
@@ -3026,6 +3033,7 @@
       try {
         await openDB();
         await window.HesabManStockLedgerV21.ensureLedgerAuthority(db);
+        await window.HesabManInventoryCostLayersV21.ensureCostLayers(db);
         await loadAll();
         if ('serviceWorker' in navigator) {
           try { await navigator.serviceWorker.register('sw.js'); } catch (e) {}
