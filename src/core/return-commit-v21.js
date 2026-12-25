@@ -50,7 +50,7 @@
         allInvoicesRequest.onsuccess = () => {
           const allInvoices = allInvoicesRequest.result;
           const original = allInvoices.find(row => Number(row.id) === Number(invoice.originalInvoiceId));
-          if (!original || original.type !== expectedType || !Array.isArray(original.items)) {
+          if (!original || original.voided || original.type !== expectedType || !Array.isArray(original.items)) {
             receiptRequest.transaction.abort();
             return;
           }
@@ -64,7 +64,7 @@
           }
           const returnedAlready = new Map();
           for (const row of allInvoices) {
-            if (Number(row.originalInvoiceId) !== Number(invoice.originalInvoiceId) || row.type !== returnType) continue;
+            if (row.voided || Number(row.originalInvoiceId) !== Number(invoice.originalInvoiceId) || row.type !== returnType) continue;
             for (const line of (row.items || [])) {
               const qty = Number(line && line.qty), id = line && line.productId;
               if (id === undefined || id === null || !Number.isFinite(qty) || qty < 0) {
