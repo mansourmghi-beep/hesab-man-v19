@@ -160,7 +160,9 @@ test('sales do not offer customer checks or mixed check payments while purchases
  assert.doesNotMatch(saleSelect,/value="check"/);
  assert.match(saleSelect,/value="mixed"/);
  assert.match(purchaseSelect,/value="check"/);assert.match(purchaseSelect,/value="mixed"/);
- assert.match(html,/const paymentMethodOptions=inv\.type==='sale'[\s\S]*?value="credit"[\s\S]*?value="check"[\s\S]*?value="mixed"/);
+ const saleOptions=html.match(/const paymentMethodOptions=inv\.type==='sale'[\s\S]*?;\s*const currentCheck/)?.[0]||'';
+ assert.match(saleOptions,/value="mixed"/);assert.doesNotMatch(saleOptions,/value="check"/);
+ assert.match(html,/id="ei-mixed-card"/);assert.match(html,/id="ei-mixed-card2card"/);assert.match(html,/id="ei-mixed-transfer"/);
  assert.match(html,/برای فروش به مشتری فقط نقدی، کارت، کارت‌به‌کارت، حواله یا نسیه مجاز است/);
  assert.match(html,/دریافت چک از مشتری در این برنامه پشتیبانی نمی‌شود/);
  assert.match(html,/دریافت از مشتری فقط با نقدی، کارت، کارت‌به‌کارت یا حواله ثبت می‌شود/);
