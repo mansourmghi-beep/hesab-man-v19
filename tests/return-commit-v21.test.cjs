@@ -135,3 +135,20 @@ test('sale return restores the exact original sale cost layer',async()=>{
  assert.equal((await all(db,'products'))[0].inventoryValue,80);
  db.close();
 });
+
+test('sale return keeps different returned unit costs separate instead of averaging them',async()=>{
+ const db=await openDb('v21-return-mixed-cost-layers');
+ await put(db,'products',{id:1,name:'A',stock:2});
+ await put(db,'stockMovements',{productId:1,delta:2,movementType:'opening'});
+ await put(db,'inventoryCostLayers',{id:'layer-a',productId:1,unitCost:20,initialQty:2,remainingQty:0,sourceType:'purchase'});
+ await put(db,'inventoryCostLayers',{id:'layer-b',productId:1,unitCost:40,initialQty:2,remainingQty:0,sourceType:'purchase'});
+ await put(db,'inventoryCostLayers',{id:'other',productId:1,unitCost:30,initialQty:2,remainingQty:2,sourceType:'opening'});
+ await put(db,'invoices',{id:10,type:'sale',items:[{productId:1,qty:4,price:100,costAllocations:[{layerId:'layer-a',qty:2,unitCost:20},{layerId:'layer-b',qty:2,unitCost:40}]}]});
+ const result=await commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:3,price:100}],total:300},'return-mixed-cost-layers','sale');
+ const invoice=(await all(db,'invoices')).find(x=>x.id===result.invoiceId);
+ assert.equal(invoice.items[0].costPrice,null);
+ assert.equal(invoice.items[0].costTotal,80);
+ assert.deepEqual(invoice.items[0].costAllocations.map(x=>[x.layerId,x.qty,x.unitCost]),[['layer-a',2,20],['layer-b',1,40]]);
+ assert.equal(invoice.profitAmount,220);
+ db.close();
+});
