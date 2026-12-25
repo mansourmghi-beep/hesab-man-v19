@@ -243,7 +243,6 @@
          enqueue(s.syncQueue,{operationId,entityType:'invoice',entityId:invoiceId,operationType:kind==='edit'?'invoice-edit':'invoice-void',baseRevision,localRevision,payload:{...updated}});
         };
         };
-        };
         ledgerRequest.onsuccess=()=>{ledgerRows=ledgerRequest.result||[];afterLayerReads();};
         layersRequest.onsuccess=()=>{layers=layersRequest.result||[];afterLayerReads();};
        };
