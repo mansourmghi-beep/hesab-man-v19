@@ -2,8 +2,9 @@
  let atomicApi=root&&root.HesabManAtomicIndexedDB;
  let outboxApi=root&&root.HesabManSyncOutbox;
  let costApi=root&&root.HesabManInventoryCost;
- if(typeof module==='object'&&module.exports){atomicApi=require('./atomic-indexeddb.js');outboxApi=require('./sync-outbox-v21.js');costApi=require('./inventory-cost-v21.js');}
- const api=factory(atomicApi,outboxApi,costApi);
+ let stockLedgerApi=root&&root.HesabManStockLedgerV21;
+ if(typeof module==='object'&&module.exports){atomicApi=require('./atomic-indexeddb.js');outboxApi=require('./sync-outbox-v21.js');costApi=require('./inventory-cost-v21.js');stockLedgerApi=require('./stock-ledger-v21.js');}
+ const api=factory(atomicApi,outboxApi,costApi,stockLedgerApi);
  if(typeof module==='object'&&module.exports) module.exports=api;
  if(root)root.HesabManInvoiceLifecycle=api;
 })(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi,outboxApi,costApi,stockLedgerApi){
@@ -11,6 +12,7 @@
  const {runAtomic}=atomicApi||{};
  const {enqueue}=outboxApi||{};
  const {invoiceValueByProduct,applyValueDelta,getInventoryValue,getAverageCost}=costApi||{};
+ const {balanceForProduct}=stockLedgerApi||{};
  function aggregate(items){
   if(!Array.isArray(items)||!items.length)throw new TypeError('Invoice items are required');
   const map=new Map();
