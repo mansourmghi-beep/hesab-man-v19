@@ -158,8 +158,24 @@ test('purchase adds stock to ledger balance even when product stock cache is sta
  const db=await openDb('v21-purchase-ledger-authority');
  await seed(db,'products',{id:1,name:'A',stock:10});
  await seed(db,'stockMovements',{productId:1,delta:-7,movementType:'reconciliation'});
+ await seed(db,'inventoryCostLayers',{id:'fixture-opening-1',productId:1,unitCost:0,initialQty:10,remainingQty:3,sourceType:'opening'});
  await commitPurchaseV21(db,{type:'purchase',total:20,items:[{productId:1,qty:2,price:10}]},[],'purchase-ledger-authority');
  assert.equal((await getAll(db,'products'))[0].stock,5);
  assert.equal((await getAll(db,'stockMovements')).reduce((n,m)=>n+m.delta,0),5);
+ db.close();
+});
+
+test('each purchase line creates its own actual-cost layer at the entered unit price',async()=>{
+ const db=await openDb('v21-purchase-actual-cost-layers');
+ await seed(db,'products',{id:1,name:'A',stock:0,buyPrice:10});
+ const result=await commitPurchaseV21(db,{type:'purchase',subtotal:350,discountAmount:0,total:350,items:[
+  {productId:1,qty:2,price:100,costPrice:100},{productId:1,qty:3,price:50,costPrice:50}
+ ]},[],'purchase-actual-layers');
+ const layers=(await getAll(db,'inventoryCostLayers')).sort((a,b)=>a.sourceLineIndex-b.sourceLineIndex);
+ const invoice=(await getAll(db,'invoices')).find(x=>x.id===result.invoiceId);
+ assert.deepEqual(layers.map(x=>[x.unitCost,x.initialQty,x.remainingQty]),[[100,2,2],[50,3,3]]);
+ assert.equal(invoice.items[0].costAllocations[0].layerId,layers[0].id);
+ assert.equal(invoice.items[1].costAllocations[0].layerId,layers[1].id);
+ assert.equal((await getAll(db,'products'))[0].inventoryValue,350);
  db.close();
 });
