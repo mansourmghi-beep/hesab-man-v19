@@ -1578,7 +1578,7 @@
         <div class="invoice-item">
           <div>
             <div style="font-weight:600">${c.name}</div>
-            <div class="text-muted text-sm">${formatMoney(c.price)}</div>
+            <div class="form-row" style="margin:6px 0"><label>قیمت واحد (تومان)</label><input type="number" min="0" step="1" value="${c.price}" onchange="setSaleLinePrice(${i},this.value,this)" style="width:140px;padding:8px" /></div>
           </div>
           <div class="qty-control">
             <button class="qty-btn" onclick="changeSaleQty(${i}, -1)">−</button>
@@ -1621,15 +1621,36 @@
     }
 
     let salePaidManual = false;
+    function setSaleLinePrice(idx, raw, input) {
+      const line = saleCart[idx];
+      if (!line) return;
+      const value = Number(raw);
+      if (String(raw).trim() === '' || !Number.isFinite(value) || value < 0) {
+        if (input) input.value = line.price;
+        return toast('قیمت واحد باید عدد معتبر و غیرمنفی باشد');
+      }
+      line.price = value;
+      updateSaleCartBar();
+      updateSaleDiscountTotal();
+    }
+
     function updateSaleDiscountTotal() {
       const subtotal = saleCart.reduce((s, c) => s + c.qty * c.price, 0);
+      const subtotalEl = document.getElementById('sale-subtotal');
+      if (subtotalEl) subtotalEl.textContent = formatMoney(subtotal);
+      const discountInput = document.getElementById('sale-discount');
+      if (discountInput) discountInput.max = subtotal;
       const discountInput = document.getElementById('sale-discount');
       const discount = Math.max(0, Number(discountInput?.value || 0));
       const total = Math.max(0, subtotal - discount);
       const totalEl = document.getElementById('sale-final-total');
       if (totalEl) totalEl.textContent = formatMoney(total);
       const paidEl = document.getElementById('sale-paid-amount');
-      if (paidEl && document.getElementById('purchase-pay-method')?.value !== 'credit' && document.getElementById('purchase-pay-method')?.value !== 'check' && document.getElementById('purchase-pay-method')?.value !== 'mixed') { paidEl.value = total; paidEl.max = total; } else if (paidEl) paidEl.max = total;
+      const method = document.getElementById('sale-pay-method')?.value || 'cash';
+      if (paidEl) {
+        paidEl.max = total;
+        if (!salePaidManual && !['credit', 'check', 'mixed'].includes(method)) paidEl.value = total;
+      }
     }
 
     function toggleSalePayDetails() {
@@ -1745,7 +1766,7 @@
         <div class="invoice-item">
           <div>
             <div style="font-weight:600">${c.name}</div>
-            <div class="text-muted text-sm">${formatMoney(c.price)}</div>
+            <div class="form-row" style="margin:6px 0"><label>قیمت واحد (تومان)</label><input type="number" min="0" step="1" value="${c.price}" onchange="setPurchaseLinePrice(${i},this.value,this)" style="width:140px;padding:8px" /></div>
           </div>
           <div class="qty-control">
             <button class="qty-btn" onclick="changePurchaseQty(${i}, -1)">−</button>
@@ -1793,8 +1814,32 @@
       togglePurchasePayDetails();
     }
 
+    function setPurchaseLinePrice(idx, raw, input) {
+      const line = purchaseCart[idx];
+      if (!line) return;
+      const oldSubtotal = purchaseCart.reduce((s, c) => s + c.qty * c.price, 0);
+      const oldTotal = Math.max(0, oldSubtotal - Number(document.getElementById('purchase-discount')?.value || 0));
+      const value = Number(raw);
+      if (String(raw).trim() === '' || !Number.isFinite(value) || value < 0) {
+        if (input) input.value = line.price;
+        return toast('قیمت واحد باید عدد معتبر و غیرمنفی باشد');
+      }
+      line.price = value;
+      line.costPrice = value;
+      updatePurchaseCartBar();
+      updatePurchaseDiscountTotal();
+      const method = document.getElementById('purchase-pay-method')?.value;
+      const checkAmount = document.getElementById('purchase-check-amount');
+      const newTotal = Math.max(0, purchaseCart.reduce((sum, c) => sum + c.qty * c.price, 0) - Number(document.getElementById('purchase-discount')?.value || 0));
+      if (method === 'check' && checkAmount && Number(checkAmount.value) === oldTotal) checkAmount.value = newTotal;
+    }
+
     function updatePurchaseDiscountTotal() {
       const subtotal = purchaseCart.reduce((s, c) => s + c.qty * c.price, 0);
+      const subtotalEl = document.getElementById('purchase-subtotal');
+      if (subtotalEl) subtotalEl.textContent = formatMoney(subtotal);
+      const discountInput = document.getElementById('purchase-discount');
+      if (discountInput) discountInput.max = subtotal;
       const discountInput = document.getElementById('purchase-discount');
       const discount = Math.max(0, Number(discountInput?.value || 0));
       const total = Math.max(0, subtotal - discount);
@@ -1879,8 +1924,8 @@
         date: dateStr || Date.now(),
         invoiceNumber: document.getElementById('purchase-invoice-number')?.value.trim() || '',
         partyId: partyId ? Number(partyId) : null,
-        items: purchaseCart.map(c => ({ productId: c.productId, name: c.name, price: c.price, costPrice: c.costPrice || c.price, qty: c.qty })),
-        total,
+        items: purchaseCart.map(c => ({ productId: c.productId, name: c.name, price: c.price, costPrice: c.price, qty: c.qty })),
+        subtotal, discountAmount, total,
         paidAmount: Math.min(total, payMethod==='credit' ? 0 : payMethod==='mixed' ? Math.max(0,Number(document.getElementById('purchase-mixed-cash')?.value||0))+Math.max(0,Number(document.getElementById('purchase-mixed-check')?.value||0)) : payMethod==='check' ? Math.max(0,Number(document.getElementById('purchase-check-amount')?.value||0)) : Math.max(0,Number(document.getElementById('purchase-paid-amount')?.value||0)),),
         payMethod,
         payInfo: document.getElementById('purchase-pay-info')?.value || '',
