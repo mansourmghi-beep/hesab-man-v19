@@ -85,3 +85,25 @@ test('committed sale return enters customer account as receivable reduction or c
 });
 
 test('sale return restores original sale cost, not current product buy price',async()=>{const db=await fixture('v21-return-cost-basis','sale',2);await put(db,'products',{id:1,name:'A',stock:2,buyPrice:20,averageCost:12,inventoryValue:24});await put(db,'invoices',{id:10,type:'sale',items:[{productId:1,qty:5,price:30,costPrice:10}]});const out=await commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:1,price:30}],total:30},'return-cost-basis','sale');const p=(await all(db,'products'))[0],ret=(await all(db,'invoices')).find(x=>Number(x.id)===Number(out.invoiceId));assert.equal(p.stock,3);assert.equal(p.inventoryValue,34);assert.ok(Math.abs(p.averageCost-34/3)<1e-6);assert.equal(ret.items[0].costPrice,10);db.close();});
+
+test('voided prior returns no longer consume the original invoice return allowance',async()=>{
+ const db=await fixture('v21-return-voided-allowance','sale',2);
+ await put(db,'invoices',{id:11,type:'saleReturn',originalInvoiceId:10,voided:true,items:[{productId:1,qty:5}]});
+ const out=await commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:2}],total:20},'return-after-void','sale');
+ const invoices=await all(db,'invoices');
+ assert.equal(invoices.length,3);
+ assert.equal(invoices.find(x=>x.id===11).voided,true);
+ assert.equal(invoices.find(x=>Number(x.id)===Number(out.invoiceId)).items[0].qty,2);
+ assert.equal((await all(db,'products'))[0].stock,4);
+ db.close();
+});
+
+test('return from a voided original invoice is rejected',async()=>{
+ const db=await fixture('v21-return-voided-original','sale',2);
+ await put(db,'invoices',{id:10,type:'sale',voided:true,items:[{productId:1,qty:5}]});
+ await assert.rejects(commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:1}]},'return-voided-original','sale'));
+ assert.equal((await all(db,'products'))[0].stock,2);
+ assert.equal((await all(db,'invoices')).length,1);
+ assert.equal((await all(db,'stockMovements')).length,0);
+ db.close();
+});
