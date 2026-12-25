@@ -2820,11 +2820,13 @@
       const methods=[...new Set(docs.map(d=>d.method))];
       const currentMethod=docs.length===0?(inv.payMethod||'credit'):methods.length===1?methods[0]:'mixed';
       const paymentMethodOptions=inv.type==='sale'
-        ? `${['cash','card','card2card','transfer','credit'].includes(currentMethod)?'':'<option value="" selected disabled>روش‌های قبلی (فقط سابقه)</option>'}<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="credit">نسیه / بدهکار</option>`
+        ? `${['cash','card','card2card','transfer','credit','mixed'].includes(currentMethod)?'':'<option value="" selected disabled>روش‌های قبلی (فقط سابقه)</option>'}<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="mixed">ترکیبی</option><option value="credit">نسیه / بدهکار</option>`
         : '<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="check">چک</option><option value="mixed">ترکیبی</option><option value="credit">نسیه / بدهکار</option>';
       const currentCheck=activeChecks[0]||null;
       const currentInfo=docs.find(d=>d.info)?.info||'';
+      const amountForMethod=method=>docs.filter(d=>d.method===method).reduce((n,d)=>n+Number(d.amount||0),0);
       const currentCash=docs.filter(d=>d.method!=='check').reduce((n,d)=>n+Number(d.amount||0),0);
+      const currentCard=amountForMethod('card'),currentCard2Card=amountForMethod('card2card'),currentTransfer=amountForMethod('transfer');
       const currentNonCheckMethod=docs.find(d=>d.method!=='check')?.method||'cash';
       const currentCheckAmount=docs.filter(d=>d.method==='check').reduce((n,d)=>n+Number(d.amount||0),0);
       const supplierName=inv.partyName||parties.find(p=>Number(p.id)===Number(inv.partyId))?.name||'بدون طرف‌حساب';
@@ -2862,13 +2864,11 @@
             </div>
           </div>
           <div id="ei-payment-mixed" hidden>
-            <label>مبلغ نقدی / کارت / حواله (تومان)</label><input id="ei-mixed-cash" type="number" min="0" value="${currentCash}" oninput="markInvoicePaymentEdited()">
-            <label>مبلغ چک (تومان)</label><input id="ei-mixed-check" type="number" min="0" value="${currentCheckAmount}" oninput="markInvoicePaymentEdited()">
-            <label>روش بخش غیرچکی</label><select id="ei-mixed-method" onchange="markInvoicePaymentEdited()"><option value="cash" ${currentNonCheckMethod==='cash'?'selected':''}>نقدی</option><option value="card" ${currentNonCheckMethod==='card'?'selected':''}>کارت</option><option value="card2card" ${currentNonCheckMethod==='card2card'?'selected':''}>کارت به کارت</option><option value="transfer" ${currentNonCheckMethod==='transfer'?'selected':''}>حواله</option></select>
-            <label>شماره چک</label><input id="ei-mixed-check-num" value="${escapeCategoryHtml(currentCheck?.check.number||'')}" oninput="markInvoicePaymentEdited()">
-            <label>تاریخ صدور چک (شمسی)</label><input id="ei-mixed-check-issue" type="text" value="${escapeCategoryHtml(currentCheck?.check.issueDate||'')}" oninput="markInvoicePaymentEdited()">
-            <label>تاریخ سررسید چک (شمسی)</label><input id="ei-mixed-check-due" type="text" value="${escapeCategoryHtml(currentCheck?.check.dueDate||'')}" oninput="markInvoicePaymentEdited()">
-            <div class="text-sm text-muted">مانده پرداخت‌نشده به‌عنوان بدهی/نسیه باقی می‌ماند؛ اضافه‌پرداخت خرید به‌عنوان بستانکاری نزد تأمین‌کننده ثبت می‌شود.</div>
+            ${inv.type==='sale' ?
+              '<label>مبلغ نقدی</label><input id="ei-mixed-cash" type="number" min="0" value="'+amountForMethod('cash')+'" oninput="markInvoicePaymentEdited()"><label>مبلغ کارت</label><input id="ei-mixed-card" type="number" min="0" value="'+currentCard+'" oninput="markInvoicePaymentEdited()"><label>مبلغ کارت به کارت</label><input id="ei-mixed-card2card" type="number" min="0" value="'+currentCard2Card+'" oninput="markInvoicePaymentEdited()"><label>مبلغ حواله</label><input id="ei-mixed-transfer" type="number" min="0" value="'+currentTransfer+'" oninput="markInvoicePaymentEdited()"><div class="text-sm text-muted">مانده پرداخت‌نشده به‌عنوان بدهی مشتری باقی می‌ماند؛ دریافت چک از مشتری پشتیبانی نمی‌شود.</div>'
+              :
+              '<label>مبلغ نقدی / کارت / حواله (تومان)</label><input id="ei-mixed-cash" type="number" min="0" value="'+currentCash+'" oninput="markInvoicePaymentEdited()"><label>مبلغ چک (تومان)</label><input id="ei-mixed-check" type="number" min="0" value="'+currentCheckAmount+'" oninput="markInvoicePaymentEdited()"><label>روش بخش غیرچکی</label><select id="ei-mixed-method" onchange="markInvoicePaymentEdited()"><option value="cash" '+(currentNonCheckMethod==='cash'?'selected':'')+'>نقدی</option><option value="card" '+(currentNonCheckMethod==='card'?'selected':'')+'>کارت</option><option value="card2card" '+(currentNonCheckMethod==='card2card'?'selected':'')+'>کارت به کارت</option><option value="transfer" '+(currentNonCheckMethod==='transfer'?'selected':'')+'>حواله</option></select><label>شماره چک</label><input id="ei-mixed-check-num" value="'+escapeCategoryHtml(currentCheck?.check.number||'')+'" oninput="markInvoicePaymentEdited()"><label>تاریخ صدور چک (شمسی)</label><input id="ei-mixed-check-issue" type="text" value="'+escapeCategoryHtml(currentCheck?.check.issueDate||'')+'" oninput="markInvoicePaymentEdited()"><label>تاریخ سررسید چک (شمسی)</label><input id="ei-mixed-check-due" type="text" value="'+escapeCategoryHtml(currentCheck?.check.dueDate||'')+'" oninput="markInvoicePaymentEdited()"><div class="text-sm text-muted">مانده پرداخت‌نشده به‌عنوان بدهی/نسیه باقی می‌ماند؛ اضافه‌پرداخت خرید به‌عنوان بستانکاری نزد تأمین‌کننده ثبت می‌شود.</div>'
+            }
           </div>
           <label>علت تغییر روش پرداخت (برای ثبت در سابقه حسابرسی)</label><input id="ei-payment-change-note" placeholder="مثلاً چک قبلی برگشت شد و مبلغ با کارت پرداخت شد" oninput="markInvoicePaymentEdited()">
           <label style="display:flex;align-items:center;gap:8px;margin-top:8px"><input id="ei-payment-change" type="checkbox"> اعمال تغییرات روش پرداخت و ثبت اسناد جدید</label>
@@ -2905,10 +2905,16 @@
         if(inv.type==='sale'&&!['cash','card','card2card','transfer','credit'].includes(method))return toast('برای فروش به مشتری فقط نقدی، کارت، کارت‌به‌کارت، حواله یا نسیه مجاز است');
         const makeDate=(v)=>{const n=parseJalaliDate(v);return n?Number(n):null;};
         if(method==='mixed'){
-          const cash=Number(document.getElementById('ei-mixed-cash')?.value||0),chk=Number(document.getElementById('ei-mixed-check')?.value||0),nonCheck=document.getElementById('ei-mixed-method')?.value||'cash';
-          if(!Number.isFinite(cash)||!Number.isFinite(chk)||cash<0||chk<0)return toast('مبالغ پرداخت ترکیبی معتبر نیست');
-          if(cash>0)entries.push({method:nonCheck,amount:cash,info:document.getElementById('ei-pay-info')?.value||''});
-          if(chk>0){const issueText=document.getElementById('ei-mixed-check-issue')?.value.trim()||'',dueText=document.getElementById('ei-mixed-check-due')?.value.trim()||'',issueDate=makeDate(issueText),dueDate=makeDate(dueText),checkNum=document.getElementById('ei-mixed-check-num')?.value.trim()||'';if(!checkNum||!issueDate||!dueDate)return toast('شماره، تاریخ صدور و سررسید چک را کامل وارد کنید');entries.push({method:'check',amount:chk,checkNum,issueDate,dueDate,issueDateText:issueText,dueDateText:dueText,date:issueDate,jalaliDate:issueText});}
+          if(inv.type==='sale'){
+            const parts=['cash','card','card2card','transfer'].map(method=>({method,amount:Number(document.getElementById('ei-mixed-'+method)?.value||0)}));
+            if(parts.some(part=>!Number.isFinite(part.amount)||part.amount<0))return toast('مبالغ پرداخت ترکیبی معتبر نیست');
+            for(const part of parts)if(part.amount>0)entries.push({method:part.method,amount:part.amount,info:part.method==='cash'?'':(document.getElementById('ei-pay-info')?.value||'')});
+          }else{
+            const cash=Number(document.getElementById('ei-mixed-cash')?.value||0),chk=Number(document.getElementById('ei-mixed-check')?.value||0),nonCheck=document.getElementById('ei-mixed-method')?.value||'cash';
+            if(!Number.isFinite(cash)||!Number.isFinite(chk)||cash<0||chk<0)return toast('مبالغ پرداخت ترکیبی معتبر نیست');
+            if(cash>0)entries.push({method:nonCheck,amount:cash,info:document.getElementById('ei-pay-info')?.value||''});
+            if(chk>0){const issueText=document.getElementById('ei-mixed-check-issue')?.value.trim()||'',dueText=document.getElementById('ei-mixed-check-due')?.value.trim()||'',issueDate=makeDate(issueText),dueDate=makeDate(dueText),checkNum=document.getElementById('ei-mixed-check-num')?.value.trim()||'';if(!checkNum||!issueDate||!dueDate)return toast('شماره، تاریخ صدور و سررسید چک را کامل وارد کنید');entries.push({method:'check',amount:chk,checkNum,issueDate,dueDate,issueDateText:issueText,dueDateText:dueText,date:issueDate,jalaliDate:issueText});}
+          }
         }else if(method!=='credit'){
           const amount=Number(document.getElementById('ei-pay-amount')?.value||0);
           if(!Number.isFinite(amount)||amount<=0)return toast('مبلغ پرداخت معتبر وارد کنید');
