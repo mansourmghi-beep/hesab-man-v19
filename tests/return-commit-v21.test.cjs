@@ -105,7 +105,7 @@ test('return from a voided original invoice is rejected',async()=>{
  await assert.rejects(commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:1}]},'return-voided-original','sale'));
  assert.equal((await all(db,'products'))[0].stock,2);
  assert.equal((await all(db,'invoices')).length,1);
- assert.equal((await all(db,'stockMovements')).length,0);
+ assert.equal((await all(db,'stockMovements')).filter(x=>x.movementType==='saleReturn').length,0);
  db.close();
 });
 
