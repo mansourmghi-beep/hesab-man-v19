@@ -719,7 +719,7 @@
         <div id="inventorySecretPanel"><p class="text-muted">این اطلاعات محرمانه است و با رمز چهاررقمی نمایش داده می‌شود.</p><button class="btn btn-primary btn-block" onclick="unlockInventoryValues()">نمایش ارزش انبار</button></div>
         <div id="inventorySecretValues" class="hidden">
           <div class="stats"><div class="stat-card"><div class="num" id="inventory-cost-value">۰</div><div class="label">ارزش موجودی به قیمت خرید</div></div><div class="stat-card"><div class="num" id="inventory-sale-value">۰</div><div class="label">ارزش موجودی به قیمت فروش</div></div><div class="stat-card"><div class="num" id="inventory-potential-profit">۰</div><div class="label">سود بالقوه موجودی</div></div></div>
-          <p class="text-muted text-sm mt-2">ارزش انبار بر اساس میانگین موزون متحرک بهای خرید هر کالا محاسبه می‌شود. برای موجودی‌های قدیمی، مبنای افتتاحیه از قیمت خرید فعلی ثبت‌شده برای هر کالا ساخته می‌شود و پس از آن خرید و فروش میانگین را به‌روز می‌کند.</p>
+          <p class="text-muted text-sm mt-2">ارزش انبار بر اساس بهای واقعی لایه‌های خرید و موجودی باقی‌مانده هر لایه محاسبه می‌شود. در فروش، ابتدا موجودی با ارزان‌ترین بهای خرید مصرف می‌شود؛ بهای تمام‌شده هر فاکتور نیز جداگانه ثبت می‌شود.</p>
           <button class="btn btn-outline btn-sm mt-2" onclick="lockInventoryValues()">مخفی کردن</button>
         </div>
       </div>
