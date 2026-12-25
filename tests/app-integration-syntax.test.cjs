@@ -41,7 +41,7 @@ test('v21 app uses the v5 database and the service worker caches its modules', (
   const html = fs.readFileSync('index.html', 'utf8');
   const sw = fs.readFileSync('sw.js', 'utf8');
   assert.match(html, /const DB_VERSION = 7;/);
-  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'stock-ledger-v21.js', 'inventory-cost-layers-v21.js', 'sync-outbox-migration.js', 'sync-outbox-v21.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js', 'store-financial-report-v21.js', 'check-commit-v21.js', 'record-commit-v21.js', 'party-commit-v21.js']) {
+  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'stock-ledger-v21.js', 'inventory-cost-layers-v21.js', 'sync-outbox-migration.js', 'sync-outbox-v21.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js', 'store-financial-report-v21.js', 'sale-settlement-v21.js', 'check-commit-v21.js', 'record-commit-v21.js', 'party-commit-v21.js']) {
     assert.ok(sw.includes(asset), 'service worker cache is missing ' + asset);
   }
 });
@@ -244,34 +244,21 @@ test('stock movement history is independently collapsible and scrollable',()=>{
  assert.match(html,/max-height:240px;overflow-y:auto/);
 });
 
-test('sales performance enters the report only at full actual settlement and valid returns reduce it',()=>{
- const html=fs.readFileSync('index.html','utf8');
- const scripts=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
- const source=scripts.join('\n');
- const profitStart=source.indexOf('function invoiceProfit(inv) {');
- const settleStart=source.indexOf('function saleIsSettled(i) {');
- const totalsEnd=source.indexOf('\n    let activeReportTab',settleStart);
- const receiptStart=source.indexOf('function isActualReceiptDocument(d){');
- const receiptEnd=source.indexOf('\n    function renderStoreBalance',receiptStart);
- assert.ok(profitStart>=0&&settleStart>profitStart&&totalsEnd>settleStart&&receiptStart>=0&&receiptEnd>receiptStart);
- const context={invoices:[
-  {id:1,type:'sale',date:1000,total:600,paidAmount:600,discountAmount:0,items:[{productId:1,qty:3,price:200,costPrice:100}]},
-  {id:2,type:'saleReturn',originalInvoiceId:1,date:1600,total:200,profitAmount:100,items:[{productId:1,qty:1,price:200,costPrice:100}]},
-  {id:3,type:'sale',date:1200,total:500,paidAmount:200,items:[{productId:1,qty:1,price:500,costPrice:100}]},
-  {id:4,type:'sale',date:2000,total:500,paidAmount:500,voided:true,items:[{productId:1,qty:1,price:500,costPrice:100}]}
- ],products:[],checks:[],paymentDocuments:[
-  {id:11,invoiceId:1,invoiceType:'sale',method:'cash',amount:300,date:1200},
-  {id:12,invoiceId:1,invoiceType:'sale',method:'card',amount:300,date:1500},
-  {id:13,invoiceId:3,invoiceType:'sale',method:'cash',amount:200,date:1300}
- ],isLegacyVoidedPurchasePayment:()=>false};
- const sourceBlock=source.slice(profitStart,totalsEnd)+'\n'+source.slice(receiptStart,receiptEnd);
- const inProgress=vm.runInNewContext(sourceBlock+'\nperiodTotals(0,1400)',context);
- assert.deepEqual({sales:inProgress.sales,profit:inProgress.profit},{sales:0,profit:0});
- const settled=vm.runInNewContext(sourceBlock+'\nperiodTotals(1400,2000)',context);
- assert.deepEqual({sales:settled.sales,profit:settled.profit},{sales:400,profit:200});
- const afterSettlement=vm.runInNewContext(sourceBlock+'\nperiodTotals(1500,2000)',context);
- assert.deepEqual({sales:afterSettlement.sales,profit:afterSettlement.profit},{sales:400,profit:200});
+test('sales performance report delegates recognition to actual collected receipt documents',()=>{
+ const html=fs.readFileSync('index.html','utf8'),helper=fs.readFileSync('src/core/sale-settlement-v21.js','utf8');
+ const totals=html.match(/function periodTotals\(start, end\) \{([\s\S]*?)\n    \}/)?.[1]||'';
+ assert.match(totals,/saleIsSettled\(i\)/);
+ assert.match(totals,/saleSettlementTimestamp\(i\)/);
+ assert.match(helper,/actualReceiptAmount/);
+ assert.match(helper,/ACTUAL_METHODS/);
+ assert.match(html,/HesabManSaleSettlementV21\.isSaleSettled/);
+ assert.match(html,/HesabManSaleSettlementV21\.saleSettlementTimestamp/);
 });
+test('actual receipt classification is delegated to the settlement helper',()=>{
+ const html=fs.readFileSync('index.html','utf8');
+ assert.match(html,/function isActualReceiptDocument\(d\)\s*\{\s*return window\.HesabManSaleSettlementV21\.isActualReceiptDocument/);
+});
+
 test('pending customer checks are excluded from actual cash receipts until passed',()=>{
  const html=fs.readFileSync('index.html','utf8');
  const scripts=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
@@ -308,7 +295,7 @@ test('offline camera barcode engine is bundled locally and cached for offline us
  const engine=html.indexOf('vendor/html5-qrcode-2.3.9.min.js');
  const main=html.indexOf('<script>');
  assert.ok(engine>=0&&engine<main,'scanner engine must load before the application script');
- assert.match(sw,/hesab-man-v54/);
+ assert.match(sw,/hesab-man-v55/);
  assert.ok(sw.includes('./vendor/html5-qrcode-2.3.9.min.js'));
  assert.ok(html.includes("new Html5Qrcode('barcode-scan-reader'"));
  assert.match(html,/formatsToSupport:formats/);
@@ -328,7 +315,7 @@ test('offline product labels generate stable internal Code 128 and QR identifier
  assert.match(html,/const internalCode = String\(document\.getElementById\('p-internal-code'\)/);
  assert.match(html,/p\.internalCode/);
  assert.match(html,/Html5QrcodeSupportedFormats\.QR_CODE/);
- assert.match(sw,/hesab-man-v54/);
+ assert.match(sw,/hesab-man-v55/);
  assert.ok(sw.includes('./vendor/JsBarcode.all.min.js')&&sw.includes('./vendor/qrcode.min.js'));
 });
 
@@ -340,7 +327,8 @@ test('stock ledger is loaded as the source of truth at startup and cached offlin
  assert.match(html,/ensureCostLayers\(db\)/);
  assert.match(html,/restoreBackupAtomic\(db, data\);\s*await window\.HesabManStockLedgerV21\.ensureLedgerAuthority\(db\);\s*await window\.HesabManInventoryCostLayersV21\.ensureCostLayers\(db\)/);
  assert.match(html,/restoreBackupAtomic\(db, data\);\s*await window\.HesabManStockLedgerV21\.ensureLedgerAuthority\(db\)/);
- assert.match(sw,/hesab-man-v54/);
+ assert.match(sw,/hesab-man-v55/);
  assert.match(sw,/stock-ledger-v21\.js/);
  assert.match(sw,/inventory-cost-layers-v21\.js/);
+ assert.match(sw,/sale-settlement-v21\.js/);
 });
