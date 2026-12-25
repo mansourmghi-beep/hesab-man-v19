@@ -261,12 +261,12 @@ test('supplier check must be returned before it can be reclassified to another p
  db.close();
 });
 
-test('sale check replacement remains pending and is not counted as received cash',async()=>{
- const db=await fixture('life-edit-sale-check-reclassify','sale',10);
- await editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:3,price:10}],total:30,payMethod:'check',paymentPlan:{method:'check',entries:[{method:'check',amount:30,checkNum:'123',issueDate:1,dueDate:2,issueDateText:'1405/01/01',dueDateText:'1405/02/01'}]}},'edit-sale-check');
- const invoice=(await all(db,'invoices'))[0];assert.equal(invoice.paidAmount,0);assert.equal(invoice.balance,30);
- const docs=await all(db,'paymentDocuments');assert.equal(docs.length,1);assert.equal(docs[0].method,'check');assert.equal(docs[0].checkStatus,'pending');
- const checks=await all(db,'checks');assert.equal(checks.length,1);assert.equal(checks[0].number,'123');assert.equal(checks[0].paymentDocumentId,docs[0].id);
+test('sale invoice edits reject customer checks because the shop does not accept them',async()=>{
+ const db=await fixture('life-edit-sale-check-reject','sale',10);
+ await assert.rejects(editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:3,price:10}],total:30,payMethod:'check',paymentPlan:{method:'check',entries:[{method:'check',amount:30,checkNum:'123',issueDate:1,dueDate:2,issueDateText:'1405/01/01',dueDateText:'1405/02/01'}]}},'edit-sale-check'));
+ assert.equal((await all(db,'invoices'))[0].paidAmount,0);
+ assert.equal((await all(db,'paymentDocuments')).length,0);
+ assert.equal((await all(db,'checks')).length,0);
  db.close();
 });
 
