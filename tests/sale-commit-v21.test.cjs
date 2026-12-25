@@ -10,19 +10,19 @@ function openDb(name) {
     req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
   });
 }
-function put(db,store,value){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);});}
+function put(db,store,value){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(value);tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);}).then(()=>store==='products'&&Number(value.stock||0)!==0?new Promise((resolve,reject)=>{const tx=db.transaction('stockMovements','readwrite');tx.objectStore('stockMovements').add({productId:value.id,delta:Number(value.stock),movementType:'opening',source:'test-fixture',sourceId:String(value.id),operationId:'fixture-opening-'+value.id,createdAt:new Date().toISOString()});tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);}):undefined);}
 function all(db,store){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readonly'),r=tx.objectStore(store).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 test('sale atomically deducts stock and writes invoice, movement, payment document and receipt',async()=>{
  const db=await openDb('v21-sale-success');await put(db,'products',{id:1,name:'A',stock:10});await put(db,'products',{id:2,name:'B',stock:5});
  const out=await commitSaleV21(db,{type:'sale',total:120,paidAmount:120,partyId:9,items:[{productId:1,qty:2},{productId:1,qty:1},{productId:2,qty:2}]},[{amount:120,method:'cash'}],'sale-op-1');
  assert.equal(out.duplicate,false);assert.deepEqual((await all(db,'products')).map(x=>x.stock),[7,3]);assert.equal((await all(db,'invoices')).length,1);
- assert.deepEqual((await all(db,'stockMovements')).map(x=>x.delta),[-3,-2]);assert.equal((await all(db,'paymentDocuments'))[0].invoiceId,out.invoiceId);assert.equal((await all(db,'operationReceipts')).length,1);
+ assert.deepEqual((await all(db,'stockMovements')).filter(x=>x.movementType==='sale').map(x=>x.delta),[-3,-2]);assert.equal((await all(db,'paymentDocuments'))[0].invoiceId,out.invoiceId);assert.equal((await all(db,'operationReceipts')).length,1);
  const queue=await all(db,'syncQueue');assert.equal(queue.length,1);assert.equal(queue[0].operationType,'sale');assert.equal(queue[0].entityId,String(out.invoiceId));assert.equal(queue[0].payload.type,'sale');assert.equal(queue[0].baseRevision,0);assert.equal(queue[0].localRevision,1);db.close();
 });
 test('insufficient stock aborts every sale write',async()=>{
  const db=await openDb('v21-sale-insufficient');await put(db,'products',{id:1,name:'A',stock:2});
  await assert.rejects(commitSaleV21(db,{type:'sale',total:50,items:[{productId:1,qty:3}]},[{amount:50,method:'cash'}],'sale-op-short'));
- assert.equal((await all(db,'products'))[0].stock,2);for(const n of ['invoices','stockMovements','paymentDocuments','operationReceipts','syncQueue'])assert.equal((await all(db,n)).length,0);db.close();
+ assert.equal((await all(db,'products'))[0].stock,2);for(const n of ['invoices','paymentDocuments','operationReceipts','syncQueue'])assert.equal((await all(db,n)).length,0);assert.equal((await all(db,'stockMovements')).filter(x=>x.movementType==='sale').length,0);db.close();
 });
 test('missing product aborts sale without partial writes',async()=>{
  const db=await openDb('v21-sale-missing');await put(db,'products',{id:1,name:'A',stock:5});
@@ -32,7 +32,7 @@ test('missing product aborts sale without partial writes',async()=>{
 test('same sale operation is idempotent',async()=>{
  const db=await openDb('v21-sale-idempotent');await put(db,'products',{id:1,name:'A',stock:8});const inv={type:'sale',total:20,items:[{productId:1,qty:2}]};
  const a=await commitSaleV21(db,inv,[],'sale-op-repeat'),b=await commitSaleV21(db,inv,[],'sale-op-repeat');
- assert.equal(b.duplicate,true);assert.equal(b.invoiceId,a.invoiceId);assert.equal((await all(db,'products'))[0].stock,6);assert.equal((await all(db,'invoices')).length,1);assert.equal((await all(db,'stockMovements')).length,1);assert.equal((await all(db,'syncQueue')).length,1);db.close();
+ assert.equal(b.duplicate,true);assert.equal(b.invoiceId,a.invoiceId);assert.equal((await all(db,'products'))[0].stock,6);assert.equal((await all(db,'invoices')).length,1);assert.equal((await all(db,'stockMovements')).filter(x=>x.movementType==='sale').length,1);assert.equal((await all(db,'syncQueue')).length,1);db.close();
 });
 test('invalid sale quantity is rejected before writes',async()=>{
  const db=await openDb('v21-sale-invalid');await assert.rejects(commitSaleV21(db,{type:'sale',total:10,items:[{productId:1,qty:0}]},[],'sale-op-invalid'));assert.equal((await all(db,'invoices')).length,0);db.close();
@@ -47,6 +47,17 @@ test('sale core rejects customer check and mixed-check payment templates before 
  await assert.rejects(commitSaleV21(db,invoice,[{amount:100,method:'check',checkNum:'C-1'}],'sale-check-not-allowed'));
  await assert.rejects(commitSaleV21(db,invoice,[{amount:50,method:'cash'},{amount:50,method:'check',checkNum:'C-2'}],'sale-mixed-check-not-allowed'));
  assert.equal((await all(db,'products'))[0].stock,5);
- for(const store of ['invoices','stockMovements','paymentDocuments','operationReceipts','syncQueue'])assert.equal((await all(db,store)).length,0);
+ for(const store of ['invoices','paymentDocuments','operationReceipts','syncQueue'])assert.equal((await all(db,store)).length,0);assert.equal((await all(db,'stockMovements')).filter(x=>x.movementType==='sale').length,0);
+ db.close();
+});
+
+test('sale rejects cached stock that is higher than the authoritative ledger balance',async()=>{
+ const db=await openDb('v21-sale-ledger-authority');
+ await put(db,'products',{id:1,name:'A',stock:10});
+ await put(db,'stockMovements',{productId:1,delta:-7,movementType:'reconciliation',source:'test',sourceId:'1'});
+ await assert.rejects(commitSaleV21(db,{type:'sale',total:40,items:[{productId:1,qty:4}]},[],'sale-ledger-short'));
+ assert.equal((await all(db,'products'))[0].stock,10);
+ assert.equal((await all(db,'stockMovements')).filter(x=>x.movementType==='sale').length,0);
+ assert.equal((await all(db,'invoices')).length,0);
  db.close();
 });
