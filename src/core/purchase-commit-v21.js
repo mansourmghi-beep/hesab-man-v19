@@ -74,13 +74,8 @@
               },layerId);
               for(const layer of added.createdLayers)newLayers.push(layer);
               const created=added.createdLayers[0]||null;
-              return{...line,costPrice:unitCost,costLayerId:created?created.id:null,layeredQty:created?Number(created.initialQty||0):0};
+              return{...line,costPrice:unitCost,costLayerId:created?created.id:null,layeredQty:created?Number(created.initialQty||0):0,costAllocations:created?[{layerId:created.id,qty:Number(created.initialQty||0),unitCost}]:[]};
             });
-            for(const layer of layers){
-              if(newLayers.some(x=>String(x.id)===String(layer.id))||Number(layer.productId)===Number(layer.productId)) {
-                if(newLayers.some(x=>String(x.id)===String(layer.id)))continue;
-              }
-            }
             for(const [productId,qty] of grouped){
               const product=found.get(productId),ledgerStock=ledgerStocks.get(productId);
               product.stock=ledgerStock+qty;
@@ -89,11 +84,11 @@
               applyProductCostFields(product,layers,product.stock);
               stores.products.put(product);
             }
+            const newLayerIds=new Set(newLayers.map(x=>String(x.id)));
             for(const layer of layers){
-              if(Number(layer.productId)===Number(layer.productId)&&newLayers.some(x=>String(x.id)===String(layer.id)))continue;
-              if(newLayers.some(x=>String(x.id)===String(layer.id)))continue;
+              if(newLayerIds.has(String(layer.id)))continue;
               // Existing deficit layers may have been filled by this purchase.
-              if(layer.sourceType==='opening-deficit'||Number(layer.remainingQty)!==Number(layer.initialQty))stores.inventoryCostLayers.put(layer);
+              if(layer.sourceType==='opening-deficit'||Math.abs(Number(layer.remainingQty||0)-Number(layer.initialQty||0))>0.0000001)stores.inventoryCostLayers.put(layer);
             }
             const invoiceToSave={...invoice,items:invoiceItems,syncRevision:1};
             const invoiceRequest=stores.invoices.add(invoiceToSave);
