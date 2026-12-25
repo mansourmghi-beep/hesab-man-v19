@@ -3007,6 +3007,7 @@
         window.HesabManBackupV21.validateBackup(data);
         if (!confirm('بازیابی، اطلاعات فعلی این دستگاه را با اطلاعات فایل جایگزین می‌کند. ابتدا از دستگاه فعلی بک‌آپ بگیرید. ادامه می‌دهید؟')) return;
         const result = await window.HesabManBackupV21.restoreBackupAtomic(db, data);
+        await window.HesabManStockLedgerV21.ensureLedgerAuthority(db);
         await loadAll();
         toast(`بازیابی امن انجام شد؛ ${result.restoredRecords} رکورد از ${result.restoredStores} بخش`);
         showPage('dashboard');
