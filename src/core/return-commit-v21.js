@@ -25,7 +25,7 @@
     if (typeof runAtomic !== 'function') return Promise.reject(new Error('Atomic IndexedDB helper is unavailable'));
     if (!outboxApi || typeof outboxApi.enqueue !== 'function') return Promise.reject(new Error('Sync outbox is unavailable'));
     if (typeof balanceForProduct !== 'function') return Promise.reject(new Error('Stock ledger helper unavailable'));
-    if (!allocateCheapest || !costOfAllocations || !restoreAllocations || !consumeAllocations || !addIncomingStock || !applyProductCostFields) return Promise.reject(new Error('Actual-cost layer helper unavailable'));
+    if (!costOfAllocations || !applyProductCostFields || !buildSaleReturnAllocations || !buildPurchaseReturnAllocations) return Promise.reject(new Error('Actual-cost layer helper unavailable'));
     if (!['sale', 'purchase'].includes(returnKind)) return Promise.reject(new TypeError('returnKind must be sale or purchase'));
     const expectedType=returnKind,returnType=returnKind==='sale'?'saleReturn':'purchaseReturn';
     if(!invoice||invoice.type!==returnType)return Promise.reject(new TypeError('Return invoice type does not match return kind'));
