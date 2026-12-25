@@ -2388,9 +2388,15 @@
     function invoiceItemDisplayName(item) { const product=products.find(p=>Number(p.id)===Number(item?.productId)); return product?.name || item?.name || ('کالای #'+item?.productId); }
     function invoiceKindLabel(type) { return ({sale:'فروش',purchase:'خرید',saleReturn:'برگشت از فروش',purchaseReturn:'برگشت از خرید'})[type] || type; }
     function invoiceProfit(inv) {
-      if (inv.type !== 'sale') return 0;
-      const itemProfit=(inv.items||[]).reduce((sum,it) => sum + (Number(it.price||0)-Number(it.costPrice ?? products.find(p=>Number(p.id)===Number(it.productId))?.averageCost ?? products.find(p=>Number(p.id)===Number(it.productId))?.buyPrice ?? 0))*Number(it.qty||0),0);
-      return itemProfit - Number(inv.discountAmount||0);
+      if(inv.type!=='sale')return 0;
+      const itemProfit=(inv.items||[]).reduce((sum,it)=>{
+        const product=products.find(p=>Number(p.id)===Number(it.productId)),qty=Number(it.qty||0);
+        const exactCost=it.costTotal!=null&&Number.isFinite(Number(it.costTotal))
+          ?Number(it.costTotal)
+          :qty*Number(it.costPrice??product?.averageCost??product?.buyPrice??0);
+        return sum+Number(it.price||0)*qty-exactCost;
+      },0);
+      return itemProfit-Number(inv.discountAmount||0);
     }
     function saleIsSettled(i) {
       return window.HesabManSaleSettlementV21.isSaleSettled(i,paymentDocuments,checks,invoices,isLegacyVoidedPurchasePayment);
@@ -2744,15 +2750,21 @@
       if (!inv) return toast('فاکتور پیدا نشد');
       const party = inv.partyId ? parties.find(p => p.id === inv.partyId) : null;
       const originalInvoice = inv.originalInvoiceId ? invoices.find(x => Number(x.id) === Number(inv.originalInvoiceId)) : null;
-      const itemsHtml = (inv.items || []).map(it => `
+      const itemsHtml=(inv.items||[]).map(it=>{
+        const costParts=(it.costAllocations||[]).map(a=>Number(a.qty||0)+' × '+formatMoney(a.unitCost)).join(' + ');
+        const exactCost=it.costTotal!=null?Number(it.costTotal):(it.costAllocations||[]).reduce((n,a)=>n+Number(a.qty||0)*Number(a.unitCost||0),0);
+        const costHtml=costParts?`<div class="text-muted text-sm">بهای واقعی: ${costParts} = ${formatMoney(exactCost)}</div>`:'';
+        return `
         <div class="invoice-item">
           <div>
             <div style="font-weight:600">${escapeCategoryHtml(invoiceItemDisplayName(it))}</div>
             <div class="text-muted text-sm">${it.qty} × ${formatMoney(it.price)}</div>
+            ${costHtml}
           </div>
           <div style="font-weight:600">${formatMoney(it.qty * it.price)}</div>
         </div>
-      `).join('');
+      `;
+      }).join('');
       showModal(`
         <h3>فاکتور ${invoiceKindLabel(inv.type)}${inv.type==='purchase' ? ' · شماره ' + (inv.invoiceNumber||inv.id) : (inv.invoiceNumber ? ' · شماره ' + inv.invoiceNumber : '')}</h3>
         ${inv.voided ? '<div class="card" style="padding:8px;color:var(--danger);font-weight:700">این فاکتور باطل شده است؛ فقط برای مشاهده سوابق نگهداری می‌شود.</div>' : ''}
