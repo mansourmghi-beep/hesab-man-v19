@@ -7,12 +7,13 @@ const { commitPurchaseV21 } = require('../src/core/purchase-commit-v21.js');
 
 function openDb(name) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(name, 6);
+    const request = indexedDB.open(name, 7);
     request.onupgradeneeded = () => {
       const db = request.result;
       db.createObjectStore('products', { keyPath: 'id', autoIncrement: true });
       db.createObjectStore('invoices', { keyPath: 'id', autoIncrement: true });
       db.createObjectStore('stockMovements', { keyPath: 'id', autoIncrement: true });
+      db.createObjectStore('inventoryCostLayers', { keyPath: 'id' });
       db.createObjectStore('operationReceipts', { keyPath: 'operationId' });
       db.createObjectStore('paymentDocuments', { keyPath: 'id', autoIncrement: true });
       db.createObjectStore('checks', { keyPath: 'id', autoIncrement: true });
@@ -32,8 +33,10 @@ function seed(db, store, value) {
     tx.onabort = () => reject(tx.error || new Error('seed aborted'));
   }).then(() => store === 'products' && Number(value.stock || 0) !== 0
     ? new Promise((resolve, reject) => {
-        const tx = db.transaction('stockMovements', 'readwrite');
+        const tx = db.transaction(['stockMovements','inventoryCostLayers'], 'readwrite');
         tx.objectStore('stockMovements').add({ productId:value.id, delta:Number(value.stock), movementType:'opening', source:'test-fixture', sourceId:String(value.id), operationId:'fixture-opening-'+value.id, createdAt:new Date().toISOString() });
+        const cost=Number(value.averageCost??value.buyPrice??0);
+        tx.objectStore('inventoryCostLayers').put({id:'fixture-opening-'+value.id,productId:Number(value.id),unitCost:cost,initialQty:Number(value.stock),remainingQty:Number(value.stock),sourceType:'opening',createdAt:new Date().toISOString()});
         tx.oncomplete = resolve;
         tx.onabort = () => reject(tx.error || new Error('opening movement seed aborted'));
       })
