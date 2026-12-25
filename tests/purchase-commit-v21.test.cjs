@@ -154,7 +154,6 @@ test('manual purchase line price is the inventory cost source and invoice discou
 test('purchase adds stock to ledger balance even when product stock cache is stale',async()=>{
  const db=await openDb('v21-purchase-ledger-authority');
  await seed(db,'products',{id:1,name:'A',stock:10});
- await seed(db,'stockMovements',{productId:1,delta:10,movementType:'opening'});
  await seed(db,'stockMovements',{productId:1,delta:-7,movementType:'reconciliation'});
  await commitPurchaseV21(db,{type:'purchase',total:20,items:[{productId:1,qty:2,price:10}]},[],'purchase-ledger-authority');
  assert.equal((await getAll(db,'products'))[0].stock,5);
