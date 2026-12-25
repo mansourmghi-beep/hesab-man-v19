@@ -223,7 +223,7 @@
    const processLine=(oldItem,newItem,index)=>{
     const pid=Number((newItem||oldItem).productId),oldQty=oldItem?Number(oldItem.qty||0):0,newQty=newItem?Number(newItem.qty||0):0;
     const oldAlloc=oldItem&&Array.isArray(oldItem.costAllocations)?oldItem.costAllocations.map(x=>({...x})):[];
-    const rawCost=newItem?(newItem.costPrice??newItem.price??(oldItem&&oldItem.costPrice)??0):(oldItem&&oldItem.costPrice??0);
+    const rawCost=newItem?(newItem.costPrice??newItem.price??(oldItem&&oldItem.costPrice)??0):((oldItem&&oldItem.costPrice)??0);
     const newCost=Number(rawCost);
     if(!Number.isFinite(newCost)||newCost<0)throw new Error('Invalid edited purchase unit cost');
     let allocations=oldAlloc;
