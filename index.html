@@ -801,6 +801,7 @@
   <script src="src/core/atomic-indexeddb.js"></script>
   <script src="src/core/inventory-cost-v21.js"></script>
   <script src="src/core/stock-ledger-migration.js"></script>
+  <script src="src/core/stock-ledger-v21.js"></script>
   <script src="src/core/sync-outbox-migration.js"></script>
   <script src="src/core/sync-outbox-v21.js"></script>
   <script src="src/core/purchase-commit-v21.js"></script>
@@ -1195,6 +1196,7 @@
       storeExpenses = await getAll('storeExpenses');
       paymentDocuments = await getAll('paymentDocuments');
       stockMovements = await getAll('stockMovements');
+      products = window.HesabManStockLedgerV21.applyLedgerBalances(products, stockMovements);
       for (const c of checks) {
         if(!c.paymentDocumentId && !paymentDocuments.some(d=>Number(d.checkId)===Number(c.id))) {
           const supplier=parties.find(p=>Number(p.id)===Number(c.partyId)&&p.type==='supplier');
@@ -3022,6 +3024,7 @@
       hesabManStarted = true;
       try {
         await openDB();
+        await window.HesabManStockLedgerV21.ensureLedgerAuthority(db);
         await loadAll();
         if ('serviceWorker' in navigator) {
           try { await navigator.serviceWorker.register('sw.js'); } catch (e) {}
