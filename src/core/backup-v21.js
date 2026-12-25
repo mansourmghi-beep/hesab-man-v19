@@ -52,6 +52,7 @@
         if (!Array.isArray(stores[name])) throw new TypeError('Invalid legacy store: ' + name);
       }
       stores.stockMovements = [];
+      stores.inventoryCostLayers = [];
       stores.operationReceipts = [];
       stores.syncQueue = [];
       // A v1 backup did not contain the stock ledger. Preserve the only
