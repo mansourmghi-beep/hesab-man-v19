@@ -800,6 +800,7 @@
   </div>
   <script src="src/core/atomic-indexeddb.js"></script>
   <script src="src/core/inventory-cost-v21.js"></script>
+  <script src="src/core/inventory-layers-v22.js"></script>
   <script src="src/core/stock-ledger-migration.js"></script>
   <script src="src/core/sync-outbox-migration.js"></script>
   <script src="src/core/sync-outbox-v21.js"></script>
@@ -920,8 +921,8 @@
     }
 
     // ========== Database (IndexedDB) ==========
-    const DB_NAME = 'HesabManDB';
-    const DB_VERSION = 6;
+    const DB_NAME = 'HesabManDBV2';
+    const DB_VERSION = 7;
     let db;
 
     function openDB() {
@@ -952,6 +953,11 @@
           }
           if (!database.objectStoreNames.contains('storeExpenses')) {
             database.createObjectStore('storeExpenses', { keyPath: 'id', autoIncrement: true });
+          }
+          if (!database.objectStoreNames.contains('inventoryLayers')) {
+            const layers = database.createObjectStore('inventoryLayers', { keyPath: 'id', autoIncrement: true });
+            layers.createIndex('byProductId', 'productId', { unique: false });
+            layers.createIndex('byBarcode', 'barcode', { unique: false });
           }
           if (!window.HesabManStockLedgerMigration) {
             throw new Error('Stock ledger migration module failed to load; database upgrade cancelled safely.');
