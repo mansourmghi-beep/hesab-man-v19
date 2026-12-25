@@ -289,7 +289,7 @@ test('pending customer checks are excluded from actual cash receipts until passe
 
 test('moving average inventory valuation is wired into stock commits without changing payment ledger modules',()=>{
  const purchase=fs.readFileSync('src/core/purchase-commit-v21.js','utf8'),sale=fs.readFileSync('src/core/sale-commit-v21.js','utf8'),ret=fs.readFileSync('src/core/return-commit-v21.js','utf8'),life=fs.readFileSync('src/core/invoice-lifecycle-v21.js','utf8'),html=fs.readFileSync('index.html','utf8');
- assert.match(purchase,/applyValueDelta\(product,\s*groupedCost/);assert.match(sale,/costPrice:getAverageCost/);assert.match(ret,/returnCosts\.get/);assert.match(life,/valueDeltaMap/);assert.match(html,/p\.averageCost\s*\?\?/);assert.match(html,/میانگین موزون متحرک بهای خرید/);
+ assert.match(purchase,/applyValueDelta\(product,\s*groupedCost/);assert.match(sale,/costPrice:\s*getAverageCost/);assert.match(ret,/returnCosts\.get/);assert.match(life,/valueDeltaMap/);assert.match(html,/p\.averageCost\s*\?\?/);assert.match(html,/میانگین موزون متحرک بهای خرید/);
 });
 test('moving average combines old and new purchases and keeps historical sale cost stable',()=>{
  const c=require('../src/core/inventory-cost-v21.js'),p={stock:15,buyPrice:1500000};p.inventoryValue=c.getInventoryValue(p);p.stock+=50;c.applyValueDelta(p,50*1800000);
