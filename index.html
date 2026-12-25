@@ -2924,6 +2924,7 @@
           entries.push(entry);
         }
         const totalEntries=entries.reduce((n,e)=>n+Number(e.amount||0),0);
+        if(inv.type==='sale'&&method==='mixed'&&totalEntries<=0)return toast('حداقل یک مبلغ در پرداخت ترکیبی فروش وارد کنید');
         if(inv.type==='sale'&&totalEntries>newSubtotal-newDiscount+0.0001)return toast('مجموع پرداخت‌ها نمی‌تواند از مبلغ فاکتور فروش بیشتر باشد');
         replacement.payMethod=method;
         const changeNote=document.getElementById('ei-payment-change-note')?.value.trim()||'';if(!changeNote)return toast('علت تغییر روش پرداخت را برای سابقه حسابرسی وارد کنید');replacement.paymentPlan={method,entries,note:changeNote};
