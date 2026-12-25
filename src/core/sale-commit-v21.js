@@ -29,10 +29,17 @@
     if (!Array.isArray(invoice.items) || invoice.items.length === 0) return Promise.reject(new Error('Sale invoice has no items'));
     if (!operationId) return Promise.reject(new TypeError('A stable operation ID is required'));
     const allowedReceiptMethods = new Set(['cash', 'card', 'card2card', 'transfer']);
-    for (const payment of (paymentTemplates || [])) {
-      if (!payment || !allowedReceiptMethods.has(String(payment.method || ''))) {
-        return Promise.reject(new Error('Customer sales accept cash, card, card-to-card, or transfer only'));
+    let templateTotal=0;
+    for(const payment of(paymentTemplates||[])){
+      const amount=Number(payment&&payment.amount||0);
+      if(!payment||!allowedReceiptMethods.has(String(payment.method||''))||!Number.isFinite(amount)||amount<=0){
+        return Promise.reject(new Error('Customer sales accept positive cash, card, card-to-card, or transfer receipts only'));
       }
+      templateTotal+=amount;
+    }
+    const expectedPaid=Number(invoice.paidAmount??(invoice.payMethod==='credit'?0:invoice.total||0));
+    if(!Number.isFinite(expectedPaid)||expectedPaid<0||Math.abs(templateTotal-expectedPaid)>0.0001){
+      return Promise.reject(new Error('Sale payment documents must exactly match the actual received amount'));
     }
     const grouped = new Map();
     for (const line of invoice.items) {
