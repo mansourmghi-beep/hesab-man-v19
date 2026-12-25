@@ -151,7 +151,7 @@ test('purchase and check-register issue and due dates use a full text keyboard',
 
 
 test('sales do not offer customer checks or mixed check payments while purchases retain supplier checks',()=>{
- const html=fs.readFileSync('index.html','utf8');
+ const html=fs.readFileSync('index.html','utf8'),checkCore=fs.readFileSync('src/core/check-commit-v21.js','utf8');
  const saleSelect=html.match(/<select id="sale-pay-method"[\s\S]*?<\/select>/)?.[0]||'';
  const purchaseSelect=html.match(/<select id="purchase-pay-method"[\s\S]*?<\/select>/)?.[0]||'';
  assert.match(saleSelect,/value="cash"/);assert.match(saleSelect,/value="card"/);assert.match(saleSelect,/value="transfer"/);assert.match(saleSelect,/value="credit"/);
@@ -163,7 +163,7 @@ test('sales do not offer customer checks or mixed check payments while purchases
  assert.match(html,/دریافت از مشتری فقط با نقدی، کارت، کارت‌به‌کارت یا حواله ثبت می‌شود/);
  assert.match(html,/const methodOptions=party\.type==='customer'[\s\S]*?value="transfer"[\s\S]*?value="check"/);
  assert.match(html,/ثبت چک برای مشتری در این برنامه پشتیبانی نمی‌شود/);
- assert.match(html,/if\(checkId==null&&party\?\.type==='customer'\)/);
+ assert.match(checkCore,/if\(checkId==null&&party\?\.type==='customer'\)/);
  assert.match(html,/سند چک قدیمی مشتری از این مسیر قابل تبدیل نیست/);
  assert.match(html,/id="ei-payment-change"/);
  assert.match(html,/replacement\.paymentPlan=\{method,entries/);
