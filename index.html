@@ -1073,7 +1073,7 @@
     }
     function jalaliDateToTimestamp(value){return parseJalaliDate(value);}
 
-    function paymentMethodLabel(method) { return ({cash:'نقدی',card:'کارت',card2card:'کارت به کارت',transfer:'حواله',check:'چک',credit:'نسیه / بدهکار'})[method] || method || '—'; }
+    function paymentMethodLabel(method) { return ({cash:'نقدی',card:'کارت',card2card:'کارت به کارت',transfer:'حواله',mixed:'ترکیبی',check:'چک',credit:'نسیه / بدهکار'})[method] || method || '—'; }
     function ensurePaymentForInvoice(inv, existingId) {
       return { invoiceId: inv.id, invoiceType: inv.type, partyId: inv.partyId || null, partyName: inv.partyName || '', amount: inv.paidAmount ?? inv.total ?? 0,
         method: inv.payMethod || 'cash', info: inv.payInfo || '', checkNum: inv.checkNum || '', checkDue: inv.checkDue || '',
@@ -1614,6 +1614,7 @@
             <option value="card">کارت</option>
             <option value="card2card">کارت به کارت</option>
             <option value="transfer">حواله</option>
+            <option value="mixed">ترکیبی (نقدی + کارت / حواله)</option>
             <option value="credit">نسیه / بدهکار</option>
           </select>
         </div>
@@ -1655,21 +1656,50 @@
       const method = document.getElementById('sale-pay-method')?.value || 'cash';
       if (paidEl) {
         paidEl.max = total;
-        if (!salePaidManual && method !== 'credit') paidEl.value = total;
+        if(method==='mixed')updateSaleMixedTotal();
+        else if(!salePaidManual&&method!=='credit')paidEl.value=total;
       }
     }
 
     function toggleSalePayDetails() {
-      const method = document.getElementById('sale-pay-method')?.value;
-      const box = document.getElementById('sale-pay-details');
-      const paid = document.getElementById('sale-paid-amount');
-      if (!box) return;
-      if (method === 'credit') {
-        if (!salePaidManual && paid) paid.value = 0;
-        box.innerHTML = '<div class="text-muted text-sm">اگر بیعانه یا قسطی دریافت می‌کنید، مبلغ دریافتی بالا را وارد کنید. این مبلغ از مانده فاکتور کم می‌شود و در بیلان پول واقعی ثبت می‌شود، اما تا تسویه کامل فروش وارد گزارش اصلی فروش و سود نمی‌شود.</div><div class="form-row"><label>روش دریافت بیعانه / قسط</label><select id="sale-credit-receipt-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option></select></div><div class="form-row"><label>توضیح دریافت (اختیاری)</label><input id="sale-credit-receipt-info" placeholder="..." /></div>';
-      } else {
-        if (paid && !salePaidManual) { const subtotal=saleCart.reduce((s,c)=>s+c.qty*c.price,0); const discount=Number(document.getElementById('sale-discount')?.value||0); paid.value=Math.max(0,subtotal-discount); paid.max=Math.max(0,subtotal-discount); }
-        if (method === 'card' || method === 'card2card' || method === 'transfer') box.innerHTML = `<div class="form-row"><label>توضیح پرداخت (شماره کارت / حساب)</label><input id="sale-pay-info" placeholder="..." /></div>`; else box.innerHTML='';
+      const method=document.getElementById('sale-pay-method')?.value;
+      const box=document.getElementById('sale-pay-details');
+      const paid=document.getElementById('sale-paid-amount');
+      if(!box)return;
+      if(method==='mixed'){
+        salePaidManual=false;
+        if(paid)paid.disabled=true;
+        box.innerHTML='<div class="text-muted text-sm">مبلغ هر روش را جداگانه وارد کنید. جمع دریافت‌ها در مبلغ دریافتی محاسبه می‌شود؛ اگر کمتر از مبلغ فاکتور باشد، مانده به بدهی مشتری تبدیل می‌شود و تا تسویه کامل وارد گزارش فروش و سود نخواهد شد.</div>'+
+          '<div class="form-row"><label>مبلغ نقدی</label><input id="sale-mixed-cash" type="number" min="0" value="0" oninput="updateSaleMixedTotal()" /></div>'+
+          '<div class="form-row"><label>مبلغ کارت</label><input id="sale-mixed-card" type="number" min="0" value="0" oninput="updateSaleMixedTotal()" /></div>'+
+          '<div class="form-row"><label>مبلغ کارت به کارت</label><input id="sale-mixed-card2card" type="number" min="0" value="0" oninput="updateSaleMixedTotal()" /></div>'+
+          '<div class="form-row"><label>مبلغ حواله</label><input id="sale-mixed-transfer" type="number" min="0" value="0" oninput="updateSaleMixedTotal()" /></div>'+
+          '<div class="form-row"><label>توضیح کارت / حواله (اختیاری)</label><input id="sale-mixed-info" placeholder="شماره کارت یا حساب" /></div>'+
+          '<div id="sale-mixed-status" class="text-muted text-sm"></div>';
+        updateSaleMixedTotal();
+      }else if(method==='credit'){
+        if(paid)paid.disabled=false;
+        if(!salePaidManual&&paid)paid.value=0;
+        box.innerHTML='<div class="text-muted text-sm">اگر بیعانه یا قسطی دریافت می‌کنید، مبلغ دریافتی بالا را وارد کنید. این مبلغ از مانده فاکتور کم می‌شود و در بیلان پول واقعی ثبت می‌شود، اما تا تسویه کامل فروش وارد گزارش اصلی فروش و سود نمی‌شود.</div><div class="form-row"><label>روش دریافت بیعانه / قسط</label><select id="sale-credit-receipt-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option></select></div><div class="form-row"><label>توضیح دریافت (اختیاری)</label><input id="sale-credit-receipt-info" placeholder="..." /></div>';
+      }else{
+        if(paid)paid.disabled=false;
+        if(paid&&!salePaidManual){const subtotal=saleCart.reduce((sum,c)=>sum+c.qty*c.price,0),discount=Number(document.getElementById('sale-discount')?.value||0);paid.value=Math.max(0,subtotal-discount);paid.max=Math.max(0,subtotal-discount);}
+        if(method==='card'||method==='card2card'||method==='transfer')box.innerHTML='<div class="form-row"><label>توضیح پرداخت (شماره کارت / حساب)</label><input id="sale-pay-info" placeholder="..." /></div>';
+        else box.innerHTML='';
+      }
+    }
+    function updateSaleMixedTotal(){
+      const methods=['cash','card','card2card','transfer'];
+      const sum=methods.reduce((total,method)=>total+Math.max(0,Number(document.getElementById('sale-mixed-'+method)?.value||0)),0);
+      const subtotal=saleCart.reduce((total,line)=>total+line.qty*line.price,0);
+      const discount=Math.max(0,Number(document.getElementById('sale-discount')?.value||0));
+      const total=Math.max(0,subtotal-discount);
+      const paid=document.getElementById('sale-paid-amount');
+      if(paid){paid.value=sum;paid.max=total;paid.disabled=true;}
+      const status=document.getElementById('sale-mixed-status');
+      if(status){
+        status.textContent=sum>total?'جمع روش‌های پرداخت از مبلغ نهایی بیشتر است.':sum<total?'مانده فاکتور: '+formatMoney(total-sum)+' · بدهی مشتری':'فاکتور به‌طور کامل تسویه می‌شود.';
+        status.style.color=sum>total?'var(--danger)':'var(--muted)';
       }
     }
 
@@ -1691,25 +1721,37 @@
       const dateStr = parseJalaliDate(document.getElementById('sale-date')?.value) || null;
       const payMethod = document.getElementById('sale-pay-method')?.value || 'cash';
       if (!dateStr) return toast('تاریخ شمسی معتبر وارد کنید (مثلاً ۱۴۰۵/۰۸/۲۱)');
-      let paid = Number(document.getElementById('sale-paid-amount')?.value || 0);
-      if (payMethod === 'credit') paid = Number(document.getElementById('sale-paid-amount')?.value || 0);
-      if (!Number.isFinite(paid) || paid < 0 || paid > total) return toast('مبلغ دریافتی باید بین صفر و مبلغ نهایی فاکتور باشد');
-      if (!['cash','card','card2card','transfer','credit'].includes(payMethod)) return toast('روش دریافت فروش معتبر نیست؛ دریافت چک از مشتری پشتیبانی نمی‌شود');
-      if (payMethod !== 'credit' && paid < total) return toast('برای روش‌های پرداخت عادی، مبلغ دریافتی باید برابر مبلغ نهایی باشد؛ برای بیعانه یا قسط، نسیه / بدهکار را انتخاب کنید');
+      let paid=Number(document.getElementById('sale-paid-amount')?.value||0);
+      if(payMethod==='mixed'){
+        const methods=['cash','card','card2card','transfer'];
+        const parts=methods.map(method=>({method,amount:Number(document.getElementById('sale-mixed-'+method)?.value||0)}));
+        if(parts.some(part=>!Number.isFinite(part.amount)||part.amount<0))return toast('مبالغ پرداخت ترکیبی باید معتبر و غیرمنفی باشند');
+        paid=parts.reduce((sum,part)=>sum+part.amount,0);
+        if(paid<=0)return toast('حداقل یک مبلغ در پرداخت ترکیبی وارد کنید');
+      }
+      if(!Number.isFinite(paid)||paid<0||paid>total)return toast('مبلغ دریافتی باید بین صفر و مبلغ نهایی فاکتور باشد');
+      if(!['cash','card','card2card','transfer','mixed','credit'].includes(payMethod))return toast('روش دریافت فروش معتبر نیست؛ دریافت چک از مشتری پشتیبانی نمی‌شود');
+      if(payMethod!=='credit'&&payMethod!=='mixed'&&paid<total)return toast('برای پرداخت کامل، مبلغ دریافتی باید برابر مبلغ نهایی باشد؛ برای بیعانه یا قسط، نسیه / بدهکار را انتخاب کنید');
       const inv = {
         type: 'sale', date: dateStr, invoiceNumber: document.getElementById('sale-invoice-number')?.value.trim() || '',
         items: saleCart.map(c => ({ productId:c.productId, name:c.name, price:c.price, qty:c.qty })),
         subtotal, discountAmount, total, paidAmount:paid, payMethod,
-        payInfo: payMethod==='credit' ? (document.getElementById('sale-credit-receipt-info')?.value || '') : (document.getElementById('sale-pay-info')?.value || ''),
-        initialReceiptMethod: payMethod==='credit' ? (document.getElementById('sale-credit-receipt-method')?.value || 'cash') : payMethod,
+        payInfo:payMethod==='credit'?(document.getElementById('sale-credit-receipt-info')?.value||''):payMethod==='mixed'?'پرداخت ترکیبی':(document.getElementById('sale-pay-info')?.value||''),
+        initialReceiptMethod:payMethod==='credit'?(document.getElementById('sale-credit-receipt-method')?.value||'cash'):payMethod,
         note:document.getElementById('sale-note')?.value || ''
       };
       inv.partyId=Number(document.getElementById('sale-party')?.value)||null;
       inv.partyName=parties.find(p=>p.id===inv.partyId)?.name||'';
       const paymentTemplates=[];
       if(payMethod==='credit'){
-        if(paid>0) paymentTemplates.push({...ensurePaymentForInvoice({...inv,payMethod:inv.initialReceiptMethod,paidAmount:paid}),amount:paid,method:inv.initialReceiptMethod,info:inv.payInfo,pendingSettlement:paid<total,note:'بیعانه هنگام ثبت فاکتور'});
-      } else if(paid>0) paymentTemplates.push({...ensurePaymentForInvoice(inv),pendingSettlement:false});
+        if(paid>0)paymentTemplates.push({...ensurePaymentForInvoice({...inv,payMethod:inv.initialReceiptMethod,paidAmount:paid}),amount:paid,method:inv.initialReceiptMethod,info:inv.payInfo,pendingSettlement:paid<total,note:'بیعانه هنگام ثبت فاکتور'});
+      }else if(payMethod==='mixed'){
+        const info=document.getElementById('sale-mixed-info')?.value||'';
+        for(const method of['cash','card','card2card','transfer']){
+          const amount=Number(document.getElementById('sale-mixed-'+method)?.value||0);
+          if(amount>0)paymentTemplates.push({...ensurePaymentForInvoice({...inv,payMethod:method,paidAmount:amount,payInfo:info}),amount,method,info:method==='cash'?'':info,pendingSettlement:paid<total,note:inv.note||''});
+        }
+      }else if(paid>0)paymentTemplates.push({...ensurePaymentForInvoice(inv),pendingSettlement:false});
       saleSaveInProgress=true;
       try {
         if(!window.HesabManSaleCommit?.commitSaleV21) throw new Error('موتور ثبت اتمیک فروش بارگذاری نشده است');
