@@ -161,6 +161,10 @@ test('sales do not offer customer checks or mixed check payments while purchases
  assert.match(html,/برای فروش به مشتری فقط نقدی، کارت، کارت‌به‌کارت، حواله یا نسیه مجاز است/);
  assert.match(html,/دریافت چک از مشتری در این برنامه پشتیبانی نمی‌شود/);
  assert.match(html,/دریافت از مشتری فقط با نقدی، کارت، کارت‌به‌کارت یا حواله ثبت می‌شود/);
+ assert.match(html,/const methodOptions=party\.type==='customer'[\s\S]*?value="transfer"[\s\S]*?value="check"/);
+ assert.match(html,/ثبت چک برای مشتری در این برنامه پشتیبانی نمی‌شود/);
+ assert.match(html,/if\(checkId==null&&party\?\.type==='customer'\)/);
+ assert.match(html,/سند چک قدیمی مشتری از این مسیر قابل تبدیل نیست/);
  assert.match(html,/id="ei-payment-change"/);
  assert.match(html,/replacement\.paymentPlan=\{method,entries/);
  assert.match(html,/toggleInvoiceEditPaymentDetails/);
