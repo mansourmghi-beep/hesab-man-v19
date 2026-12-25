@@ -157,7 +157,6 @@
             outboxApi.enqueue(stores.syncQueue,{operationId,entityType:'product',entityId:Number(productId),operationType:'product-delete',payload:{id:Number(productId),deleted:true,syncRevision:localRevision,name:product.name},baseRevision,localRevision});
             };
           };
-          };
         };
       };
     }).then(()=>result);
