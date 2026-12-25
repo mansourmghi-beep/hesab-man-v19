@@ -120,7 +120,7 @@
        checksReq.onsuccess=()=>{
        if(kind==='void'&&old.type!=='sale'&&old.type!=='purchase'&&docs.some(d=>!d.voided)){tx.abort();return;}
        const paymentPlan=kind==='edit'?replacement?.paymentPlan:null;
-       if(old.type==='sale'&&paymentPlan&&paymentPlan.entries.some(e=>!['cash','card','card2card','transfer'].includes(String(e.method||'')))){tx.abort();return;}
+       if(old.type==='sale'&&paymentPlan&&Array.isArray(paymentPlan.entries)&&paymentPlan.entries.some(e=>!['cash','card','card2card','transfer'].includes(String(e.method||'')))){tx.abort();return;}
        if(paymentPlan){
         if(!Array.isArray(paymentPlan.entries)||!['cash','card','card2card','transfer','check','credit','mixed'].includes(paymentPlan.method)){tx.abort();return;}
         if(paymentPlan.entries.some(e=>!['cash','card','card2card','transfer','check'].includes(e.method)||!Number.isFinite(Number(e.amount))||Number(e.amount)<=0)){tx.abort();return;}
