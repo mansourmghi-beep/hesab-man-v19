@@ -299,7 +299,7 @@ test('offline camera barcode engine is bundled locally and cached for offline us
  const engine=html.indexOf('vendor/html5-qrcode-2.3.9.min.js');
  const main=html.indexOf('<script>');
  assert.ok(engine>=0&&engine<main,'scanner engine must load before the application script');
- assert.match(sw,/hesab-man-v55/);
+ assert.match(sw,/hesab-man-v56/);
  assert.ok(sw.includes('./vendor/html5-qrcode-2.3.9.min.js'));
  assert.ok(html.includes("new Html5Qrcode('barcode-scan-reader'"));
  assert.match(html,/formatsToSupport:formats/);
@@ -319,7 +319,7 @@ test('offline product labels generate stable internal Code 128 and QR identifier
  assert.match(html,/const internalCode = String\(document\.getElementById\('p-internal-code'\)/);
  assert.match(html,/p\.internalCode/);
  assert.match(html,/Html5QrcodeSupportedFormats\.QR_CODE/);
- assert.match(sw,/hesab-man-v55/);
+ assert.match(sw,/hesab-man-v56/);
  assert.ok(sw.includes('./vendor/JsBarcode.all.min.js')&&sw.includes('./vendor/qrcode.min.js'));
 });
 
@@ -331,8 +331,9 @@ test('stock ledger is loaded as the source of truth at startup and cached offlin
  assert.match(html,/ensureCostLayers\(db\)/);
  assert.match(html,/restoreBackupAtomic\(db, data\);\s*await window\.HesabManStockLedgerV21\.ensureLedgerAuthority\(db\);\s*await window\.HesabManInventoryCostLayersV21\.ensureCostLayers\(db\)/);
  assert.match(html,/restoreBackupAtomic\(db, data\);\s*await window\.HesabManStockLedgerV21\.ensureLedgerAuthority\(db\)/);
- assert.match(sw,/hesab-man-v55/);
+ assert.match(sw,/hesab-man-v56/);
  assert.match(sw,/stock-ledger-v21\.js/);
  assert.match(sw,/inventory-cost-layers-v21\.js/);
  assert.match(sw,/sale-settlement-v21\.js/);
+ assert.match(sw,/k\.startsWith\('hesab-man-'\)/);
 });
