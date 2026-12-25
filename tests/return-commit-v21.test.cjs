@@ -16,6 +16,7 @@ function put(db,store,value){return new Promise((resolve,reject)=>{const tx=db.t
 function all(db,store){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readonly'),r=tx.objectStore(store).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 async function fixture(name, originalType, stock) {
  const db=await openDb(name);await put(db,'products',{id:1,name:'A',stock});
+ if(Number(stock)!==0)await put(db,'stockMovements',{productId:1,delta:Number(stock),movementType:'opening',source:'test-fixture',sourceId:'1',operationId:'fixture-opening-'+name,createdAt:new Date().toISOString()});
  await put(db,'invoices',{id:10,type:originalType,items:[{productId:1,qty:5}]});return db;
 }
 
@@ -23,21 +24,21 @@ test('sale return adds stock and records linked return movement atomically',asyn
  const db=await fixture('v21-return-sale-ok','sale',2);
  const out=await commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:2}],total:20},'return-sale-1','sale');
  assert.equal((await all(db,'products'))[0].stock,4);const inv=await all(db,'invoices');assert.equal(inv.length,2);
- const m=await all(db,'stockMovements');assert.equal(m[0].delta,2);assert.equal(m[0].originalInvoiceId,10);
+ const m=(await all(db,'stockMovements')).filter(x=>x.movementType==='saleReturn');assert.equal(m[0].delta,2);assert.equal(m[0].originalInvoiceId,10);
  assert.equal((await all(db,'operationReceipts')).length,1);const q=await all(db,'syncQueue');assert.equal(q.length,1);assert.equal(q[0].operationType,'saleReturn');assert.equal(q[0].entityId,String(out.invoiceId));assert.equal(q[0].payload.originalInvoiceId,10);assert.equal(out.duplicate,false);db.close();
 });
 
 test('purchase return deducts stock and records negative movement',async()=>{
  const db=await fixture('v21-return-purchase-ok','purchase',8);
  await commitReturnV21(db,{type:'purchaseReturn',originalInvoiceId:10,items:[{productId:1,qty:3}],total:30},'return-purchase-1','purchase');
- assert.equal((await all(db,'products'))[0].stock,5);assert.equal((await all(db,'stockMovements'))[0].delta,-3);db.close();
+ assert.equal((await all(db,'products'))[0].stock,5);assert.equal((await all(db,'stockMovements')).find(x=>x.movementType==='purchaseReturn').delta,-3);db.close();
 });
 
 test('cumulative returns cannot exceed original invoice quantity',async()=>{
  const db=await fixture('v21-return-over-original','sale',2);
  await put(db,'invoices',{id:11,type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:4}]});
  await assert.rejects(commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:2}]},'return-over','sale'));
- assert.equal((await all(db,'products'))[0].stock,2);assert.equal((await all(db,'invoices')).length,2);assert.equal((await all(db,'stockMovements')).length,0);assert.equal((await all(db,'syncQueue')).length,0);db.close();
+ assert.equal((await all(db,'products'))[0].stock,2);assert.equal((await all(db,'invoices')).length,2);assert.equal((await all(db,'stockMovements')).filter(x=>x.movementType==='saleReturn').length,0);assert.equal((await all(db,'syncQueue')).length,0);db.close();
 });
 
 test('purchase return cannot make stock negative',async()=>{
