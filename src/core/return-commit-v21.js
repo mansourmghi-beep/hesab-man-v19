@@ -77,8 +77,8 @@
                   const allocations=returnKind==='purchase'
                     ? buildPurchaseReturnAllocations(layers,original,productId,qty)
                     : buildSaleReturnAllocations(layers,original,allInvoices,productId,qty,operationId,lineIndex,null);
-                  const cost=costOfAllocations(allocations);
-                  invoiceItems.push({...line,costPrice:cost.unitCost,costAllocations:allocations});
+                  const cost=costOfAllocations(allocations),unitCosts=new Set(allocations.map(x=>Number(x.unitCost)));
+                  invoiceItems.push({...line,costPrice:unitCosts.size===1?Number(allocations[0].unitCost):null,costTotal:cost.totalCost,costAllocations:allocations});
                 }
               }catch(_){receiptRequest.transaction.abort();return;}
               for(const [id,qty] of grouped){
@@ -93,6 +93,7 @@
               }
               for(const layer of layers)stores.inventoryCostLayers.put(layer);
               const invoiceToSave={...invoice,items:invoiceItems,type:returnType,operationId,syncRevision:1};
+              if(returnKind==='sale')invoiceToSave.profitAmount=invoiceItems.reduce((sum,line)=>sum+Number(line.price||0)*Number(line.qty||0)-Number(line.costTotal||0),0)-Number(invoice.discountAmount||0);
               const addInvoice=stores.invoices.add(invoiceToSave);
               addInvoice.onsuccess=()=>{
                 const invoiceId=addInvoice.result;result.invoiceId=invoiceId;
