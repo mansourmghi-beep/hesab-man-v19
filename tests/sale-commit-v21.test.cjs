@@ -61,3 +61,20 @@ test('sale rejects cached stock that is higher than the authoritative ledger bal
  assert.equal((await all(db,'invoices')).length,0);
  db.close();
 });
+
+test('sale uses cheapest actual-cost layers first and stores the exact allocation on the invoice',async()=>{
+ const db=await openDb('v21-sale-cheapest-first');
+ await put(db,'products',{id:1,name:'A',stock:0});
+ await put(db,'stockMovements',{productId:1,delta:5,movementType:'opening'});
+ await put(db,'inventoryCostLayers',{id:'expensive',productId:1,unitCost:100,initialQty:3,remainingQty:3,sourceType:'purchase'});
+ await put(db,'inventoryCostLayers',{id:'cheap',productId:1,unitCost:50,initialQty:2,remainingQty:2,sourceType:'purchase'});
+ const result=await commitSaleV21(db,{type:'sale',total:400,items:[{productId:1,qty:4,price:100}]},[],'sale-cheapest-first');
+ const invoice=(await all(db,'invoices')).find(x=>x.id===result.invoiceId);
+ assert.equal(invoice.items[0].costPrice,75);
+ assert.deepEqual(invoice.items[0].costAllocations.map(x=>[x.layerId,x.qty,x.unitCost]),[['cheap',2,50],['expensive',2,100]]);
+ const layers=await all(db,'inventoryCostLayers');
+ assert.equal(layers.find(x=>x.id==='cheap').remainingQty,0);
+ assert.equal(layers.find(x=>x.id==='expensive').remainingQty,1);
+ assert.equal((await all(db,'products'))[0].inventoryValue,100);
+ db.close();
+});
