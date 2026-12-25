@@ -3,16 +3,18 @@
  let outboxApi=root&&root.HesabManSyncOutbox;
  let costApi=root&&root.HesabManInventoryCost;
  let stockLedgerApi=root&&root.HesabManStockLedgerV21;
- if(typeof module==='object'&&module.exports){atomicApi=require('./atomic-indexeddb.js');outboxApi=require('./sync-outbox-v21.js');costApi=require('./inventory-cost-v21.js');stockLedgerApi=require('./stock-ledger-v21.js');}
- const api=factory(atomicApi,outboxApi,costApi,stockLedgerApi);
+ let costLayersApi=root&&root.HesabManInventoryCostLayersV21;
+ if(typeof module==='object'&&module.exports){atomicApi=require('./atomic-indexeddb.js');outboxApi=require('./sync-outbox-v21.js');costApi=require('./inventory-cost-v21.js');stockLedgerApi=require('./stock-ledger-v21.js');costLayersApi=require('./inventory-cost-layers-v21.js');}
+ const api=factory(atomicApi,outboxApi,costApi,stockLedgerApi,costLayersApi);
  if(typeof module==='object'&&module.exports) module.exports=api;
  if(root)root.HesabManInvoiceLifecycle=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi,outboxApi,costApi,stockLedgerApi){
+})(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi,outboxApi,costApi,stockLedgerApi,costLayersApi){
  'use strict';
  const {runAtomic}=atomicApi||{};
  const {enqueue}=outboxApi||{};
  const {invoiceValueByProduct,applyValueDelta,getInventoryValue,getAverageCost}=costApi||{};
  const {balanceForProduct}=stockLedgerApi||{};
+ const {applyProductCostFields,applyInvoiceLifecycleCostLayers}=costLayersApi||{};
  function aggregate(items){
   if(!Array.isArray(items)||!items.length)throw new TypeError('Invoice items are required');
   const map=new Map();
@@ -51,7 +53,8 @@
   if(typeof enqueue!=='function')return Promise.reject(new Error('Sync outbox helper unavailable'));
   if(!invoiceValueByProduct||!applyValueDelta||!getInventoryValue||!getAverageCost)return Promise.reject(new Error('Inventory cost helper unavailable'));
   if(typeof balanceForProduct!=='function')return Promise.reject(new Error('Stock ledger helper unavailable'));
-  const stores=['products','invoices','stockMovements','operationReceipts','paymentDocuments','checks','syncQueue'];
+  if(!applyProductCostFields||!applyInvoiceLifecycleCostLayers)return Promise.reject(new Error('Actual-cost layer helper unavailable'));
+  const stores=['products','invoices','stockMovements','inventoryCostLayers','operationReceipts','paymentDocuments','checks','syncQueue'];
   return runAtomic(db,stores,(s,tx)=>{
    const receipt=s.operationReceipts.get(operationId);
    receipt.onsuccess=()=>{
@@ -106,6 +109,7 @@
         }
        }
       }
+      if(kind==='edit'&&old.type==='sale'&&paymentPlan&&paymentPlan.entries.some(e=>!['cash','card','card2card','transfer'].includes(String(e.method||'')))){tx.abort();return;}
       const docsReq=s.paymentDocuments.getAll();
       docsReq.onsuccess=()=>{
        const allDocs=docsReq.result;
@@ -138,18 +142,22 @@
        }));
        const found=new Map();let remaining=ids.size;
        const commit=()=>{
-        const ledgerRequest=s.stockMovements.getAll();
-        ledgerRequest.onsuccess=()=>{
-        const ledgerRows=ledgerRequest.result||[],ledgerStocks=new Map();
+        const ledgerRequest=s.stockMovements.getAll(),layersRequest=s.inventoryCostLayers.getAll();
+        let ledgerRows,layers,pendingReads=2;
+        const afterLayerReads=()=>{
+        if(--pendingReads!==0)return;
+        const ledgerStocks=new Map();
         for(const id of ids){
          const p=found.get(id);let balance;
          try{balance=balanceForProduct(ledgerRows,id);}catch(_){tx.abort();return;}
          if(!p||!Number.isFinite(balance)){tx.abort();return;}
          ledgerStocks.set(id,balance);p.stock=balance;
         }
-        const oldValues=invoiceValueByProduct(old.items,found,old.type),newValues=kind==='edit'?invoiceValueByProduct(replacement.items,found,old.type):new Map();
-        const cascadeValues=new Map();for(const linked of cascadeReturns){const values=invoiceValueByProduct(linked.items,found,linked.type);for(const [id,value] of values)cascadeValues.set(id,(cascadeValues.get(id)||0)+value*(linked.type==='purchase'||linked.type==='saleReturn'?1:-1));}
-        const valueDeltaMap=new Map();for(const id of ids){const oldValue=(oldValues.get(id)||0)*sign,nextValue=(newValues.get(id)||0)*sign;valueDeltaMap.set(id,kind==='edit'?nextValue-oldValue:-oldValue-(kind==='void'?(cascadeValues.get(id)||0):0));}
+        let layerResult;
+        try{
+         layerResult=applyInvoiceLifecycleCostLayers({kind,oldInvoice:old,replacement,cascadeReturns,allInvoices:all,layers,operationId});
+         if(kind==='edit'&&layerResult.replacementItems)replacement={...replacement,items:layerResult.replacementItems};
+        }catch(_){tx.abort();return;}
         for(const [id,delta] of deltaMap){
          const p=found.get(id);
          if(!p||!Number.isFinite(Number(p.stock||0))||Number(p.stock||0)+delta<0){tx.abort();return;}
@@ -172,7 +180,7 @@
          output={invoiceId,duplicate:false};
          for(const [id,delta] of deltaMap){
           if(!delta)continue;
-          const p=found.get(id);p.inventoryValue=getInventoryValue(p);p.averageCost=getAverageCost(p);p.stock=ledgerStocks.get(id)+delta;applyValueDelta(p,valueDeltaMap.get(id)||0);s.products.put(p);
+          const p=found.get(id);p.stock=ledgerStocks.get(id)+delta;applyProductCostFields(p,layers,p.stock);s.products.put(p);
           s.stockMovements.add({productId:id,delta,movementType:kind==='edit'?'invoice-edit':'invoice-void',source:'invoice',sourceId:String(invoiceId),operationId,createdAt:new Date().toISOString(),note:kind==='edit'?'Invoice edited; stock delta':'Invoice voided; compensating stock movement'});
          }
          if(kind==='void'&&['purchase','sale'].includes(old.type)){
@@ -231,9 +239,13 @@
           }
          }
          s.operationReceipts.add({operationId,operationType:kind==='edit'?'invoice-edit':'invoice-void',invoiceId,createdAt:new Date().toISOString()});
+         for(const layer of layers)s.inventoryCostLayers.put(layer);
          enqueue(s.syncQueue,{operationId,entityType:'invoice',entityId:invoiceId,operationType:kind==='edit'?'invoice-edit':'invoice-void',baseRevision,localRevision,payload:{...updated}});
         };
         };
+        };
+        ledgerRequest.onsuccess=()=>{ledgerRows=ledgerRequest.result||[];afterLayerReads();};
+        layersRequest.onsuccess=()=>{layers=layersRequest.result||[];afterLayerReads();};
        };
        if(!ids.size){commit();return;}
        for(const id of ids){const get=s.products.get(id);get.onsuccess=()=>{if(get.result)found.set(id,get.result);if(--remaining===0)commit();};}
