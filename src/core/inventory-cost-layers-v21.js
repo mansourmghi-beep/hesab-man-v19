@@ -19,9 +19,10 @@
    .reduce((sum,x)=>sum+Number(x.remainingQty||0),0);
  }
  function costOfAllocations(allocations){
-  let qty=0,totalCost=0;
-  for(const a of(allocations||[])){const q=Number(a.qty||0),c=Number(a.unitCost||0);qty+=q;totalCost+=q*c;}
-  return{qty,totalCost,unitCost:qty>EPS?totalCost/qty:0};
+  const rows=allocations||[];let qty=0,totalCost=0;
+  for(const a of rows){const q=Number(a.qty||0),c=Number(a.unitCost||0);qty+=q;totalCost+=q*c;}
+  const unitCosts=new Set(rows.map(a=>Number(a.unitCost)));
+  return{qty,totalCost,unitCost:unitCosts.size===1?Number(rows[0].unitCost):null};
  }
  function allocateCheapest(layers,productId,quantity){
   let needed=Number(quantity);
