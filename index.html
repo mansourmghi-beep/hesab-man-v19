@@ -2032,7 +2032,7 @@
     // ========== Checks ==========
     function openCheckModal(id) {
       const old=id?checks.find(x=>x.id===id):null;
-      const partyOptions=parties.map(p=>`<option value="${p.id}">${escapeCategoryHtml(p.name)}</option>`).join('');
+      const partyOptions=parties.filter(p=>p.type==='supplier'||(old&&Number(p.id)===Number(old.partyId))).map(p=>`<option value="${p.id}">${escapeCategoryHtml(p.name)}</option>`).join('');
       showModal(`<h3>${old?'ویرایش چک':'ثبت چک'}</h3>
         <div class="form-row"><label>مبلغ</label><input id="chk-amount" type="number" value="${old?.amount||''}"></div>
         <div class="form-row"><label>طرف حساب</label><select id="chk-party"><option value="">—</option>${partyOptions}</select></div>
@@ -2048,12 +2048,13 @@
       if(!amount||amount<=0)return toast('مبلغ معتبر وارد کنید');
       const partyId=Number(document.getElementById('chk-party').value)||null;
       const party=parties.find(p=>p.id===partyId);
+      const old=id?checks.find(x=>x.id===id):null;
+      if(!old&&party?.type==='customer')return toast('ثبت چک برای مشتری در این برنامه پشتیبانی نمی‌شود');
       const issueJ=document.getElementById('chk-issue').value.trim(), dueJ=document.getElementById('chk-due').value.trim();
       const issueTs=issueJ?parseJalaliDate(issueJ):null, dueTs=dueJ?parseJalaliDate(dueJ):null;
       if(issueJ&&!issueTs)return toast('تاریخ صدور شمسی معتبر وارد کنید');
       if(dueJ&&!dueTs)return toast('تاریخ سررسید شمسی معتبر وارد کنید');
       if(!issueJ)return toast('تاریخ صدور را وارد کنید');
-      const old=id?checks.find(x=>x.id===id):null;
       const data={...(old?old:{}),amount,partyId,partyName:party?.name||'',number:document.getElementById('chk-number').value.trim(),
         issueDate:issueJ,dueDate:dueJ,note:document.getElementById('chk-note').value.trim(),
         status:old?.status||'pending',statusDate:old?.statusDate||'',date:issueTs||Date.now()};
@@ -2664,7 +2665,7 @@
       const d=paymentDocuments.find(x=>x.id===id); if(!d)return;if(d.scope==='personal')return openPersonalPaymentModal(id);if(d.kind==='invoiceRefund')return toast('سند استرداد قطعی است و ویرایش مستقیم ندارد');
       const customerReceipt=d.invoiceType==='sale'||(d.kind==='partyPayment'&&d.direction==='receive');
       const methodOptions=customerReceipt
-        ? '<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option>'
+        ? (d.method==='check'?'<option value="check" disabled>چک قدیمی (فقط سابقه)</option>':'')+'<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option>'
         : '<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="check">چک</option><option value="credit">نسیه / بدهکار</option>';
       showModal(`<h3>ویرایش سند ${d.invoiceType==='sale'?'دریافت':'پرداخت'}</h3><label>مبلغ</label><input id="pd-amount" type="number" value="${d.amount||0}"><label>روش پرداخت</label><select id="pd-method">${methodOptions}</select><label>تاریخ شمسی (مثلاً ۱۴۰۵/۰۸/۲۱)</label><input id="pd-date" value="${d.jalaliDate||jalaliParts(d.date)}" placeholder="۱۴۰۵/۰۸/۲۱"><label>شماره چک / توضیح پرداخت</label><input id="pd-info" value="${d.checkNum||d.info||''}"><label>توضیحات</label><input id="pd-note" value="${d.note||''}"><div class="flex"><button class="btn btn-primary flex-1" onclick="savePaymentEdit(${id})">ذخیره</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
       document.getElementById('pd-method').value=d.method||'cash';
@@ -2674,7 +2675,8 @@
       const amount=Number(document.getElementById('pd-amount').value),jalali=document.getElementById('pd-date').value.trim(),date=parseJalaliDate(jalali);
       if(!Number.isFinite(amount)||amount<0)return toast('مبلغ معتبر وارد کنید');if(!date)return toast('تاریخ شمسی را به شکل ۱۴۰۵/۰۸/۲۱ وارد کنید');
       const method=document.getElementById('pd-method').value,paymentInfo=document.getElementById('pd-info').value;
-      if((d.invoiceType==='sale'||(d.kind==='partyPayment'&&d.direction==='receive'))&&!['cash','card','card2card','transfer'].includes(method))return toast('دریافت از مشتری فقط با نقدی، کارت، کارت‌به‌کارت یا حواله ثبت می‌شود');
+      if((d.invoiceType==='sale'||(d.kind==='partyPayment'&&d.direction==='receive'))&&method==='check'&&d.method!=='check')return toast('ثبت چک جدید از مشتری مجاز نیست');
+      if((d.invoiceType==='sale'||(d.kind==='partyPayment'&&d.direction==='receive'))&&!['cash','card','card2card','transfer','check'].includes(method))return toast('دریافت از مشتری فقط با نقدی، کارت، کارت‌به‌کارت یا حواله ثبت می‌شود');
       const replacement={...d,amount,method,date,jalaliDate:jalali,checkNum:method==='check'?paymentInfo:'',info:method!=='check'?paymentInfo:'',note:document.getElementById('pd-note').value};
       try{
         const api=window.HesabManFinancialLedger;
@@ -2782,7 +2784,7 @@
       const methods=[...new Set(docs.map(d=>d.method))];
       const currentMethod=docs.length===0?(inv.payMethod||'credit'):methods.length===1?methods[0]:'mixed';
       const paymentMethodOptions=inv.type==='sale'
-        ? '<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="credit">نسیه / بدهکار</option>'
+        ? `${['cash','card','card2card','transfer','credit'].includes(currentMethod)?'':'<option value="" selected disabled>روش‌های قبلی (فقط سابقه)</option>'}<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="credit">نسیه / بدهکار</option>`
         : '<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="check">چک</option><option value="mixed">ترکیبی</option><option value="credit">نسیه / بدهکار</option>';
       const currentCheck=activeChecks[0]||null;
       const currentInfo=docs.find(d=>d.info)?.info||'';
