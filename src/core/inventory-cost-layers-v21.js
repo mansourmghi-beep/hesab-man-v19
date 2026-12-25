@@ -167,8 +167,25 @@
    if(type==='sale'){
     restoreLegacy(oldInvoice.items,'sale-void');
     for(const row of(cascadeReturns||[]))consumeLegacy(row.items,'sale-return-void');
-   }else if(type==='purchase')consumeLegacy(oldInvoice.items,'purchase-void');
-   else if(type==='saleReturn')consumeLegacy(oldInvoice.items,'sale-return-void');
+   }else if(type==='purchase'){
+    for(const item of(oldInvoice.items||[])){
+     const allocations=Array.isArray(item.costAllocations)?item.costAllocations:[];
+     if(allocations.length){consumeAllocations(layers,allocations);continue;}
+     const pid=Number(item.productId),qty=Number(item.qty||0),recordedCost=Number(item.costPrice??item.price??0);
+     const beforeValue=layerValue(layers,pid);
+     allocateCheapest(layers,pid,qty);
+     const targetValue=beforeValue-qty*recordedCost,afterValue=layerValue(layers,pid),remainingQty=layerQuantity(layers,pid);
+     const correction=targetValue-afterValue;
+     if(Math.abs(correction)>EPS){
+      const candidates=layers.filter(x=>Number(x.productId)===pid&&Number(x.remainingQty)>EPS);
+      if(!candidates.length||targetValue<-EPS)throw new Error('Legacy purchase void cannot preserve inventory cost value');
+      const layer=candidates.sort((a,b)=>Number(b.remainingQty)-Number(a.remainingQty))[0];
+      const nextCost=Number(layer.unitCost||0)+correction/Number(layer.remainingQty);
+      if(nextCost<-EPS)throw new Error('Legacy purchase void would create a negative cost layer');
+      layer.unitCost=Math.max(0,nextCost);
+     }
+    }
+   }else if(type==='saleReturn')consumeLegacy(oldInvoice.items,'sale-return-void');
    else if(type==='purchaseReturn')restoreLegacy(oldInvoice.items,'purchase-return-void');
    return{replacementItems:null};
   }
@@ -339,6 +356,7 @@
        }
        result.reconciled++;
       }
+      for(const layer of layers)if(Number(layer.productId)===Number(product.id))stores.inventoryCostLayers.put(layer);
       applyProductCostFields(product,layers,stock);
       stores.products.put(product);
      }
