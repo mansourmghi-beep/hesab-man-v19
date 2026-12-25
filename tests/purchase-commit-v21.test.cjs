@@ -30,7 +30,14 @@ function seed(db, store, value) {
     tx.objectStore(store).put(value);
     tx.oncomplete = resolve;
     tx.onabort = () => reject(tx.error || new Error('seed aborted'));
-  });
+  }).then(() => store === 'products' && Number(value.stock || 0) !== 0
+    ? new Promise((resolve, reject) => {
+        const tx = db.transaction('stockMovements', 'readwrite');
+        tx.objectStore('stockMovements').add({ productId:value.id, delta:Number(value.stock), movementType:'opening', source:'test-fixture', sourceId:String(value.id), operationId:'fixture-opening-'+value.id, createdAt:new Date().toISOString() });
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error || new Error('opening movement seed aborted'));
+      })
+    : undefined);
 }
 
 function getAll(db, store) {
@@ -58,8 +65,8 @@ test('v21 purchase commits invoice, product balances, ledger movements and payme
   assert.equal(invoices.length, 1);
   assert.equal(invoices[0].id, result.invoiceId);
   const movements = await getAll(db, 'stockMovements');
-  assert.equal(movements.length, 2);
-  assert.deepEqual(movements.map(m => m.delta), [2, 3]);
+  assert.equal(movements.filter(m => m.movementType === 'purchase').length, 2);
+  assert.deepEqual(movements.filter(m => m.movementType === 'purchase').map(m => m.delta), [2, 3]);
   const docs = await getAll(db, 'paymentDocuments');
   assert.equal(docs.length, 1);
   assert.equal(docs[0].invoiceId, result.invoiceId);
@@ -84,7 +91,7 @@ test('missing product aborts purchase without partial invoice, stock, movement o
   }, [{ amount: 100, method: 'cash' }], 'purchase-v21-missing'));
   assert.equal((await getAll(db, 'products'))[0].stock, 10);
   assert.equal((await getAll(db, 'invoices')).length, 0);
-  assert.equal((await getAll(db, 'stockMovements')).length, 0);
+  assert.equal((await getAll(db, 'stockMovements')).filter(m => m.movementType === 'purchase').length, 0);
   assert.equal((await getAll(db, 'paymentDocuments')).length, 0);
   assert.equal((await getAll(db, 'operationReceipts')).length, 0);
   assert.equal((await getAll(db, 'syncQueue')).length, 0);
@@ -101,7 +108,7 @@ test('repeating the same purchase operation does not duplicate stock or invoice'
   assert.equal(second.duplicate, true);
   assert.equal((await getAll(db, 'products'))[0].stock, 12);
   assert.equal((await getAll(db, 'invoices')).length, 1);
-  assert.equal((await getAll(db, 'stockMovements')).length, 1);
+  assert.equal((await getAll(db, 'stockMovements')).filter(m => m.movementType === 'purchase').length, 1);
   assert.equal((await getAll(db, 'syncQueue')).length, 1);
   db.close();
 });
