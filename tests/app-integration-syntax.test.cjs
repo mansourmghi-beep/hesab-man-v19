@@ -334,6 +334,7 @@ test('stock ledger is loaded as the source of truth at startup and cached offlin
  assert.match(html,/src\/core\/stock-ledger-v21\.js/);
  assert.match(html,/ensureLedgerAuthority\(db\)/);
  assert.match(html,/applyLedgerBalances\(products, stockMovements\)/);
+ assert.match(html,/restoreBackupAtomic\(db, data\);\s*await window\.HesabManStockLedgerV21\.ensureLedgerAuthority\(db\)/);
  assert.match(sw,/hesab-man-v53/);
  assert.match(sw,/stock-ledger-v21\.js/);
 });
