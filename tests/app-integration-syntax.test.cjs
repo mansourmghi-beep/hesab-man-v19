@@ -258,6 +258,7 @@ test('sales performance report delegates recognition to actual collected receipt
  assert.match(helper,/ACTUAL_METHODS/);
  assert.match(html,/HesabManSaleSettlementV21\.isSaleSettled/);
  assert.match(html,/HesabManSaleSettlementV21\.saleSettlementTimestamp/);
+ assert.match(html,/pendingSettlement:amount<remaining-0\.0001/);
 });
 test('actual receipt classification is delegated to the settlement helper',()=>{
  const html=fs.readFileSync('index.html','utf8');
