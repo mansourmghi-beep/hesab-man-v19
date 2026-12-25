@@ -117,3 +117,20 @@ test('purchase return stock limit uses ledger balance rather than stale cached s
  assert.equal((await all(db,'stockMovements')).reduce((n,m)=>n+m.delta,0),6);
  db.close();
 });
+
+test('sale return restores the exact original sale cost layer',async()=>{
+ const db=await openDb('v21-return-exact-sale-layer');
+ await put(db,'products',{id:1,name:'A',stock:2});
+ await put(db,'stockMovements',{productId:1,delta:2,movementType:'opening'});
+ await put(db,'inventoryCostLayers',{id:'layer-a',productId:1,unitCost:20,initialQty:2,remainingQty:0,sourceType:'purchase'});
+ await put(db,'inventoryCostLayers',{id:'layer-b',productId:1,unitCost:40,initialQty:2,remainingQty:0,sourceType:'purchase'});
+ await put(db,'inventoryCostLayers',{id:'other',productId:1,unitCost:30,initialQty:2,remainingQty:2,sourceType:'opening'});
+ await put(db,'invoices',{id:10,type:'sale',items:[{productId:1,qty:4,costPrice:30,costAllocations:[{layerId:'layer-a',qty:2,unitCost:20},{layerId:'layer-b',qty:2,unitCost:40}]}]});
+ const result=await commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:1,price:100}],total:100},'return-exact-layer','sale');
+ const invoice=(await all(db,'invoices')).find(x=>x.id===result.invoiceId);
+ assert.equal(invoice.items[0].costPrice,20);
+ assert.deepEqual(invoice.items[0].costAllocations,[{layerId:'layer-a',qty:1,unitCost:20}]);
+ assert.equal((await all(db,'inventoryCostLayers')).find(x=>x.id==='layer-a').remainingQty,1);
+ assert.equal((await all(db,'products'))[0].inventoryValue,120);
+ db.close();
+});
