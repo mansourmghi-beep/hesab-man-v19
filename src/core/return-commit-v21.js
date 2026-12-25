@@ -19,7 +19,7 @@
   const { runAtomic } = atomicApi || {};
   const {getAverageCost,getInventoryValue,applyValueDelta}=costApi||{};
   const {balanceForProduct}=stockLedgerApi||{};
-  const {allocateCheapest,costOfAllocations,restoreAllocations,consumeAllocations,addIncomingStock,applyProductCostFields}=costLayersApi||{};
+  const {costOfAllocations,applyProductCostFields,buildSaleReturnAllocations,buildPurchaseReturnAllocations}=costLayersApi||{};
 
   function commitReturnV21(db, invoice, operationId, returnKind) {
     if (typeof runAtomic !== 'function') return Promise.reject(new Error('Atomic IndexedDB helper is unavailable'));
@@ -70,54 +70,13 @@
             if(--pendingReads!==0)return;
             const ids=[...grouped.keys()],found=new Map();let pendingProducts=ids.length;
             const commit=()=>{
-              const ledgerStocks=new Map(),returnedByLayer=new Map(),legacyReturnedByProduct=new Map();
-              for(const row of allInvoices){
-                if(row.voided||Number(row.originalInvoiceId)!==Number(original.id)||row.type!==returnType)continue;
-                for(const line of(row.items||[])){
-                  const allocations=Array.isArray(line.costAllocations)?line.costAllocations:[];
-                  if(allocations.length){
-                    for(const allocation of allocations)returnedByLayer.set(String(allocation.layerId),(returnedByLayer.get(String(allocation.layerId))||0)+Number(allocation.qty||0));
-                  }else legacyReturnedByProduct.set(Number(line.productId),(legacyReturnedByProduct.get(Number(line.productId))||0)+Number(line.qty||0));
-                }
-              }
-              const invoiceItems=[];
+              const ledgerStocks=new Map(),invoiceItems=[];
               try{
                 for(let lineIndex=0;lineIndex<invoice.items.length;lineIndex++){
                   const line=invoice.items[lineIndex],productId=Number(line.productId),qty=Number(line.qty);
-                  let allocations=[];
-                  if(returnKind==='purchase'){
-                    const originalLine=(original.items||[]).find(x=>Number(x.productId)===productId&&x.costLayerId);
-                    const layer=originalLine?layers.find(x=>String(x.id)===String(originalLine.costLayerId)):null;
-                    if(layer&&Number(layer.remainingQty||0)+0.0000001>=qty){
-                      allocations=[{layerId:layer.id,qty,unitCost:Number(layer.unitCost||originalLine.costPrice||0)}];
-                      consumeAllocations(layers,allocations);
-                    }else{
-                      allocations=allocateCheapest(layers,productId,qty);
-                    }
-                  }else{
-                    const originalAllocations=(original.items||[]).filter(x=>Number(x.productId)===productId).flatMap(x=>Array.isArray(x.costAllocations)?x.costAllocations:[]);
-                    if(originalAllocations.length){
-                      let needed=qty,legacySkip=legacyReturnedByProduct.get(productId)||0;
-                      for(const originalAllocation of originalAllocations){
-                        const layerId=String(originalAllocation.layerId),originalQty=Number(originalAllocation.qty||0);
-                        const already=returnedByLayer.get(layerId)||0;
-                        let available=Math.max(0,originalQty-already);
-                        if(legacySkip>0){const skip=Math.min(available,legacySkip);available-=skip;legacySkip-=skip;returnedByLayer.set(layerId,already+skip);}
-                        if(needed<=0.0000001)break;
-                        const take=Math.min(available,needed);
-                        if(take>0){allocations.push({layerId:originalAllocation.layerId,qty:take,unitCost:Number(originalAllocation.unitCost||0)});returnedByLayer.set(layerId,(returnedByLayer.get(layerId)||0)+take);needed-=take;}
-                      }
-                      if(needed>0.0000001)throw new Error('Return exceeds unreturned original sale cost allocations');
-                      restoreAllocations(layers,allocations);
-                    }else{
-                      const originalLine=(original.items||[]).find(x=>Number(x.productId)===productId);
-                      const fallbackCost=Number(originalLine&&originalLine.costPrice||0);
-                      const layerId='sale-return:'+String(operationId)+':'+String(lineIndex);
-                      const added=addIncomingStock(layers,productId,qty,fallbackCost,{sourceType:'sale-return',sourceInvoiceId:null,operationId,sourceLineIndex:lineIndex,note:'Legacy sale return cost layer'},layerId);
-                      allocations=added.createdLayers.map(x=>({layerId:x.id,qty:Number(x.initialQty||0),unitCost:Number(x.unitCost||0)}));
-                      if(costOfAllocations(allocations).qty+0.0000001<qty)throw new Error('Legacy return could not be represented in cost layers');
-                    }
-                  }
+                  const allocations=returnKind==='purchase'
+                    ? buildPurchaseReturnAllocations(layers,original,productId,qty)
+                    : buildSaleReturnAllocations(layers,original,allInvoices,productId,qty,operationId,lineIndex,null);
                   const cost=costOfAllocations(allocations);
                   invoiceItems.push({...line,costPrice:cost.unitCost,costAllocations:allocations});
                 }
