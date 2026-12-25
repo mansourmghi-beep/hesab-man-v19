@@ -27,21 +27,23 @@ function readAll(db, name) {
   });
 }
 
-test('backup exports every v5 store including stock ledger and idempotency receipts', async () => {
+test('backup exports every current store including stock ledger, cost layers, and idempotency receipts', async () => {
   const db = await openDb('backup-export');
   const first = db.transaction('products', 'readwrite');
   first.objectStore('products').put({ id: 1, name: 'Widget', stock: 7 });
   await new Promise(resolve => { first.oncomplete = resolve; });
-  const tx = db.transaction(['stockMovements', 'operationReceipts'], 'readwrite');
+  const tx = db.transaction(['stockMovements', 'inventoryCostLayers', 'operationReceipts'], 'readwrite');
   tx.objectStore('stockMovements').put({ id: 2, productId: 1, delta: 7 });
+  tx.objectStore('inventoryCostLayers').put({ id:'opening:1', productId:1, unitCost:10, initialQty:7, remainingQty:7 });
   tx.objectStore('operationReceipts').put({ operationId: 'op-1', result: 'ok' });
   await new Promise(resolve => { tx.oncomplete = resolve; });
   const backup = await Backup.exportBackup(db);
   assert.equal(backup.schemaVersion, 3);
-  assert.equal(backup.databaseVersion, 6);
+  assert.equal(backup.databaseVersion, 7);
   assert.ok(Array.isArray(backup.stores.syncQueue));
   assert.deepEqual(Object.keys(backup.stores).sort(), [...Backup.STORE_NAMES].sort());
   assert.equal(backup.stores.stockMovements.length, 1);
+  assert.equal(backup.stores.inventoryCostLayers.length, 1);
   assert.equal(backup.stores.operationReceipts[0].operationId, 'op-1');
   db.close();
 });
