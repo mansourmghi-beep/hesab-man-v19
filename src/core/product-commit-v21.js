@@ -26,6 +26,7 @@
     if(!layerValue||!allocateCheapest||!addIncomingStock||!applyProductCostFields)return Promise.reject(new Error('Actual-cost layer helper unavailable'));
     if (!product || !String(product.name || '').trim()) return Promise.reject(new Error('A product name is required'));
     if (!Number.isFinite(Number(product.stock))||Number(product.stock)<0) return Promise.reject(new Error('Product stock must be a non-negative finite number'));
+    for(const field of['buyPrice','salePrice']){const value=Number(product[field]??0);if(!Number.isFinite(value)||value<0)return Promise.reject(new Error('Product '+field+' must be a non-negative finite number'));}
     if (!operationId) return Promise.reject(new TypeError('A stable operation ID is required'));
 
     const result = { productId: existingId ?? null, duplicate: false };
