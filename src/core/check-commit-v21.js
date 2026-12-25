@@ -24,6 +24,7 @@
  }
  function commitCheckV21(db,checkId,replacement,party,operationId){
   if(!replacement||!operationId)return Promise.reject(new TypeError('Check and operationId are required'));
+  if(checkId==null&&party?.type==='customer')return Promise.reject(new Error('Customer checks are not supported'));
   let result;
   return runAtomic(db,['checks','paymentDocuments','invoices','syncQueue','operationReceipts'],stores=>{
    const rr=stores.operationReceipts.get(operationId);
