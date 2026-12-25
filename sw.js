@@ -1,4 +1,4 @@
-const CACHE = 'hesab-man-v52';
+const CACHE = 'hesab-man-v53-layered-inventory';
 const ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS = [
   './vendor/qrcode.min.js',
   './src/core/atomic-indexeddb.js',
   './src/core/inventory-cost-v21.js',
+  './src/core/inventory-layers-v22.js',
   './src/core/stock-ledger-migration.js',
   './src/core/sync-outbox-migration.js',
   './src/core/sync-outbox-v21.js',
