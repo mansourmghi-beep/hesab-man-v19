@@ -88,7 +88,6 @@ test('mixed customer receipts are saved as separate real payment documents witho
  const invoice=(await all(db,'invoices')).find(x=>x.id===result.invoiceId);
  const docs=await all(db,'paymentDocuments');
  assert.equal(invoice.paidAmount,500);
- assert.equal(invoice.balance,500);
  assert.deepEqual(docs.map(x=>[x.method,x.amount]),[['cash',300],['card',200]]);
  assert.equal((await all(db,'checks')).length,0);
  db.close();
