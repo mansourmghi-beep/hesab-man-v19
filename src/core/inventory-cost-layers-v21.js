@@ -233,14 +233,14 @@
      if(remove>EPS)throw new Error('Sale quantity cannot be reduced below already returned or unavailable cost allocations');
      allocations=allocations.filter(x=>Number(x.qty)>EPS);
     }
-    const cost=costOfAllocations(allocations);
-    productInfo.set(pid,{allocations,unitCost:newQty>EPS?cost.totalCost/newQty:0});
+    const cost=costOfAllocations(allocations),unitCosts=new Set(allocations.map(x=>Number(x.unitCost)));
+    productInfo.set(pid,{allocations,costTotal:cost.totalCost,unitCost:unitCosts.size===1?Number(allocations[0].unitCost):null});
    }
    const assigned=new Set(),items=(replacement.items||[]).map(item=>{
     const pid=Number(item.productId),info=productInfo.get(pid);
     if(!info)return{...item,costPrice:0,costAllocations:[]};
     const first=!assigned.has(pid);assigned.add(pid);
-    return{...item,costPrice:info.unitCost,costAllocations:first?info.allocations:[]};
+    return{...item,costPrice:first?info.unitCost:null,costTotal:first?info.costTotal:0,costAllocations:first?info.allocations:[]};
    });
    return{replacementItems:items};
   }
@@ -291,7 +291,7 @@
     }
     if(newItem){
      processedNew.add(index);
-     resultItems[index]={...newItem,costPrice:newCost,costAllocations:allocations,costLayerId:allocations[0]?.layerId||null,layeredQty:allocations.reduce((n,x)=>n+Number(x.qty||0),0)};
+     resultItems[index]={...newItem,costPrice:newCost,costTotal:newQty*newCost,costAllocations:allocations,costLayerId:allocations[0]?.layerId||null,layeredQty:allocations.reduce((n,x)=>n+Number(x.qty||0),0)};
     }
    };
    for(let i=0;i<(oldInvoice.items||[]).length;i++){
@@ -306,7 +306,8 @@
    const original=originalForReturn(oldInvoice);if(!original||original.voided)throw new Error('Original sale invoice is unavailable');
    const items=(replacement.items||[]).map((item,index)=>{
     const allocations=buildSaleReturnAllocations(layers,original,allInvoices,Number(item.productId),Number(item.qty),operationId,index,oldInvoice.id);
-    return{...item,costAllocations:allocations,costPrice:costOfAllocations(allocations).unitCost};
+    const cost=costOfAllocations(allocations),unitCosts=new Set(allocations.map(x=>Number(x.unitCost)));
+    return{...item,costAllocations:allocations,costPrice:unitCosts.size===1?Number(allocations[0].unitCost):null,costTotal:cost.totalCost};
    });
    return{replacementItems:items};
   }
@@ -315,7 +316,8 @@
    const original=originalForReturn(oldInvoice);if(!original||original.voided)throw new Error('Original purchase invoice is unavailable');
    const items=(replacement.items||[]).map(item=>{
     const allocations=buildPurchaseReturnAllocations(layers,original,Number(item.productId),Number(item.qty));
-    return{...item,costAllocations:allocations,costPrice:costOfAllocations(allocations).unitCost};
+    const cost=costOfAllocations(allocations),unitCosts=new Set(allocations.map(x=>Number(x.unitCost)));
+    return{...item,costAllocations:allocations,costPrice:unitCosts.size===1?Number(allocations[0].unitCost):null,costTotal:cost.totalCost};
    });
    return{replacementItems:items};
   }
