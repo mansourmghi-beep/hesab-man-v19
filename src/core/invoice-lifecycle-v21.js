@@ -1,18 +1,16 @@
 (function(root,factory){
  let atomicApi=root&&root.HesabManAtomicIndexedDB;
  let outboxApi=root&&root.HesabManSyncOutbox;
- let costApi=root&&root.HesabManInventoryCost;
  let stockLedgerApi=root&&root.HesabManStockLedgerV21;
  let costLayersApi=root&&root.HesabManInventoryCostLayersV21;
- if(typeof module==='object'&&module.exports){atomicApi=require('./atomic-indexeddb.js');outboxApi=require('./sync-outbox-v21.js');costApi=require('./inventory-cost-v21.js');stockLedgerApi=require('./stock-ledger-v21.js');costLayersApi=require('./inventory-cost-layers-v21.js');}
- const api=factory(atomicApi,outboxApi,costApi,stockLedgerApi,costLayersApi);
+ if(typeof module==='object'&&module.exports){atomicApi=require('./atomic-indexeddb.js');outboxApi=require('./sync-outbox-v21.js');stockLedgerApi=require('./stock-ledger-v21.js');costLayersApi=require('./inventory-cost-layers-v21.js');}
+ const api=factory(atomicApi,outboxApi,stockLedgerApi,costLayersApi);
  if(typeof module==='object'&&module.exports) module.exports=api;
  if(root)root.HesabManInvoiceLifecycle=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi,outboxApi,costApi,stockLedgerApi,costLayersApi){
+})(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi,outboxApi,stockLedgerApi,costLayersApi){
  'use strict';
  const {runAtomic}=atomicApi||{};
  const {enqueue}=outboxApi||{};
- const {invoiceValueByProduct,applyValueDelta,getInventoryValue,getAverageCost}=costApi||{};
  const {balanceForProduct}=stockLedgerApi||{};
  const {applyProductCostFields,applyInvoiceLifecycleCostLayers}=costLayersApi||{};
  function aggregate(items){
@@ -51,7 +49,6 @@
   if(!operationId||typeof operationId!=='string')return Promise.reject(new TypeError('operationId is required'));
   let output={invoiceId,duplicate:false};
   if(typeof enqueue!=='function')return Promise.reject(new Error('Sync outbox helper unavailable'));
-  if(!invoiceValueByProduct||!applyValueDelta||!getInventoryValue||!getAverageCost)return Promise.reject(new Error('Inventory cost helper unavailable'));
   if(typeof balanceForProduct!=='function')return Promise.reject(new Error('Stock ledger helper unavailable'));
   if(!applyProductCostFields||!applyInvoiceLifecycleCostLayers)return Promise.reject(new Error('Actual-cost layer helper unavailable'));
   const stores=['products','invoices','stockMovements','inventoryCostLayers','operationReceipts','paymentDocuments','checks','syncQueue'];
