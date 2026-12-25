@@ -1567,7 +1567,7 @@
       if (!p) return;
       const existing = saleCart.find(c => c.productId === pid);
       if (existing) existing.qty += 1;
-      else saleCart.push({ productId: pid, name: p.name, price: p.salePrice || 0, costPrice: p.averageCost ?? p.buyPrice ?? 0, qty: 1 });
+      else saleCart.push({ productId: pid, name: p.name, price: p.salePrice || 0, qty: 1 });
       updateSaleCartBar();
       toast(p.name + ' اضافه شد');
     }
@@ -1697,7 +1697,7 @@
       if (payMethod !== 'credit' && paid < total) return toast('برای روش‌های پرداخت عادی، مبلغ دریافتی باید برابر مبلغ نهایی باشد؛ برای بیعانه یا قسط، نسیه / بدهکار را انتخاب کنید');
       const inv = {
         type: 'sale', date: dateStr, invoiceNumber: document.getElementById('sale-invoice-number')?.value.trim() || '',
-        items: saleCart.map(c => ({ productId:c.productId, name:c.name, price:c.price, costPrice:c.costPrice || 0, qty:c.qty })),
+        items: saleCart.map(c => ({ productId:c.productId, name:c.name, price:c.price, qty:c.qty })),
         subtotal, discountAmount, total, paidAmount:paid, payMethod,
         payInfo: payMethod==='credit' ? (document.getElementById('sale-credit-receipt-info')?.value || '') : (document.getElementById('sale-pay-info')?.value || ''),
         initialReceiptMethod: payMethod==='credit' ? (document.getElementById('sale-credit-receipt-method')?.value || 'cash') : payMethod,
