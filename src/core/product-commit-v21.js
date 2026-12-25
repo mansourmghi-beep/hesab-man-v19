@@ -2,23 +2,27 @@
   let atomicApi = root && root.HesabManAtomicIndexedDB;
   let outboxApi = root && root.HesabManSyncOutbox;
   let costApi = root && root.HesabManInventoryCost;
+  let stockLedgerApi = root && root.HesabManStockLedgerV21;
   if (typeof module === 'object' && module.exports) {
     atomicApi = require('./atomic-indexeddb.js');
     outboxApi = require('./sync-outbox-v21.js');
     costApi = require('./inventory-cost-v21.js');
+    stockLedgerApi = require('./stock-ledger-v21.js');
   }
-  const api = factory(atomicApi, outboxApi, costApi);
+  const api = factory(atomicApi, outboxApi, costApi, stockLedgerApi);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.HesabManProductCommit = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi, costApi) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi, costApi, stockLedgerApi) {
   'use strict';
 
   const { runAtomic } = atomicApi || {};
   const {getAverageCost,getInventoryValue,applyValueDelta}=costApi||{};
+  const {balanceForProduct}=stockLedgerApi||{};
 
   function commitProductV21(db, product, existingId, operationId) {
     if (typeof runAtomic !== 'function') return Promise.reject(new Error('Atomic IndexedDB helper is unavailable'));
     if (!outboxApi || typeof outboxApi.enqueue !== 'function') return Promise.reject(new Error('Sync outbox is unavailable'));
+    if(typeof balanceForProduct!=='function')return Promise.reject(new Error('Stock ledger helper unavailable'));
     if (!product || !String(product.name || '').trim()) return Promise.reject(new Error('A product name is required'));
     if (!Number.isFinite(Number(product.stock))) return Promise.reject(new Error('Product stock must be a finite number'));
     if (!operationId) return Promise.reject(new TypeError('A stable operation ID is required'));
@@ -66,16 +70,20 @@
           getRequest.onsuccess = () => {
             const previous = getRequest.result;
             if (!previous) { receiptRequest.transaction.abort(); return; }
-            const oldStock = Number(previous.stock || 0);
-            const newStock = Number(product.stock);
-            if (!Number.isFinite(oldStock)) { receiptRequest.transaction.abort(); return; }
-            const baseRevision = Number.isInteger(previous.syncRevision) ? previous.syncRevision : 0;
-            const updated = { ...previous, ...product, id: existingId };
-            const oldCost=getAverageCost(previous),oldValue=getInventoryValue(previous),stockDelta=newStock-oldStock;
-            updated.stock=newStock;updated.inventoryValue=oldValue+(stockDelta>0?stockDelta*Number(product.buyPrice??previous.buyPrice??oldCost):stockDelta*oldCost);updated.averageCost=newStock>0?updated.inventoryValue/newStock:0;
-            result.productId = existingId;
-            writeMovement(existingId, newStock - oldStock, 'manual-adjustment', 'Stock changed from product edit form');
-            queueProduct(updated, 'product-update', baseRevision);
+            const movementRequest=stores.stockMovements.getAll();
+            movementRequest.onsuccess=()=>{
+              let oldStock;
+              try{oldStock=balanceForProduct(movementRequest.result,existingId);}catch(_){receiptRequest.transaction.abort();return;}
+              const newStock = Number(product.stock);
+              if (!Number.isFinite(oldStock)) { receiptRequest.transaction.abort(); return; }
+              const baseRevision = Number.isInteger(previous.syncRevision) ? previous.syncRevision : 0;
+              const updated = { ...previous, ...product, id: existingId };
+              const oldCost=getAverageCost({...previous,stock:oldStock}),oldValue=getInventoryValue({...previous,stock:oldStock}),stockDelta=newStock-oldStock;
+              updated.stock=newStock;updated.inventoryValue=oldValue+(stockDelta>0?stockDelta*Number(product.buyPrice??previous.buyPrice??oldCost):stockDelta*oldCost);updated.averageCost=newStock>0?updated.inventoryValue/newStock:0;
+              result.productId = existingId;
+              writeMovement(existingId, stockDelta, 'manual-adjustment', 'Stock changed from product edit form');
+              queueProduct(updated, 'product-update', baseRevision);
+            };
           };
         } else {
           const newProduct = { ...product };
@@ -124,7 +132,7 @@
   function deleteProductV21(db,productId,operationId){
     if(productId==null||!operationId)return Promise.reject(new TypeError('Product id and operationId are required'));
     let result;
-    return runAtomic(db,['products','invoices','operationReceipts','syncQueue'],stores=>{
+    return runAtomic(db,['products','invoices','stockMovements','operationReceipts','syncQueue'],stores=>{
       const receipt=stores.operationReceipts.get(operationId);
       receipt.onsuccess=()=>{
         if(receipt.result){result={productId:Number(productId),duplicate:true};return;}
@@ -136,11 +144,16 @@
           invoicesReq.onsuccess=()=>{
             const referenced=invoicesReq.result.some(inv=>(inv.items||[]).some(item=>Number(item.productId)===Number(productId)));
             if(referenced){stores.products.transaction.abort();return;}
-            const baseRevision=Number.isInteger(product.syncRevision)?product.syncRevision:0,localRevision=baseRevision+1;
+            const movementsReq=stores.stockMovements.getAll();
+            movementsReq.onsuccess=()=>{
+             const hasHistory=movementsReq.result.some(m=>Number(m.productId)===Number(productId));
+             if(hasHistory){stores.products.transaction.abort();return;}
+             const baseRevision=Number.isInteger(product.syncRevision)?product.syncRevision:0,localRevision=baseRevision+1;
             stores.products.delete(Number(productId));
             result={productId:Number(productId),duplicate:false};
             stores.operationReceipts.add({operationId,productId:Number(productId),operationType:'product-delete'});
             outboxApi.enqueue(stores.syncQueue,{operationId,entityType:'product',entityId:Number(productId),operationType:'product-delete',payload:{id:Number(productId),deleted:true,syncRevision:localRevision,name:product.name},baseRevision,localRevision});
+            };
           };
         };
       };
