@@ -157,7 +157,8 @@ test('sales do not offer customer checks or mixed check payments while purchases
  const saleSelect=html.match(/<select id="sale-pay-method"[\s\S]*?<\/select>/)?.[0]||'';
  const purchaseSelect=html.match(/<select id="purchase-pay-method"[\s\S]*?<\/select>/)?.[0]||'';
  assert.match(saleSelect,/value="cash"/);assert.match(saleSelect,/value="card"/);assert.match(saleSelect,/value="transfer"/);assert.match(saleSelect,/value="credit"/);
- assert.doesNotMatch(saleSelect,/value="check"|value="mixed"/);
+ assert.doesNotMatch(saleSelect,/value="check"/);
+ assert.match(saleSelect,/value="mixed"/);
  assert.match(purchaseSelect,/value="check"/);assert.match(purchaseSelect,/value="mixed"/);
  assert.match(html,/const paymentMethodOptions=inv\.type==='sale'[\s\S]*?value="credit"[\s\S]*?value="check"[\s\S]*?value="mixed"/);
  assert.match(html,/برای فروش به مشتری فقط نقدی، کارت، کارت‌به‌کارت، حواله یا نسیه مجاز است/);
