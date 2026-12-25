@@ -1605,8 +1605,6 @@
             <option value="card">کارت</option>
             <option value="card2card">کارت به کارت</option>
             <option value="transfer">حواله</option>
-            <option value="check">چک</option>
-            <option value="mixed">ترکیبی (نقد + چک + مانده نسیه)</option>
             <option value="credit">نسیه / بدهکار</option>
           </select>
         </div>
@@ -1648,7 +1646,7 @@
       const method = document.getElementById('sale-pay-method')?.value || 'cash';
       if (paidEl) {
         paidEl.max = total;
-        if (!salePaidManual && !['credit', 'check', 'mixed'].includes(method)) paidEl.value = total;
+        if (!salePaidManual && method !== 'credit') paidEl.value = total;
       }
     }
 
@@ -1687,14 +1685,14 @@
       let paid = Number(document.getElementById('sale-paid-amount')?.value || 0);
       if (payMethod === 'credit') paid = Number(document.getElementById('sale-paid-amount')?.value || 0);
       if (!Number.isFinite(paid) || paid < 0 || paid > total) return toast('مبلغ دریافتی باید بین صفر و مبلغ نهایی فاکتور باشد');
-      if (payMethod !== 'credit' && payMethod !== 'mixed' && paid < total) return toast('برای روش‌های پرداخت عادی، مبلغ دریافتی باید برابر مبلغ نهایی باشد؛ برای بیعانه یا قسط، نسیه / بدهکار را انتخاب کنید');
+      if (!['cash','card','card2card','transfer','credit'].includes(payMethod)) return toast('روش دریافت فروش معتبر نیست؛ دریافت چک از مشتری پشتیبانی نمی‌شود');
+      if (payMethod !== 'credit' && paid < total) return toast('برای روش‌های پرداخت عادی، مبلغ دریافتی باید برابر مبلغ نهایی باشد؛ برای بیعانه یا قسط، نسیه / بدهکار را انتخاب کنید');
       const inv = {
         type: 'sale', date: dateStr, invoiceNumber: document.getElementById('sale-invoice-number')?.value.trim() || '',
         items: saleCart.map(c => ({ productId:c.productId, name:c.name, price:c.price, costPrice:c.costPrice || 0, qty:c.qty })),
         subtotal, discountAmount, total, paidAmount:paid, payMethod,
         payInfo: payMethod==='credit' ? (document.getElementById('sale-credit-receipt-info')?.value || '') : (document.getElementById('sale-pay-info')?.value || ''),
         initialReceiptMethod: payMethod==='credit' ? (document.getElementById('sale-credit-receipt-method')?.value || 'cash') : payMethod,
-        checkNum:document.getElementById('sale-check-num')?.value || '', checkDue:document.getElementById('sale-check-due')?.value || '',
         note:document.getElementById('sale-note')?.value || ''
       };
       inv.partyId=Number(document.getElementById('sale-party')?.value)||null;
@@ -1702,11 +1700,6 @@
       const paymentTemplates=[];
       if(payMethod==='credit'){
         if(paid>0) paymentTemplates.push({...ensurePaymentForInvoice({...inv,payMethod:inv.initialReceiptMethod,paidAmount:paid}),amount:paid,method:inv.initialReceiptMethod,info:inv.payInfo,pendingSettlement:paid<total,note:'بیعانه هنگام ثبت فاکتور'});
-      } else if(payMethod==='mixed'){
-        const cash=Number(document.getElementById('sale-mixed-cash')?.value||0), chk=Number(document.getElementById('sale-mixed-check')?.value||0);
-        if(!Number.isFinite(cash)||!Number.isFinite(chk)||cash<0||chk<0||cash+chk!==total) return toast('مجموع نقد و چک باید دقیقاً برابر مبلغ فاکتور باشد');
-        if(cash>0) paymentTemplates.push({...ensurePaymentForInvoice({...inv,payMethod:'cash',paidAmount:cash}),amount:cash,method:'cash'});
-        if(chk>0) paymentTemplates.push({...ensurePaymentForInvoice({...inv,payMethod:'check',paidAmount:chk}),amount:chk,method:'check',checkNum:document.getElementById('sale-mixed-check-num')?.value||'',checkDue:document.getElementById('sale-mixed-check-due')?.value||''});
       } else if(paid>0) paymentTemplates.push({...ensurePaymentForInvoice(inv),pendingSettlement:false});
       saleSaveInProgress=true;
       try {
@@ -2486,13 +2479,16 @@
       if(!party)return;
       const direction=party.type==='customer'?'receive':'pay';
       const today=jalaliParts(Date.now());
+      const methodOptions=party.type==='customer'
+        ? '<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option>'
+        : '<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="check">چک</option>';
       showModal(`<h3>ثبت ${direction==='pay'?'پرداخت به':'دریافت از'} ${party.name}</h3>
         <div class="form-row"><label>نوع عملیات</label><select id="pt-direction">
           <option value="pay" ${direction==='pay'?'selected':''}>پرداخت به طرف‌حساب</option>
           <option value="receive" ${direction==='receive'?'selected':''}>دریافت از طرف‌حساب</option>
         </select></div>
         <div class="form-row"><label>مبلغ</label><input id="pt-amount" type="number" min="1" placeholder="مبلغ به تومان"></div>
-        <div class="form-row"><label>روش</label><select id="pt-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="check">چک</option></select></div>
+        <div class="form-row"><label>روش</label><select id="pt-method">${methodOptions}</select></div>
         <div class="form-row"><label>تاریخ شمسی</label><input id="pt-date" value="${today}" placeholder="۱۴۰۵/۰۸/۲۲"></div>
         <div class="form-row"><label>شماره چک / توضیح پرداخت</label><input id="pt-info"></div>
         <div class="form-row"><label>یادداشت</label><input id="pt-note"></div>
@@ -2508,6 +2504,7 @@
       if(!date)return toast('تاریخ شمسی معتبر وارد کنید');
       const direction=document.getElementById('pt-direction').value;
       const method=document.getElementById('pt-method').value;
+      if(party.type==='customer'&&method==='check')return toast('دریافت چک از مشتری در این برنامه پشتیبانی نمی‌شود');
       const info=document.getElementById('pt-info').value.trim();
       const note=document.getElementById('pt-note').value.trim();
       try {
@@ -2665,7 +2662,11 @@
     }
     function editPayment(id) {
       const d=paymentDocuments.find(x=>x.id===id); if(!d)return;if(d.scope==='personal')return openPersonalPaymentModal(id);if(d.kind==='invoiceRefund')return toast('سند استرداد قطعی است و ویرایش مستقیم ندارد');
-      showModal(`<h3>ویرایش سند ${d.invoiceType==='sale'?'دریافت':'پرداخت'}</h3><label>مبلغ</label><input id="pd-amount" type="number" value="${d.amount||0}"><label>روش پرداخت</label><select id="pd-method"><option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="check">چک</option><option value="credit">نسیه / بدهکار</option></select><label>تاریخ شمسی (مثلاً ۱۴۰۵/۰۸/۲۱)</label><input id="pd-date" value="${d.jalaliDate||jalaliParts(d.date)}" placeholder="۱۴۰۵/۰۸/۲۱"><label>شماره چک / توضیح پرداخت</label><input id="pd-info" value="${d.checkNum||d.info||''}"><label>توضیحات</label><input id="pd-note" value="${d.note||''}"><div class="flex"><button class="btn btn-primary flex-1" onclick="savePaymentEdit(${id})">ذخیره</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
+      const customerReceipt=d.invoiceType==='sale'||(d.kind==='partyPayment'&&d.direction==='receive');
+      const methodOptions=customerReceipt
+        ? '<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option>'
+        : '<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="check">چک</option><option value="credit">نسیه / بدهکار</option>';
+      showModal(`<h3>ویرایش سند ${d.invoiceType==='sale'?'دریافت':'پرداخت'}</h3><label>مبلغ</label><input id="pd-amount" type="number" value="${d.amount||0}"><label>روش پرداخت</label><select id="pd-method">${methodOptions}</select><label>تاریخ شمسی (مثلاً ۱۴۰۵/۰۸/۲۱)</label><input id="pd-date" value="${d.jalaliDate||jalaliParts(d.date)}" placeholder="۱۴۰۵/۰۸/۲۱"><label>شماره چک / توضیح پرداخت</label><input id="pd-info" value="${d.checkNum||d.info||''}"><label>توضیحات</label><input id="pd-note" value="${d.note||''}"><div class="flex"><button class="btn btn-primary flex-1" onclick="savePaymentEdit(${id})">ذخیره</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
       document.getElementById('pd-method').value=d.method||'cash';
     }
     async function savePaymentEdit(id) {
@@ -2673,6 +2674,7 @@
       const amount=Number(document.getElementById('pd-amount').value),jalali=document.getElementById('pd-date').value.trim(),date=parseJalaliDate(jalali);
       if(!Number.isFinite(amount)||amount<0)return toast('مبلغ معتبر وارد کنید');if(!date)return toast('تاریخ شمسی را به شکل ۱۴۰۵/۰۸/۲۱ وارد کنید');
       const method=document.getElementById('pd-method').value,paymentInfo=document.getElementById('pd-info').value;
+      if((d.invoiceType==='sale'||(d.kind==='partyPayment'&&d.direction==='receive'))&&!['cash','card','card2card','transfer'].includes(method))return toast('دریافت از مشتری فقط با نقدی، کارت، کارت‌به‌کارت یا حواله ثبت می‌شود');
       const replacement={...d,amount,method,date,jalaliDate:jalali,checkNum:method==='check'?paymentInfo:'',info:method!=='check'?paymentInfo:'',note:document.getElementById('pd-note').value};
       try{
         const api=window.HesabManFinancialLedger;
@@ -2741,6 +2743,7 @@
     async function saveSalePayment(id) {
       const inv=invoices.find(x=>Number(x.id)===Number(id)); if(!inv||inv.type!=='sale')return;
       const amount=Number(document.getElementById('sp-amount').value), method=document.getElementById('sp-method').value, jalali=document.getElementById('sp-date').value.trim(), date=parseJalaliDate(jalali), info=document.getElementById('sp-info').value.trim();
+      if(!['cash','card','card2card','transfer'].includes(method))return toast('برای دریافت از مشتری فقط نقدی، کارت، کارت‌به‌کارت یا حواله مجاز است');
       const remaining=Math.max(0,Number(inv.total||0)-Number(inv.paidAmount||0));
       if(!Number.isFinite(amount)||amount<=0||amount>remaining)return toast('مبلغ باید بیشتر از صفر و حداکثر برابر مانده فاکتور باشد');
       if(!date)return toast('تاریخ شمسی معتبر وارد کنید');
@@ -2778,6 +2781,9 @@
       const activeAmount=docs.reduce((sum,d)=>sum+Math.max(0,Number(d.amount)||0),0);
       const methods=[...new Set(docs.map(d=>d.method))];
       const currentMethod=docs.length===0?(inv.payMethod||'credit'):methods.length===1?methods[0]:'mixed';
+      const paymentMethodOptions=inv.type==='sale'
+        ? '<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="credit">نسیه / بدهکار</option>'
+        : '<option value="cash">نقدی</option><option value="card">کارت</option><option value="card2card">کارت به کارت</option><option value="transfer">حواله</option><option value="check">چک</option><option value="mixed">ترکیبی</option><option value="credit">نسیه / بدهکار</option>';
       const currentCheck=activeChecks[0]||null;
       const currentInfo=docs.find(d=>d.info)?.info||'';
       const currentCash=docs.filter(d=>d.method!=='check').reduce((n,d)=>n+Number(d.amount||0),0);
@@ -2806,7 +2812,7 @@
           <div class="text-sm text-muted" style="margin:5px 0 8px">روش پرداخت قابل تغییر است. با تغییر آن، اسناد قبلی حذف نمی‌شوند؛ با سابقه «تغییر روش پرداخت» بایگانی و اسناد جدید در حساب‌ها ثبت می‌شوند.</div>
           <label>روش پرداخت فعلی / جدید</label>
           <select id="ei-pay-method" onchange="markInvoicePaymentEdited();toggleInvoiceEditPaymentDetails()">
-            <option value="cash" ${currentMethod==='cash'?'selected':''}>نقدی</option><option value="card" ${currentMethod==='card'?'selected':''}>کارت</option><option value="card2card" ${currentMethod==='card2card'?'selected':''}>کارت به کارت</option><option value="transfer" ${currentMethod==='transfer'?'selected':''}>حواله</option><option value="check" ${currentMethod==='check'?'selected':''}>چک</option><option value="mixed" ${currentMethod==='mixed'?'selected':''}>ترکیبی</option><option value="credit" ${currentMethod==='credit'?'selected':''}>نسیه / بدهکار</option>
+            ${paymentMethodOptions}
           </select>
           <div id="ei-payment-single">
             <label>مبلغ پرداخت / دریافت (تومان)</label><input id="ei-pay-amount" type="number" min="0" value="${currentMethod==='credit'?0:activeAmount}" oninput="markInvoicePaymentEdited()">
@@ -2858,6 +2864,7 @@
       const replacement={...inv,items:items.map(it=>({...it,name:invoiceItemDisplayName(it),...(inv.type==='purchase'?{costPrice:Number(it.price)*(newSubtotal>0?Math.max(0,1-newDiscount/newSubtotal):1)}:{})})),subtotal:newSubtotal,discountAmount:newDiscount,total:newSubtotal-newDiscount,date:newDate,partyId,partyName:isReturn?inv.partyName:(parties.find(p=>Number(p.id)===Number(partyId))?.name||''),payMethod:inv.payMethod,note:document.getElementById('ei-note').value};
       if(!isReturn&&document.getElementById('ei-payment-change')?.checked){
         const method=document.getElementById('ei-pay-method')?.value||'credit',entries=[];
+        if(inv.type==='sale'&&!['cash','card','card2card','transfer','credit'].includes(method))return toast('برای فروش به مشتری فقط نقدی، کارت، کارت‌به‌کارت، حواله یا نسیه مجاز است');
         const makeDate=(v)=>{const n=parseJalaliDate(v);return n?Number(n):null;};
         if(method==='mixed'){
           const cash=Number(document.getElementById('ei-mixed-cash')?.value||0),chk=Number(document.getElementById('ei-mixed-check')?.value||0),nonCheck=document.getElementById('ei-mixed-method')?.value||'cash';
