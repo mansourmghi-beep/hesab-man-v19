@@ -2789,7 +2789,7 @@
       try{
         const api=window.HesabManFinancialLedger;
         if(!api?.upsertPaymentDocumentAtomic)throw new Error('Atomic payment module unavailable');
-        const doc={...ensurePaymentForInvoice({...inv,paidAmount:amount,payMethod:method,date}),amount,method,info,note:'دریافت تکمیلی',pendingSettlement:true,date,jalaliDate:jalali,invoiceId:inv.id,invoiceType:'sale'};
+        const doc={...ensurePaymentForInvoice({...inv,paidAmount:amount,payMethod:method,date}),amount,method,info,note:'دریافت تکمیلی',pendingSettlement:amount<remaining-0.0001,date,jalaliDate:jalali,invoiceId:inv.id,invoiceType:'sale'};
         const op='sale-payment-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));
         await api.upsertPaymentDocumentAtomic(db,null,doc,op);
         await loadAll();viewInvoice(id);toast('دریافت ثبت شد و در صف همگام‌سازی قرار گرفت');
