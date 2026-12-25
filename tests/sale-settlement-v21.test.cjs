@@ -35,3 +35,12 @@ test('voided invoices and non-receipt methods never count as settled sales',()=>
  assert.equal(S.isSaleSettled(invoice,credit),false);
  assert.equal(S.isSaleSettled({...invoice,voided:true},[{id:2,invoiceId:5,invoiceType:'sale',method:'cash',amount:1000}]),false);
 });
+
+test('actual cash receipts count even while the invoice still has an unpaid balance',()=>{
+ const docs=[
+  {id:1,invoiceId:5,invoiceType:'sale',method:'cash',amount:500,date:10,pendingSettlement:true},
+  {id:2,invoiceId:5,invoiceType:'sale',method:'card',amount:500,date:20,pendingSettlement:false}
+ ];
+ assert.equal(S.isSaleSettled(invoice,docs),true);
+ assert.equal(S.actualReceiptAmount(invoice,docs),1000);
+});
