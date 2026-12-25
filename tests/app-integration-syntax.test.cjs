@@ -328,3 +328,12 @@ test('offline product labels generate stable internal Code 128 and QR identifier
  assert.match(sw,/hesab-man-v52/);
  assert.ok(sw.includes('./vendor/JsBarcode.all.min.js')&&sw.includes('./vendor/qrcode.min.js'));
 });
+
+test('stock ledger is loaded as the source of truth at startup and cached offline',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
+ assert.match(html,/src\/core\/stock-ledger-v21\.js/);
+ assert.match(html,/ensureLedgerAuthority\(db\)/);
+ assert.match(html,/applyLedgerBalances\(products, stockMovements\)/);
+ assert.match(sw,/hesab-man-v53/);
+ assert.match(sw,/stock-ledger-v21\.js/);
+});
