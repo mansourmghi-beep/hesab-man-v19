@@ -62,3 +62,11 @@ test('supplier check overpayment caps invoice settlement without losing the exce
  assert.equal(doc.amount,600);assert.equal((await all(db,'checks'))[0].amount,600);
  db.close();
 });
+
+test('new checks for customer parties are rejected while supplier checks remain supported',async()=>{
+ const db=await openDb('v21-check-no-customer-checks');
+ await assert.rejects(commitCheckV21(db,null,{amount:100,number:'C-1',issueDate:'1405/01/01'}, {id:9,type:'customer',name:'Customer'}, 'customer-check-not-allowed'));
+ assert.equal((await all(db,'checks')).length,0);
+ assert.equal((await all(db,'paymentDocuments')).length,0);
+ db.close();
+});
