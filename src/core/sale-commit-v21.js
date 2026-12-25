@@ -73,8 +73,8 @@
             try{
               invoiceItems=invoice.items.map(line=>{
                 const allocations=allocateCheapest(layers,Number(line.productId),Number(line.qty));
-                const cost=costOfAllocations(allocations);
-                return{...line,costPrice:cost.unitCost,costAllocations:allocations};
+                const cost=costOfAllocations(allocations),unitCosts=new Set(allocations.map(x=>Number(x.unitCost)));
+                return{...line,costPrice:unitCosts.size===1?Number(allocations[0].unitCost):null,costTotal:cost.totalCost,costAllocations:allocations};
               });
             }catch(_){receiptRequest.transaction.abort();return;}
             for(const [id,qty] of grouped){
