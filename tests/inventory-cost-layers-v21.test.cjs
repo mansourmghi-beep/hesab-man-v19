@@ -44,7 +44,7 @@ test('legacy stock is migrated to one opening cost layer using the ledger balanc
  await seed(db,'stockMovements',{productId:1,delta:8,movementType:'opening'});
  await seed(db,'stockMovements',{productId:1,delta:-3,movementType:'sale'});
  const first=await Layers.ensureCostLayers(db);
- assert.equal(first.created,1);
+ assert.equal(first.duplicate,false);
  const rows=await all(db,'inventoryCostLayers');
  assert.equal(rows.length,1);assert.equal(rows[0].remainingQty,5);assert.equal(rows[0].unitCost,12);
  const product=(await all(db,'products'))[0];assert.equal(product.stock,5);assert.equal(product.inventoryValue,60);
