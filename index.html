@@ -1640,7 +1640,6 @@
       if (subtotalEl) subtotalEl.textContent = formatMoney(subtotal);
       const discountInput = document.getElementById('sale-discount');
       if (discountInput) discountInput.max = subtotal;
-      const discountInput = document.getElementById('sale-discount');
       const discount = Math.max(0, Number(discountInput?.value || 0));
       const total = Math.max(0, subtotal - discount);
       const totalEl = document.getElementById('sale-final-total');
@@ -1840,7 +1839,6 @@
       if (subtotalEl) subtotalEl.textContent = formatMoney(subtotal);
       const discountInput = document.getElementById('purchase-discount');
       if (discountInput) discountInput.max = subtotal;
-      const discountInput = document.getElementById('purchase-discount');
       const discount = Math.max(0, Number(discountInput?.value || 0));
       const total = Math.max(0, subtotal - discount);
       const totalEl = document.getElementById('purchase-final-total');
