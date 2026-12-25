@@ -2675,6 +2675,7 @@
       const amount=Number(document.getElementById('pd-amount').value),jalali=document.getElementById('pd-date').value.trim(),date=parseJalaliDate(jalali);
       if(!Number.isFinite(amount)||amount<0)return toast('مبلغ معتبر وارد کنید');if(!date)return toast('تاریخ شمسی را به شکل ۱۴۰۵/۰۸/۲۱ وارد کنید');
       const method=document.getElementById('pd-method').value,paymentInfo=document.getElementById('pd-info').value;
+      if((d.invoiceType==='sale'||(d.kind==='partyPayment'&&d.direction==='receive'))&&d.method==='check'&&method!=='check')return toast('سند چک قدیمی مشتری از این مسیر قابل تبدیل نیست؛ سابقه آن حفظ می‌شود');
       if((d.invoiceType==='sale'||(d.kind==='partyPayment'&&d.direction==='receive'))&&method==='check'&&d.method!=='check')return toast('ثبت چک جدید از مشتری مجاز نیست');
       if((d.invoiceType==='sale'||(d.kind==='partyPayment'&&d.direction==='receive'))&&!['cash','card','card2card','transfer','check'].includes(method))return toast('دریافت از مشتری فقط با نقدی، کارت، کارت‌به‌کارت یا حواله ثبت می‌شود');
       const replacement={...d,amount,method,date,jalaliDate:jalali,checkNum:method==='check'?paymentInfo:'',info:method!=='check'?paymentInfo:'',note:document.getElementById('pd-note').value};
