@@ -6,7 +6,7 @@
  const api=factory(atomicApi,outboxApi,costApi);
  if(typeof module==='object'&&module.exports) module.exports=api;
  if(root)root.HesabManInvoiceLifecycle=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi,outboxApi,costApi){
+})(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi,outboxApi,costApi,stockLedgerApi){
  'use strict';
  const {runAtomic}=atomicApi||{};
  const {enqueue}=outboxApi||{};
@@ -48,6 +48,7 @@
   let output={invoiceId,duplicate:false};
   if(typeof enqueue!=='function')return Promise.reject(new Error('Sync outbox helper unavailable'));
   if(!invoiceValueByProduct||!applyValueDelta||!getInventoryValue||!getAverageCost)return Promise.reject(new Error('Inventory cost helper unavailable'));
+  if(typeof balanceForProduct!=='function')return Promise.reject(new Error('Stock ledger helper unavailable'));
   const stores=['products','invoices','stockMovements','operationReceipts','paymentDocuments','checks','syncQueue'];
   return runAtomic(db,stores,(s,tx)=>{
    const receipt=s.operationReceipts.get(operationId);
@@ -135,6 +136,15 @@
        }));
        const found=new Map();let remaining=ids.size;
        const commit=()=>{
+        const ledgerRequest=s.stockMovements.getAll();
+        ledgerRequest.onsuccess=()=>{
+        const ledgerRows=ledgerRequest.result||[],ledgerStocks=new Map();
+        for(const id of ids){
+         const p=found.get(id);let balance;
+         try{balance=balanceForProduct(ledgerRows,id);}catch(_){tx.abort();return;}
+         if(!p||!Number.isFinite(balance)){tx.abort();return;}
+         ledgerStocks.set(id,balance);p.stock=balance;
+        }
         const oldValues=invoiceValueByProduct(old.items,found,old.type),newValues=kind==='edit'?invoiceValueByProduct(replacement.items,found,old.type):new Map();
         const cascadeValues=new Map();for(const linked of cascadeReturns){const values=invoiceValueByProduct(linked.items,found,linked.type);for(const [id,value] of values)cascadeValues.set(id,(cascadeValues.get(id)||0)+value*(linked.type==='purchase'||linked.type==='saleReturn'?1:-1));}
         const valueDeltaMap=new Map();for(const id of ids){const oldValue=(oldValues.get(id)||0)*sign,nextValue=(newValues.get(id)||0)*sign;valueDeltaMap.set(id,kind==='edit'?nextValue-oldValue:-oldValue-(kind==='void'?(cascadeValues.get(id)||0):0));}
@@ -160,7 +170,7 @@
          output={invoiceId,duplicate:false};
          for(const [id,delta] of deltaMap){
           if(!delta)continue;
-          const p=found.get(id);p.inventoryValue=getInventoryValue(p);p.averageCost=getAverageCost(p);p.stock=Number(p.stock||0)+delta;applyValueDelta(p,valueDeltaMap.get(id)||0);s.products.put(p);
+          const p=found.get(id);p.inventoryValue=getInventoryValue(p);p.averageCost=getAverageCost(p);p.stock=ledgerStocks.get(id)+delta;applyValueDelta(p,valueDeltaMap.get(id)||0);s.products.put(p);
           s.stockMovements.add({productId:id,delta,movementType:kind==='edit'?'invoice-edit':'invoice-void',source:'invoice',sourceId:String(invoiceId),operationId,createdAt:new Date().toISOString(),note:kind==='edit'?'Invoice edited; stock delta':'Invoice voided; compensating stock movement'});
          }
          if(kind==='void'&&['purchase','sale'].includes(old.type)){
@@ -220,6 +230,7 @@
          }
          s.operationReceipts.add({operationId,operationType:kind==='edit'?'invoice-edit':'invoice-void',invoiceId,createdAt:new Date().toISOString()});
          enqueue(s.syncQueue,{operationId,entityType:'invoice',entityId:invoiceId,operationType:kind==='edit'?'invoice-edit':'invoice-void',baseRevision,localRevision,payload:{...updated}});
+        };
         };
        };
        if(!ids.size){commit();return;}
