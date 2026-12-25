@@ -78,3 +78,18 @@ test('sale uses cheapest actual-cost layers first and stores the exact allocatio
  assert.equal((await all(db,'products'))[0].inventoryValue,100);
  db.close();
 });
+
+test('mixed customer receipts are saved as separate real payment documents without checks',async()=>{
+ const db=await openDb('v21-sale-mixed-real-receipts');
+ await put(db,'products',{id:1,name:'A',stock:3,buyPrice:10,averageCost:10});
+ const result=await commitSaleV21(db,{type:'sale',total:1000,paidAmount:500,payMethod:'mixed',items:[{productId:1,qty:1,price:1000}]},[
+  {amount:300,method:'cash'},{amount:200,method:'card',info:'کارت فروشگاه'}
+ ],'sale-mixed-real-receipts');
+ const invoice=(await all(db,'invoices')).find(x=>x.id===result.invoiceId);
+ const docs=await all(db,'paymentDocuments');
+ assert.equal(invoice.paidAmount,500);
+ assert.equal(invoice.balance,500);
+ assert.deepEqual(docs.map(x=>[x.method,x.amount]),[['cash',300],['card',200]]);
+ assert.equal((await all(db,'checks')).length,0);
+ db.close();
+});
