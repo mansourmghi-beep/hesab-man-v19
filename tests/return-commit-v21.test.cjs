@@ -129,6 +129,7 @@ test('sale return restores the exact original sale cost layer',async()=>{
  const result=await commitReturnV21(db,{type:'saleReturn',originalInvoiceId:10,items:[{productId:1,qty:1,price:100}],total:100},'return-exact-layer','sale');
  const invoice=(await all(db,'invoices')).find(x=>x.id===result.invoiceId);
  assert.equal(invoice.items[0].costPrice,20);
+ assert.equal(invoice.items[0].costTotal,20);
  assert.deepEqual(invoice.items[0].costAllocations,[{layerId:'layer-a',qty:1,unitCost:20}]);
  assert.equal((await all(db,'inventoryCostLayers')).find(x=>x.id==='layer-a').remainingQty,1);
  assert.equal((await all(db,'products'))[0].inventoryValue,80);
