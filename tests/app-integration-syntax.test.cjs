@@ -210,13 +210,14 @@ test('personal payment and check registers are separate and labeled as personal'
  assert.match(html,/x\.scope==='personal'/);
 });
 
-test('sales and profit report exposes daily weekly monthly and yearly periods',()=>{
+test('sales and profit report exposes daily weekly monthly and yearly periods and gates recognition on full settlement',()=>{
  const html=fs.readFileSync('index.html','utf8');
  for(const period of ['day','week','month','year'])assert.match(html,new RegExp('id="profitPeriod-'+period+'"'));
  assert.match(html,/function renderProfitPeriod\(period='day'\)/);
  const totals=html.match(/function periodTotals\(start, end\) \{([\s\S]*?)\n    \}/)?.[1]||'';
- assert.match(totals,/\['sale','saleReturn'\]\.includes\(i\.type\)/);
- assert.doesNotMatch(totals,/saleIsSettled/);
+ assert.match(totals,/saleIsSettled\(i\)/);
+ assert.match(totals,/saleSettlementTimestamp\(i\)/);
+ assert.match(totals,/originalInvoiceId/);
 });
 test('voided invoices are hidden from operational lists but can be shown for audit',()=>{
  const html=fs.readFileSync('index.html','utf8');
@@ -230,26 +231,33 @@ test('stock movement history is independently collapsible and scrollable',()=>{
  assert.match(html,/max-height:240px;overflow-y:auto/);
 });
 
-test('sales performance counts unpaid invoices by invoice date and subtracts returns and voids',()=>{
+test('sales performance enters the report only at full actual settlement and valid returns reduce it',()=>{
  const html=fs.readFileSync('index.html','utf8');
- const scripts=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
- const source=scripts.join('\n');
+ const scripts=[...html.matchAll(/<script[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
+ const source=scripts.join('\\n');
  const profitStart=source.indexOf('function invoiceProfit(inv) {');
- const profitEnd=source.indexOf('\n    function saleIsSettled',profitStart);
- const totalsStart=source.indexOf('function periodTotals(start, end) {');
- const totalsEnd=source.indexOf('\n    let activeReportTab',totalsStart);
- assert.ok(profitStart>=0&&profitEnd>profitStart&&totalsStart>=0&&totalsEnd>totalsStart);
+ const settleStart=source.indexOf('function saleIsSettled(i) {');
+ const totalsEnd=source.indexOf('\\n    let activeReportTab',settleStart);
+ const receiptStart=source.indexOf('function isActualReceiptDocument(d){');
+ const receiptEnd=source.indexOf('\\n    function renderStoreBalance',receiptStart);
+ assert.ok(profitStart>=0&&settleStart>profitStart&&totalsEnd>settleStart&&receiptStart>=0&&receiptEnd>receiptStart);
  const context={invoices:[
-  {id:1,type:'sale',date:1000,total:600,paidAmount:0,discountAmount:0,items:[{productId:1,qty:3,price:200,costPrice:100}]},
-  {id:2,type:'saleReturn',originalInvoiceId:1,date:2000,total:200,profitAmount:100,items:[{productId:1,qty:1,price:200,costPrice:100}]},
-  {id:3,type:'sale',date:2000,total:500,voided:true,items:[{productId:1,qty:1,price:500,costPrice:100}]}
- ],products:[]};
- const result=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\n'+source.slice(totalsStart,totalsEnd)+'\nperiodTotals(0,3000)',context);
- assert.equal(result.sales,400);assert.equal(result.profit,200);
- const saleOnly=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\n'+source.slice(totalsStart,totalsEnd)+'\nperiodTotals(0,1500)',context);
- assert.equal(saleOnly.sales,600);assert.equal(saleOnly.profit,300);
- const returnOnly=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\n'+source.slice(totalsStart,totalsEnd)+'\nperiodTotals(1500,3000)',context);
- assert.equal(returnOnly.sales,-200);assert.equal(returnOnly.profit,-100);
+  {id:1,type:'sale',date:1000,total:600,paidAmount:600,discountAmount:0,items:[{productId:1,qty:3,price:200,costPrice:100}]},
+  {id:2,type:'saleReturn',originalInvoiceId:1,date:1600,total:200,profitAmount:100,items:[{productId:1,qty:1,price:200,costPrice:100}]},
+  {id:3,type:'sale',date:1200,total:500,paidAmount:200,items:[{productId:1,qty:1,price:500,costPrice:100}]},
+  {id:4,type:'sale',date:2000,total:500,paidAmount:500,voided:true,items:[{productId:1,qty:1,price:500,costPrice:100}]}
+ ],products:[],checks:[],paymentDocuments:[
+  {id:11,invoiceId:1,invoiceType:'sale',method:'cash',amount:300,date:1200},
+  {id:12,invoiceId:1,invoiceType:'sale',method:'card',amount:300,date:1500},
+  {id:13,invoiceId:3,invoiceType:'sale',method:'cash',amount:200,date:1300}
+ ],isLegacyVoidedPurchasePayment:()=>false};
+ const sourceBlock=source.slice(profitStart,totalsEnd)+'\\n'+source.slice(receiptStart,receiptEnd);
+ const inProgress=vm.runInNewContext(sourceBlock+'\\nperiodTotals(0,1400)',context);
+ assert.deepEqual({sales:inProgress.sales,profit:inProgress.profit},{sales:0,profit:0});
+ const settled=vm.runInNewContext(sourceBlock+'\\nperiodTotals(1400,2000)',context);
+ assert.deepEqual({sales:settled.sales,profit:settled.profit},{sales:400,profit:200});
+ const afterSettlement=vm.runInNewContext(sourceBlock+'\\nperiodTotals(1500,2000)',context);
+ assert.deepEqual({sales:afterSettlement.sales,profit:afterSettlement.profit},{sales:400,profit:200});
 });
 test('pending customer checks are excluded from actual cash receipts until passed',()=>{
  const html=fs.readFileSync('index.html','utf8');
