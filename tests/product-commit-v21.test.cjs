@@ -170,10 +170,10 @@ test('zero-stock product with movement history cannot be deleted',async()=>{
 });
 
 test('product creation rejects negative or non-finite purchase and sale prices',async()=>{
- const db=await open('product-invalid-prices');
+ const db=await openDb('v21-product-invalid-prices');
  await assert.rejects(commitProductV21(db,{name:'Bad buy',stock:0,buyPrice:-1,salePrice:10},null,'bad-buy-price'));
  await assert.rejects(commitProductV21(db,{name:'Bad sale',stock:0,buyPrice:10,salePrice:-1},null,'bad-sale-price'));
  await assert.rejects(commitProductV21(db,{name:'NaN sale',stock:0,buyPrice:10,salePrice:NaN},null,'nan-sale-price'));
- assert.equal((await all(db,'products')).length,0);
+ assert.equal((await getAll(db,'products')).length,0);
  db.close();
 });
