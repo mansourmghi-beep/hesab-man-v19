@@ -1,23 +1,20 @@
 (function (root, factory) {
   let atomicApi = root && root.HesabManAtomicIndexedDB;
   let outboxApi = root && root.HesabManSyncOutbox;
-  let costApi = root && root.HesabManInventoryCost;
   let stockLedgerApi = root && root.HesabManStockLedgerV21;
   let costLayersApi = root && root.HesabManInventoryCostLayersV21;
   if (typeof module === 'object' && module.exports) {
     atomicApi = require('./atomic-indexeddb.js');
     outboxApi = require('./sync-outbox-v21.js');
-    costApi = require('./inventory-cost-v21.js');
     stockLedgerApi = require('./stock-ledger-v21.js');
     costLayersApi = require('./inventory-cost-layers-v21.js');
   }
-  const api = factory(atomicApi, outboxApi, costApi, stockLedgerApi, costLayersApi);
+  const api = factory(atomicApi, outboxApi, stockLedgerApi, costLayersApi);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.HesabManReturnCommit = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi, costApi, stockLedgerApi, costLayersApi) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi, stockLedgerApi, costLayersApi) {
   'use strict';
   const { runAtomic } = atomicApi || {};
-  const {getAverageCost,getInventoryValue,applyValueDelta}=costApi||{};
   const {balanceForProduct}=stockLedgerApi||{};
   const {costOfAllocations,applyProductCostFields,buildSaleReturnAllocations,buildPurchaseReturnAllocations}=costLayersApi||{};
 
