@@ -271,3 +271,12 @@ test('sale check replacement remains pending and is not counted as received cash
 });
 
 test('voiding a purchase reverses inventory value at its recorded cost',async()=>{const db=await open('life-void-purchase-value');await seed(db,'products',{id:1,stock:13,buyPrice:10,averageCost:10,inventoryValue:130});await seed(db,'stockMovements',{productId:1,delta:13,movementType:'opening',source:'test-fixture',sourceId:'1',operationId:'fixture-opening-value',createdAt:new Date().toISOString()});await seed(db,'invoices',{id:5,type:'purchase',items:[{productId:1,qty:3,price:8,costPrice:8}],total:24,paidAmount:0});await voidInvoiceV21(db,5,'life-void-purchase-value-op');const p=(await all(db,'products'))[0];assert.equal(p.stock,10);assert.equal(p.inventoryValue,106);assert.equal(p.averageCost,10.6);db.close();});
+
+test('invoice void restores stock from ledger even when cached product stock is stale',async()=>{
+ const db=await fixture('life-void-ledger-authority','sale',10);
+ await seed(db,'products',{id:1,stock:0});
+ await voidInvoiceV21(db,5,'void-ledger-authority');
+ assert.equal((await all(db,'products'))[0].stock,13);
+ assert.equal((await all(db,'stockMovements')).reduce((n,m)=>n+m.delta,0),13);
+ db.close();
+});
