@@ -150,10 +150,17 @@ test('purchase and check-register issue and due dates use a full text keyboard',
 });
 
 
-test('invoice edit exposes active payment methods and audited payment replacement controls',()=>{
+test('sales do not offer customer checks or mixed check payments while purchases retain supplier checks',()=>{
  const html=fs.readFileSync('index.html','utf8');
- assert.match(html,/id="ei-pay-method"/);
- for(const method of ['cash','card','card2card','transfer','check','credit','mixed'])assert.match(html,new RegExp('option value="'+method+'"'));
+ const saleSelect=html.match(/<select id="sale-pay-method"[\s\S]*?<\/select>/)?.[0]||'';
+ const purchaseSelect=html.match(/<select id="purchase-pay-method"[\s\S]*?<\/select>/)?.[0]||'';
+ assert.match(saleSelect,/value="cash"/);assert.match(saleSelect,/value="card"/);assert.match(saleSelect,/value="transfer"/);assert.match(saleSelect,/value="credit"/);
+ assert.doesNotMatch(saleSelect,/value="check"|value="mixed"/);
+ assert.match(purchaseSelect,/value="check"/);assert.match(purchaseSelect,/value="mixed"/);
+ assert.match(html,/const paymentMethodOptions=inv\.type==='sale'[\s\S]*?value="credit"[\s\S]*?value="check"[\s\S]*?value="mixed"/);
+ assert.match(html,/برای فروش به مشتری فقط نقدی، کارت، کارت‌به‌کارت، حواله یا نسیه مجاز است/);
+ assert.match(html,/دریافت چک از مشتری در این برنامه پشتیبانی نمی‌شود/);
+ assert.match(html,/دریافت از مشتری فقط با نقدی، کارت، کارت‌به‌کارت یا حواله ثبت می‌شود/);
  assert.match(html,/id="ei-payment-change"/);
  assert.match(html,/replacement\.paymentPlan=\{method,entries/);
  assert.match(html,/toggleInvoiceEditPaymentDetails/);
