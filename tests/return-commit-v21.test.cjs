@@ -108,3 +108,12 @@ test('return from a voided original invoice is rejected',async()=>{
  assert.equal((await all(db,'stockMovements')).length,0);
  db.close();
 });
+
+test('purchase return stock limit uses ledger balance rather than stale cached stock',async()=>{
+ const db=await fixture('v21-return-ledger-authority','purchase',8);
+ await put(db,'products',{id:1,name:'A',stock:1});
+ await commitReturnV21(db,{type:'purchaseReturn',originalInvoiceId:10,items:[{productId:1,qty:2}],total:20},'return-ledger-authority','purchase');
+ assert.equal((await all(db,'products'))[0].stock,6);
+ assert.equal((await all(db,'stockMovements')).reduce((n,m)=>n+m.delta,0),6);
+ db.close();
+});
