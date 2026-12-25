@@ -7,8 +7,8 @@ const { computePartyAccountData } = require('../src/core/party-ledger-v21.js');
 
 function openDb(name) {
   return new Promise((resolve,reject) => {
-    const req=indexedDB.open(name,6);
-    req.onupgradeneeded=()=>{const d=req.result;d.createObjectStore('products',{keyPath:'id',autoIncrement:true});d.createObjectStore('invoices',{keyPath:'id',autoIncrement:true});d.createObjectStore('stockMovements',{keyPath:'id',autoIncrement:true});d.createObjectStore('operationReceipts',{keyPath:'operationId'});const q=d.createObjectStore('syncQueue',{keyPath:'id',autoIncrement:true});q.createIndex('byOperationId','operationId',{unique:true});};
+    const req=indexedDB.open(name,7);
+    req.onupgradeneeded=()=>{const d=req.result;d.createObjectStore('products',{keyPath:'id',autoIncrement:true});d.createObjectStore('invoices',{keyPath:'id',autoIncrement:true});d.createObjectStore('stockMovements',{keyPath:'id',autoIncrement:true});d.createObjectStore('inventoryCostLayers',{keyPath:'id'});d.createObjectStore('operationReceipts',{keyPath:'operationId'});const q=d.createObjectStore('syncQueue',{keyPath:'id',autoIncrement:true});q.createIndex('byOperationId','operationId',{unique:true});};
     req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
   });
 }
@@ -16,7 +16,7 @@ function put(db,store,value){return new Promise((resolve,reject)=>{const tx=db.t
 function all(db,store){return new Promise((resolve,reject)=>{const tx=db.transaction(store,'readonly'),r=tx.objectStore(store).getAll();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 async function fixture(name, originalType, stock) {
  const db=await openDb(name);await put(db,'products',{id:1,name:'A',stock});
- if(Number(stock)!==0)await put(db,'stockMovements',{productId:1,delta:Number(stock),movementType:'opening',source:'test-fixture',sourceId:'1',operationId:'fixture-opening-'+name,createdAt:new Date().toISOString()});
+ if(Number(stock)!==0){await put(db,'stockMovements',{productId:1,delta:Number(stock),movementType:'opening',source:'test-fixture',sourceId:'1',operationId:'fixture-opening-'+name,createdAt:new Date().toISOString()});await put(db,'inventoryCostLayers',{id:'fixture-opening-'+name,productId:1,unitCost:0,initialQty:Number(stock),remainingQty:Number(stock),sourceType:'opening'});}
  await put(db,'invoices',{id:10,type:originalType,items:[{productId:1,qty:5}]});return db;
 }
 
