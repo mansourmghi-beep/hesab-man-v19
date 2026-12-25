@@ -39,3 +39,14 @@ test('invalid sale quantity is rejected before writes',async()=>{
 });
 
 test('sale records weighted cost snapshot and reduces inventory value',async()=>{const db=await openDb('v21-sale-average');await put(db,'products',{id:1,name:'A',stock:2,buyPrice:99,averageCost:15,inventoryValue:30});await commitSaleV21(db,{type:'sale',total:30,items:[{productId:1,qty:1,price:30,costPrice:99}]},[],'sale-average-op');const p=(await all(db,'products'))[0],inv=(await all(db,'invoices'))[0];assert.equal(p.stock,1);assert.equal(p.inventoryValue,15);assert.equal(p.averageCost,15);assert.equal(inv.items[0].costPrice,15);db.close();});
+
+test('sale core rejects customer check and mixed-check payment templates before any writes',async()=>{
+ const db=await openDb('v21-sale-no-customer-checks');
+ await put(db,'products',{id:1,name:'A',stock:5});
+ const invoice={type:'sale',total:100,items:[{productId:1,qty:1}]};
+ await assert.rejects(commitSaleV21(db,invoice,[{amount:100,method:'check',checkNum:'C-1'}],'sale-check-not-allowed'));
+ await assert.rejects(commitSaleV21(db,invoice,[{amount:50,method:'cash'},{amount:50,method:'check',checkNum:'C-2'}],'sale-mixed-check-not-allowed'));
+ assert.equal((await all(db,'products'))[0].stock,5);
+ for(const store of ['invoices','stockMovements','paymentDocuments','operationReceipts','syncQueue'])assert.equal((await all(db,store)).length,0);
+ db.close();
+});
