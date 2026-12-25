@@ -37,7 +37,7 @@ test('application loads the shared storage modules before its main script', () =
   assert.ok(atomic >= 0 && migration > atomic && stockLedger > migration && costLayers > stockLedger && syncMigration > costLayers && syncOutbox > syncMigration && purchase > syncOutbox && product > purchase && sale > product && returns > sale && lifecycle > returns && partyLedger > lifecycle && financialLedger > partyLedger && storeFinancialReport > financialLedger && checkCommit > storeFinancialReport && recordCommit > checkCommit && partyCommit > recordCommit && inline > partyCommit);
 });
 
-test('v21 app uses the v5 database and the service worker caches its modules', () => {
+test('v21 app uses the v7 database and the service worker caches its modules', () => {
   const html = fs.readFileSync('index.html', 'utf8');
   const sw = fs.readFileSync('sw.js', 'utf8');
   assert.match(html, /const DB_VERSION = 7;/);
