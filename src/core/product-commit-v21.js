@@ -2,12 +2,14 @@
   let atomicApi = root && root.HesabManAtomicIndexedDB;
   let outboxApi = root && root.HesabManSyncOutbox;
   let costApi = root && root.HesabManInventoryCost;
+  let layersApi = root && root.HesabManInventoryLayersV22;
   if (typeof module === 'object' && module.exports) {
     atomicApi = require('./atomic-indexeddb.js');
     outboxApi = require('./sync-outbox-v21.js');
     costApi = require('./inventory-cost-v21.js');
+    layersApi = require('./inventory-layers-v22.js');
   }
-  const api = factory(atomicApi, outboxApi, costApi);
+  const api = factory(atomicApi, outboxApi, costApi, layersApi);
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.HesabManProductCommit = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function (atomicApi, outboxApi, costApi) {
@@ -24,7 +26,7 @@
     if (!operationId) return Promise.reject(new TypeError('A stable operation ID is required'));
 
     const result = { productId: existingId ?? null, duplicate: false };
-    return runAtomic(db, ['products', 'stockMovements', 'operationReceipts', 'syncQueue'], stores => {
+    return runAtomic(db, ['products', 'stockMovements', 'inventoryLayers', 'operationReceipts', 'syncQueue'], stores => {
       const receiptRequest = stores.operationReceipts.get(operationId);
       receiptRequest.onsuccess = () => {
         if (receiptRequest.result) {
@@ -71,21 +73,42 @@
             if (!Number.isFinite(oldStock)) { receiptRequest.transaction.abort(); return; }
             const baseRevision = Number.isInteger(previous.syncRevision) ? previous.syncRevision : 0;
             const updated = { ...previous, ...product, id: existingId };
-            const oldCost=getAverageCost(previous),oldValue=getInventoryValue(previous),stockDelta=newStock-oldStock;
-            updated.stock=newStock;updated.inventoryValue=oldValue+(stockDelta>0?stockDelta*Number(product.buyPrice??previous.buyPrice??oldCost):stockDelta*oldCost);updated.averageCost=newStock>0?updated.inventoryValue/newStock:0;
+            const stockDelta=newStock-oldStock;
+            if (stockDelta > 0) {
+              const cost=Number(product.buyPrice??previous.buyPrice??0);
+              if(!Number.isFinite(cost)||cost<0){receiptRequest.transaction.abort();return;}
+              stores.inventoryLayers.add({productId:Number(existingId),barcode:String(product.barcode??previous.barcode??'').trim(),remainingQty:stockDelta,initialQty:stockDelta,unitCost:cost,sourceType:'opening-adjustment',sourceId:String(operationId),createdAt:new Date().toISOString(),allocations:[]});
+            } else if (stockDelta < 0) {
+              const layerRequest=stores.inventoryLayers.getAll();
+              layerRequest.onsuccess=()=>{
+                const matching=(layerRequest.result||[]).filter(layer=>Number(layer.productId)===Number(existingId));
+                try {
+                  const barcode=String(previous.barcode||'').trim();
+                  const consumed=layersApi.consumeCheapest(matching,Math.abs(stockDelta),{productId:Number(existingId),barcode});
+                  for(const layer of matching)if(layer.id!=null)stores.inventoryLayers.put(layer);
+                } catch (_) { receiptRequest.transaction.abort(); return; }
+                updated.stock=newStock;
+                result.productId=existingId;
+                writeMovement(existingId,stockDelta,'manual-adjustment','Stock changed from product edit form');
+                queueProduct(updated,'product-update',baseRevision);
+              };
+              return;
+            }
+            updated.stock=newStock;
             result.productId = existingId;
-            writeMovement(existingId, newStock - oldStock, 'manual-adjustment', 'Stock changed from product edit form');
+            writeMovement(existingId, stockDelta, 'manual-adjustment', 'Stock changed from product edit form');
             queueProduct(updated, 'product-update', baseRevision);
           };
         } else {
           const newProduct = { ...product };
-          const openingCost=Number(product.buyPrice||0);newProduct.averageCost=openingCost;newProduct.inventoryValue=Math.max(0,Number(product.stock||0))*openingCost;
           delete newProduct.id;
           const addRequest = stores.products.add(newProduct);
           addRequest.onsuccess = () => {
             const productId = addRequest.result;
             result.productId = productId;
             const savedProduct = { ...newProduct, id: productId };
+            const openingQty=Number(product.stock||0),openingCost=Number(product.buyPrice||0);
+            if(openingQty>0)stores.inventoryLayers.add({productId:Number(productId),barcode:String(product.barcode||'').trim(),remainingQty:openingQty,initialQty:openingQty,unitCost:openingCost,sourceType:'opening',sourceId:String(operationId),createdAt:new Date().toISOString(),allocations:[]});
             writeMovement(productId, Number(product.stock), 'opening', 'Opening stock entered when creating product');
             queueProduct(savedProduct, 'product-create', 0);
           };
