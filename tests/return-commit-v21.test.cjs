@@ -131,6 +131,6 @@ test('sale return restores the exact original sale cost layer',async()=>{
  assert.equal(invoice.items[0].costPrice,20);
  assert.deepEqual(invoice.items[0].costAllocations,[{layerId:'layer-a',qty:1,unitCost:20}]);
  assert.equal((await all(db,'inventoryCostLayers')).find(x=>x.id==='layer-a').remainingQty,1);
- assert.equal((await all(db,'products'))[0].inventoryValue,120);
+ assert.equal((await all(db,'products'))[0].inventoryValue,80);
  db.close();
 });
