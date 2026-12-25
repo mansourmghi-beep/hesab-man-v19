@@ -259,21 +259,15 @@ test('actual receipt classification is delegated to the settlement helper',()=>{
  assert.match(html,/function isActualReceiptDocument\(d\)\s*\{\s*return window\.HesabManSaleSettlementV21\.isActualReceiptDocument/);
 });
 
-test('pending customer checks are excluded from actual cash receipts until passed',()=>{
- const html=fs.readFileSync('index.html','utf8');
- const scripts=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
- const source=scripts.join('\n');
- const start=source.indexOf('function isActualReceiptDocument(d){');
- const end=source.indexOf('\n    function renderStoreBalance',start);
- assert.ok(start>=0&&end>start);
- const context={checks:[{id:7,status:'pending'},{id:8,status:'passed'}],invoices:[{id:1,voided:false},{id:2,voided:true}],isLegacyVoidedPurchasePayment:()=>false};
- const result=vm.runInNewContext(source.slice(start,end)+'\n['+
-  'isActualReceiptDocument({invoiceId:1,invoiceType:"sale",method:"cash",amount:10}),'+
-  'isActualReceiptDocument({invoiceId:1,invoiceType:"sale",method:"check",checkId:7,amount:20}),'+
-  'isActualReceiptDocument({invoiceId:1,invoiceType:"sale",method:"check",checkId:8,amount:30}),'+
-  'isActualReceiptDocument({invoiceId:2,invoiceType:"sale",method:"cash",amount:40})'+
-  ']',context);
- assert.deepEqual(Array.from(result),[true,false,true,false]);
+test('customer sale checkout offers mixed real receipts but no customer checks',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sale=fs.readFileSync('src/core/sale-commit-v21.js','utf8');
+ const start=html.indexOf('function openSaleCheckout()'),end=html.indexOf('// ========== Purchase Cart ==========',start);
+ const checkout=html.slice(start,end);
+ assert.match(checkout,/option value="mixed">ترکیبی/);
+ assert.match(checkout,/sale-mixed-cash/);assert.match(checkout,/sale-mixed-card/);
+ assert.match(checkout,/sale-mixed-card2card/);assert.match(checkout,/sale-mixed-transfer/);
+ assert.doesNotMatch(checkout,/<option value="check">/);
+ assert.match(sale,/Customer sales accept positive cash, card, card-to-card, or transfer receipts only/);
 });
 
 test('actual purchase-cost layers drive purchases, sales, returns, edits, and voids',()=>{
