@@ -109,7 +109,6 @@
         }
        }
       }
-      if(kind==='edit'&&old.type==='sale'&&paymentPlan&&paymentPlan.entries.some(e=>!['cash','card','card2card','transfer'].includes(String(e.method||'')))){tx.abort();return;}
       const docsReq=s.paymentDocuments.getAll();
       docsReq.onsuccess=()=>{
        const allDocs=docsReq.result;
@@ -121,6 +120,7 @@
        checksReq.onsuccess=()=>{
        if(kind==='void'&&old.type!=='sale'&&old.type!=='purchase'&&docs.some(d=>!d.voided)){tx.abort();return;}
        const paymentPlan=kind==='edit'?replacement?.paymentPlan:null;
+       if(old.type==='sale'&&paymentPlan&&paymentPlan.entries.some(e=>!['cash','card','card2card','transfer'].includes(String(e.method||'')))){tx.abort();return;}
        if(paymentPlan){
         if(!Array.isArray(paymentPlan.entries)||!['cash','card','card2card','transfer','check','credit','mixed'].includes(paymentPlan.method)){tx.abort();return;}
         if(paymentPlan.entries.some(e=>!['cash','card','card2card','transfer','check'].includes(e.method)||!Number.isFinite(Number(e.amount))||Number(e.amount)<=0)){tx.abort();return;}
@@ -157,7 +157,7 @@
         try{
          layerResult=applyInvoiceLifecycleCostLayers({kind,oldInvoice:old,replacement,cascadeReturns,allInvoices:all,layers,operationId});
          if(kind==='edit'&&layerResult.replacementItems)replacement={...replacement,items:layerResult.replacementItems};
-        }catch(_){tx.abort();return;}
+        }catch(error){if(typeof console!=='undefined'&&console.error)console.error('Invoice cost-layer lifecycle failed',error);tx.abort();return;}
         for(const [id,delta] of deltaMap){
          const p=found.get(id);
          if(!p||!Number.isFinite(Number(p.stock||0))||Number(p.stock||0)+delta<0){tx.abort();return;}
