@@ -1,4 +1,4 @@
-const CACHE = 'hesab-man-v54';
+const CACHE = 'hesab-man-v55';
 const ASSETS = [
   './',
   './index.html',
@@ -10,6 +10,7 @@ const ASSETS = [
   './src/core/stock-ledger-migration.js',
   './src/core/stock-ledger-v21.js',
   './src/core/inventory-cost-layers-v21.js',
+  './src/core/sale-settlement-v21.js',
   './src/core/sync-outbox-migration.js',
   './src/core/sync-outbox-v21.js',
   './src/core/purchase-commit-v21.js',
