@@ -144,6 +144,145 @@
   }
   return allocations;
  }
+ function applyInvoiceLifecycleCostLayers({kind,oldInvoice,replacement,cascadeReturns,allInvoices,layers,operationId}){
+  const type=oldInvoice&&oldInvoice.type;
+  const originalForReturn=(returnInvoice)=> (allInvoices||[]).find(x=>Number(x.id)===Number(returnInvoice.originalInvoiceId));
+  const consumeLegacy=(items,sourceTag)=>{
+   for(let i=0;i<(items||[]).length;i++){
+    const item=items[i],allocations=Array.isArray(item.costAllocations)?item.costAllocations:[];
+    if(allocations.length)consumeAllocations(layers,allocations);
+    else consumeAllocations(layers,allocateCheapest(layers,Number(item.productId),Number(item.qty||0)));
+   }
+  };
+  const restoreLegacy=(items,sourceTag)=>{
+   for(let i=0;i<(items||[]).length;i++){
+    const item=items[i],allocations=Array.isArray(item.costAllocations)?item.costAllocations:[];
+    if(allocations.length)restoreAllocations(layers,allocations);
+    else addIncomingStock(layers,Number(item.productId),Number(item.qty||0),Number(item.costPrice||0),
+      {sourceType:'lifecycle-restore',operationId,note:sourceTag+' restored from legacy invoice'},'lifecycle-restore:'+String(operationId)+':'+String(sourceTag)+':'+String(i));
+   }
+  };
+  if(kind==='void'){
+   if(type==='sale'){
+    restoreLegacy(oldInvoice.items,'sale-void');
+    for(const row of(cascadeReturns||[]))consumeLegacy(row.items,'sale-return-void');
+   }else if(type==='purchase')consumeLegacy(oldInvoice.items,'purchase-void');
+   else if(type==='saleReturn')consumeLegacy(oldInvoice.items,'sale-return-void');
+   else if(type==='purchaseReturn')restoreLegacy(oldInvoice.items,'purchase-return-void');
+   return{replacementItems:null};
+  }
+  if(kind!=='edit'||!replacement||!Array.isArray(replacement.items))throw new Error('Unsupported cost-layer lifecycle operation');
+  if(type==='sale'){
+   const activeReturns=(allInvoices||[]).filter(x=>!x.voided&&Number(x.originalInvoiceId)===Number(oldInvoice.id)&&x.type==='saleReturn');
+   const returnedByLayer=new Map(),returnedQtyByProduct=new Map(),legacyReturnsByProduct=new Map();
+   for(const row of activeReturns)for(const item of(row.items||[])){
+    const pid=Number(item.productId);returnedQtyByProduct.set(pid,(returnedQtyByProduct.get(pid)||0)+Number(item.qty||0));
+    const allocations=Array.isArray(item.costAllocations)?item.costAllocations:[];
+    if(allocations.length)for(const a of allocations)returnedByLayer.set(String(a.layerId),(returnedByLayer.get(String(a.layerId))||0)+Number(a.qty||0));
+    else legacyReturnsByProduct.set(pid,(legacyReturnsByProduct.get(pid)||0)+Number(item.qty||0));
+   }
+   const oldByProduct=new Map(),newByProduct=new Map();
+   for(const item of(oldInvoice.items||[])){const id=Number(item.productId);if(!oldByProduct.has(id))oldByProduct.set(id,[]);oldByProduct.get(id).push(item);}
+   for(const item of(replacement.items||[])){const id=Number(item.productId);if(!newByProduct.has(id))newByProduct.set(id,[]);newByProduct.get(id).push(item);}
+   const productInfo=new Map(),allIds=new Set([...oldByProduct.keys(),...newByProduct.keys()]);
+   for(const pid of allIds){
+    const oldItems=oldByProduct.get(pid)||[],newItems=newByProduct.get(pid)||[];
+    const oldQty=oldItems.reduce((n,x)=>n+Number(x.qty||0),0),newQty=newItems.reduce((n,x)=>n+Number(x.qty||0),0);
+    const returnedQty=returnedQtyByProduct.get(pid)||0;
+    if(newQty+EPS<returnedQty)throw new Error('Edited sale quantity is below already returned quantity');
+    const oldAllocations=oldItems.flatMap(x=>Array.isArray(x.costAllocations)?x.costAllocations:[]);
+    if(returnedQty>EPS&&!oldAllocations.length)throw new Error('Legacy sale with returns cannot be safely re-costed');
+    const preserved=activeReturns.filter(row=>(row.items||[]).some(x=>Number(x.productId)===pid)).flatMap(row=>(row.items||[]).filter(x=>Number(x.productId)===pid).flatMap(x=>Array.isArray(x.costAllocations)?x.costAllocations:[]));
+    if(oldAllocations.length){
+     let legacySkip=legacyReturnsByProduct.get(pid)||0;
+     for(const a of oldAllocations){
+      const key=String(a.layerId),already=returnedByLayer.get(key)||0;
+      let unreturned=Math.max(0,Number(a.qty||0)-already);
+      if(legacySkip>EPS){const skip=Math.min(unreturned,legacySkip);unreturned-=skip;legacySkip-=skip;}
+      if(unreturned>EPS)restoreAllocations(layers,[{layerId:a.layerId,qty:unreturned,unitCost:a.unitCost}]);
+     }
+    }else if(oldQty>EPS){
+     const oldCost=oldItems.reduce((n,x)=>n+Number(x.qty||0)*Number(x.costPrice||0),0)/oldQty;
+     addIncomingStock(layers,pid,oldQty,oldCost,{sourceType:'sale-edit-restore',operationId,note:'Legacy sale edit reversal'},'sale-edit-restore:'+String(operationId)+':'+String(pid));
+    }
+    const newlyAllocated=allocateCheapest(layers,pid,Math.max(0,newQty-returnedQty));
+    const combined=[...preserved,...newlyAllocated];
+    const totalCost=costOfAllocations(combined),unitCost=newQty>EPS?totalCost.totalCost/newQty:0;
+    productInfo.set(pid,{allocations:combined,unitCost});
+   }
+   const assigned=new Set(),items=(replacement.items||[]).map(item=>{
+    const pid=Number(item.productId),info=productInfo.get(pid);
+    if(!info)return{...item,costPrice:0,costAllocations:[]};
+    const first=!assigned.has(pid);assigned.add(pid);
+    return{...item,costPrice:info.unitCost,costAllocations:first?info.allocations:[]};
+   });
+   return{replacementItems:items};
+  }
+  if(type==='purchase'){
+   const resultItems=[],max=Math.max((oldInvoice.items||[]).length,(replacement.items||[]).length);
+   for(let i=0;i<max;i++){
+    const oldItem=(oldInvoice.items||[])[i],newItem=(replacement.items||[])[i];
+    const same=oldItem&&newItem&&Number(oldItem.productId)===Number(newItem.productId);
+    const pid=Number((same?newItem:oldItem||newItem).productId);
+    const oldQty=same?Number(oldItem.qty||0):oldItem?Number(oldItem.qty||0):0;
+    const newQty=same?Number(newItem.qty||0):newItem?Number(newItem.qty||0):0;
+    const target=same?newItem:newItem||null;
+    const oldAlloc=oldItem&&Array.isArray(oldItem.costAllocations)?oldItem.costAllocations.map(x=>({...x})):[];
+    const newCost=Number(target&&(target.costPrice??target.price)??oldItem&&oldItem.costPrice??0);
+    if(!Number.isFinite(newCost)||newCost<0)throw new Error('Invalid edited purchase unit cost');
+    let allocations=oldAlloc;
+    if(oldAlloc.length){
+     let used=0;
+     for(const a of oldAlloc){const layer=layers.find(x=>String(x.id)===String(a.layerId));if(!layer)throw new Error('Purchase cost layer missing');used+=Math.max(0,Number(a.qty||0)-Number(layer.remainingQty||0));}
+     if(newQty+EPS<used)throw new Error('Purchase quantity cannot be reduced below quantities already consumed or returned');
+     const delta=newQty-oldQty;
+     if(delta>EPS){
+      const added=addIncomingStock(layers,pid,delta,newCost,{sourceType:'purchase-edit',operationId,sourceLineIndex:i,note:'Additional quantity from edited purchase'},'purchase-edit:'+String(operationId)+':'+String(i));
+      allocations=allocations.concat(added.createdLayers.map(x=>({layerId:x.id,qty:Number(x.initialQty||0),unitCost:newCost})));
+     }else if(delta<-EPS){
+      let remove=-delta;
+      const candidates=allocations.slice().sort((a,b)=>Number(b.unitCost||0)-Number(a.unitCost||0));
+      for(const a of candidates){
+       if(remove<=EPS)break;
+       const layer=layers.find(x=>String(x.id)===String(a.layerId));
+       const take=Math.min(remove,Math.max(0,Number(layer.remainingQty||0)),Number(a.qty||0));
+       if(take>EPS){layer.remainingQty-=take;layer.initialQty=Math.max(0,Number(layer.initialQty||0)-take);a.qty-=take;remove-=take;}
+      }
+      if(remove>EPS)throw new Error('Edited purchase cannot remove stock already sold or returned');
+      allocations=allocations.filter(a=>Number(a.qty)>EPS);
+     }
+     for(const a of allocations){const layer=layers.find(x=>String(x.id)===String(a.layerId));if(layer){layer.unitCost=newCost;a.unitCost=newCost;}}
+    }else{
+     const delta=newQty-oldQty;
+     if(delta>EPS){
+      const added=addIncomingStock(layers,pid,delta,newCost,{sourceType:'purchase-edit',operationId,sourceLineIndex:i,note:'Additional quantity from legacy purchase edit'},'purchase-edit:'+String(operationId)+':'+String(i));
+      allocations=added.createdLayers.map(x=>({layerId:x.id,qty:Number(x.initialQty||0),unitCost:newCost}));
+     }else if(delta<-EPS){allocateCheapest(layers,pid,-delta);allocations=[];}
+    }
+    if(target)resultItems.push({...target,costPrice:newCost,costAllocations:allocations,costLayerId:allocations[0]?.layerId||null,layeredQty:allocations.reduce((n,a)=>n+Number(a.qty||0),0)});
+   }
+   return{replacementItems:resultItems};
+  }
+  if(type==='saleReturn'){
+   consumeLegacy(oldInvoice.items,'sale-return-edit-reversal');
+   const original=originalForReturn(oldInvoice);if(!original||original.voided)throw new Error('Original sale invoice is unavailable');
+   const items=(replacement.items||[]).map((item,index)=>{
+    const allocations=buildSaleReturnAllocations(layers,original,allInvoices,Number(item.productId),Number(item.qty),operationId,index,oldInvoice.id);
+    return{...item,costAllocations:allocations,costPrice:costOfAllocations(allocations).unitCost};
+   });
+   return{replacementItems:items};
+  }
+  if(type==='purchaseReturn'){
+   restoreLegacy(oldInvoice.items,'purchase-return-edit-reversal');
+   const original=originalForReturn(oldInvoice);if(!original||original.voided)throw new Error('Original purchase invoice is unavailable');
+   const items=(replacement.items||[]).map(item=>{
+    const allocations=buildPurchaseReturnAllocations(layers,original,Number(item.productId),Number(item.qty));
+    return{...item,costAllocations:allocations,costPrice:costOfAllocations(allocations).unitCost};
+   });
+   return{replacementItems:items};
+  }
+  throw new Error('Unsupported invoice type for cost-layer lifecycle');
+ }
  function ensureCostLayers(db){
   if(typeof runAtomic!=='function'||typeof balancesByProduct!=='function')return Promise.reject(new Error('Cost-layer migration dependencies unavailable'));
   let result={created:0,reconciled:0,duplicate:false};
@@ -190,5 +329,5 @@
    };
   }).then(()=>result);
  }
- return{EPS,layerValue,layerQuantity,costOfAllocations,allocateCheapest,restoreAllocations,consumeAllocations,addIncomingStock,applyProductCostFields,buildSaleReturnAllocations,buildPurchaseReturnAllocations,ensureCostLayers};
+ return{EPS,layerValue,layerQuantity,costOfAllocations,allocateCheapest,restoreAllocations,consumeAllocations,addIncomingStock,applyProductCostFields,buildSaleReturnAllocations,buildPurchaseReturnAllocations,applyInvoiceLifecycleCostLayers,ensureCostLayers};
 });
