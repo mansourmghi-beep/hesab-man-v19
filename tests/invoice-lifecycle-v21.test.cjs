@@ -296,3 +296,14 @@ test('voiding a sale restores its exact consumed cost layers',async()=>{
  assert.equal((await all(db,'products'))[0].inventoryValue,290);
  db.close();
 });
+
+test('editing a sale invoice supports split cash and card receipts without customer checks',async()=>{
+ const db=await fixture('life-edit-sale-mixed-receipts','sale',10);
+ await editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:3,price:10}],subtotal:30,total:30,discountAmount:0,paymentPlan:{method:'mixed',entries:[{method:'cash',amount:10},{method:'card',amount:5}],note:'split receipt'}},'edit-sale-mixed');
+ const invoice=(await all(db,'invoices'))[0];
+ assert.equal(invoice.paidAmount,15);assert.equal(invoice.balance,15);
+ const docs=(await all(db,'paymentDocuments')).filter(x=>!x.voided);
+ assert.deepEqual(docs.map(x=>[x.method,x.amount]),[['cash',10],['card',5]]);
+ assert.equal((await all(db,'checks')).length,0);
+ db.close();
+});
