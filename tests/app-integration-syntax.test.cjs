@@ -285,6 +285,8 @@ test('actual purchase-cost layers drive purchases, sales, returns, edits, and vo
  assert.match(product,/addIncomingStock/);
  assert.match(html,/ارزان‌ترین بهای خرید مصرف می‌شود/);
  assert.match(html,/it\.costTotal!=null/);
+ const profitStart=html.indexOf('function invoiceProfit('),profitEnd=html.indexOf('function saleIsSettled(',profitStart);
+ assert.match(html.slice(profitStart,profitEnd),/it\.costTotal/);
  assert.match(html,/بهای واقعی/);
  assert.doesNotMatch(html,/میانگین موزون متحرک بهای خرید/);
 });
