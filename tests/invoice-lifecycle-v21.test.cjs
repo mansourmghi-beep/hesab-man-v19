@@ -1,25 +1,25 @@
 'use strict';
 const test=require('node:test');const assert=require('node:assert/strict');require('fake-indexeddb/auto');
 const {editInvoiceV21,voidInvoiceV21,recordInvoiceRefundV21}=require('../src/core/invoice-lifecycle-v21.js');
-function open(name){return new Promise((resolve,reject)=>{const r=indexedDB.open(name,6);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('products',{keyPath:'id'});d.createObjectStore('invoices',{keyPath:'id'});d.createObjectStore('stockMovements',{keyPath:'id',autoIncrement:true});d.createObjectStore('operationReceipts',{keyPath:'operationId'});d.createObjectStore('paymentDocuments',{keyPath:'id',autoIncrement:true});d.createObjectStore('checks',{keyPath:'id',autoIncrement:true});const q=d.createObjectStore('syncQueue',{keyPath:'id',autoIncrement:true});q.createIndex('byOperationId','operationId',{unique:true});q.createIndex('byStatus','status');q.createIndex('byCreatedAt','createdAt');q.createIndex('byEntity','entityKey');};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
+function open(name){return new Promise((resolve,reject)=>{const r=indexedDB.open(name,7);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('products',{keyPath:'id'});d.createObjectStore('invoices',{keyPath:'id'});d.createObjectStore('stockMovements',{keyPath:'id',autoIncrement:true});d.createObjectStore('inventoryCostLayers',{keyPath:'id'});d.createObjectStore('operationReceipts',{keyPath:'operationId'});d.createObjectStore('paymentDocuments',{keyPath:'id',autoIncrement:true});d.createObjectStore('checks',{keyPath:'id',autoIncrement:true});const q=d.createObjectStore('syncQueue',{keyPath:'id',autoIncrement:true});q.createIndex('byOperationId','operationId',{unique:true});q.createIndex('byStatus','status');q.createIndex('byCreatedAt','createdAt');q.createIndex('byEntity','entityKey');};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});}
 function seed(db,store,v){return new Promise((res,rej)=>{const tx=db.transaction(store,'readwrite');tx.objectStore(store).put(v);tx.oncomplete=res;tx.onabort=()=>rej(tx.error);});}
 function all(db,store){return new Promise((res,rej)=>{const tx=db.transaction(store),r=tx.objectStore(store).getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
-async function fixture(name,type='sale',stock=10){const db=await open(name);await seed(db,'products',{id:1,stock});await seed(db,'invoices',{id:5,type,items:[{productId:1,qty:3,price:10}],total:30,paidAmount:0});return db;}
-test('edit invoice applies only stock delta and records movement',async()=>{const db=await fixture('life-edit');await editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:4,price:12}],total:48},'edit-1');assert.equal((await all(db,'products'))[0].stock,9);assert.equal((await all(db,'invoices'))[0].total,48);assert.equal((await all(db,'stockMovements'))[0].delta,-1);const queued=await all(db,'syncQueue');assert.equal(queued.length,1);assert.equal(queued[0].operationType,'invoice-edit');assert.equal(queued[0].baseRevision,0);assert.equal(queued[0].localRevision,1);assert.equal(queued[0].payload.total,48);db.close();});
+async function fixture(name,type='sale',stock=10){const db=await open(name);await seed(db,'products',{id:1,stock,buyPrice:10,averageCost:10,inventoryValue:Number(stock)*10});if(Number(stock)!==0){await seed(db,'stockMovements',{productId:1,delta:Number(stock),movementType:'opening',source:'test-fixture',sourceId:'1',operationId:'fixture-opening-'+name,createdAt:new Date().toISOString()});await seed(db,'inventoryCostLayers',{id:'fixture-opening-'+name,productId:1,unitCost:10,initialQty:Number(stock),remainingQty:Number(stock),sourceType:'opening'});}await seed(db,'invoices',{id:5,type,items:[{productId:1,qty:3,price:10}],total:30,paidAmount:0});return db;}
+test('edit invoice applies only stock delta and records movement',async()=>{const db=await fixture('life-edit');await editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:4,price:12}],total:48},'edit-1');assert.equal((await all(db,'products'))[0].stock,9);assert.equal((await all(db,'invoices'))[0].total,48);assert.equal((await all(db,'stockMovements')).find(x=>x.movementType==='invoice-edit').delta,-1);const queued=await all(db,'syncQueue');assert.equal(queued.length,1);assert.equal(queued[0].operationType,'invoice-edit');assert.equal(queued[0].baseRevision,0);assert.equal(queued[0].localRevision,1);assert.equal(queued[0].payload.total,48);db.close();});
 test('failed edit due to insufficient stock rolls back invoice and inventory',async()=>{const db=await fixture('life-edit-stock', 'sale',0);await assert.rejects(editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:4,price:10}],total:40},'edit-fail'));assert.equal((await all(db,'products'))[0].stock,0);assert.equal((await all(db,'invoices'))[0].items[0].qty,3);assert.equal((await all(db,'syncQueue')).length,0);db.close();});
 test('edit rejects total below already paid cash',async()=>{const db=await fixture('life-edit-paid');await seed(db,'paymentDocuments',{id:1,invoiceId:5,amount:20,method:'cash'});await assert.rejects(editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:3,price:5}],total:15},'edit-paid'));assert.equal((await all(db,'products'))[0].stock,10);assert.equal((await all(db,'syncQueue')).length,0);db.close();});
 test('pending check does not count as settled payment during edit',async()=>{const db=await fixture('life-edit-pending');await seed(db,'paymentDocuments',{id:1,invoiceId:5,amount:25,method:'check',checkStatus:'pending'});await editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:3,price:8}],total:24},'edit-pending');assert.equal((await all(db,'invoices'))[0].paidAmount,0);db.close();});
-test('void sale is soft and restores stock with audit movement',async()=>{const db=await fixture('life-void-sale','sale',7);await voidInvoiceV21(db,5,'void-sale');const inv=(await all(db,'invoices'))[0];assert.equal(inv.voided,true);assert.equal((await all(db,'products'))[0].stock,10);assert.equal((await all(db,'stockMovements'))[0].delta,3);const queued=await all(db,'syncQueue');assert.equal(queued.length,1);assert.equal(queued[0].operationType,'invoice-void');assert.equal(queued[0].payload.voided,true);db.close();});
+test('void sale is soft and restores stock with audit movement',async()=>{const db=await fixture('life-void-sale','sale',7);await voidInvoiceV21(db,5,'void-sale');const inv=(await all(db,'invoices'))[0];assert.equal(inv.voided,true);assert.equal((await all(db,'products'))[0].stock,10);assert.equal((await all(db,'stockMovements')).find(x=>x.movementType==='invoice-void').delta,3);const queued=await all(db,'syncQueue');assert.equal(queued.length,1);assert.equal(queued[0].operationType,'invoice-void');assert.equal(queued[0].payload.voided,true);db.close();});
 test('void purchase deducts stock and rejects negative inventory',async()=>{const db=await fixture('life-void-purchase','purchase',2);await assert.rejects(voidInvoiceV21(db,5,'void-purchase'));assert.equal((await all(db,'products'))[0].stock,2);assert.equal((await all(db,'invoices'))[0].voided,undefined);db.close();});
 test('sale void archives linked payments without requiring refund or check settlement',async()=>{const db=await fixture('life-void-paid-sale','sale',7);await seed(db,'paymentDocuments',{id:1,invoiceId:5,invoiceType:'sale',direction:'receive',amount:30,method:'cash'});await voidInvoiceV21(db,5,'void-paid-sale');const inv=(await all(db,'invoices'))[0],docs=await all(db,'paymentDocuments');assert.equal(inv.voided,true);assert.equal(inv.paidAmount,0);assert.equal(inv.balance,0);assert.equal(inv.voidedPaidAmount,0);assert.equal(docs[0].voided,true);assert.equal(docs[0].voidReason,'sale-invoice-voided');assert.equal((await all(db,'products'))[0].stock,10);db.close();});
-test('sale void atomically voids linked returns, payments, refunds and checks while netting stock',async()=>{const db=await fixture('life-void-return-cascade','sale',8);await seed(db,'invoices',{id:5,type:'sale',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});await seed(db,'invoices',{id:6,type:'saleReturn',originalInvoiceId:5,items:[{productId:1,qty:1,price:10}],total:10,profitAmount:2});await seed(db,'paymentDocuments',{id:71,invoiceId:5,invoiceType:'sale',direction:'receive',amount:30,method:'check',checkId:51,checkStatus:'pending'});await seed(db,'paymentDocuments',{id:72,invoiceId:6,invoiceType:'saleReturn',direction:'pay',amount:10,method:'cash'});await seed(db,'paymentDocuments',{id:73,kind:'invoiceRefund',refundForInvoiceId:5,direction:'pay',amount:10,method:'cash'});await seed(db,'checks',{id:51,amount:30,status:'pending',direction:'receive',invoiceId:5,paymentDocumentId:71});await seed(db,'checks',{id:52,amount:10,status:'passed',direction:'pay',invoiceId:6,paymentDocumentId:72});await voidInvoiceV21(db,5,'void-return-cascade');const invoices=await all(db,'invoices'),docs=await all(db,'paymentDocuments'),checks=await all(db,'checks'),stock=(await all(db,'products'))[0].stock,queue=await all(db,'syncQueue');assert.equal(invoices.find(x=>x.id===5).voided,true);assert.equal(invoices.find(x=>x.id===6).voided,true);assert.equal(stock,10);assert.equal(docs.length,3);assert.ok(docs.every(d=>d.voided));assert.equal(checks.length,0);assert.equal((await all(db,'stockMovements')).reduce((n,m)=>n+m.delta,0),2);assert.ok(queue.some(x=>x.operationType==='invoice-void-linked-return'));assert.ok(queue.some(x=>x.operationType==='refund-voided-with-invoice'));assert.ok(queue.some(x=>x.operationType==='check-delete-with-invoice'));db.close();});
-test('repeating same operation does not apply stock delta twice',async()=>{const db=await fixture('life-idem');const patch={type:'sale',items:[{productId:1,qty:4,price:10}],total:40};await editInvoiceV21(db,5,patch,'same-edit');const second=await editInvoiceV21(db,5,patch,'same-edit');assert.equal(second.duplicate,true);assert.equal((await all(db,'products'))[0].stock,9);assert.equal((await all(db,'stockMovements')).length,1);assert.equal((await all(db,'syncQueue')).length,1);db.close();});
+test('sale void atomically voids linked returns, payments, refunds and checks while netting stock',async()=>{const db=await fixture('life-void-return-cascade','sale',8);await seed(db,'invoices',{id:5,type:'sale',items:[{productId:1,qty:3,price:10}],total:30,paidAmount:30});await seed(db,'invoices',{id:6,type:'saleReturn',originalInvoiceId:5,items:[{productId:1,qty:1,price:10}],total:10,profitAmount:2});await seed(db,'paymentDocuments',{id:71,invoiceId:5,invoiceType:'sale',direction:'receive',amount:30,method:'check',checkId:51,checkStatus:'pending'});await seed(db,'paymentDocuments',{id:72,invoiceId:6,invoiceType:'saleReturn',direction:'pay',amount:10,method:'cash'});await seed(db,'paymentDocuments',{id:73,kind:'invoiceRefund',refundForInvoiceId:5,direction:'pay',amount:10,method:'cash'});await seed(db,'checks',{id:51,amount:30,status:'pending',direction:'receive',invoiceId:5,paymentDocumentId:71});await seed(db,'checks',{id:52,amount:10,status:'passed',direction:'pay',invoiceId:6,paymentDocumentId:72});await voidInvoiceV21(db,5,'void-return-cascade');const invoices=await all(db,'invoices'),docs=await all(db,'paymentDocuments'),checks=await all(db,'checks'),stock=(await all(db,'products'))[0].stock,queue=await all(db,'syncQueue');assert.equal(invoices.find(x=>x.id===5).voided,true);assert.equal(invoices.find(x=>x.id===6).voided,true);assert.equal(stock,10);assert.equal(docs.length,3);assert.ok(docs.every(d=>d.voided));assert.equal(checks.length,0);assert.equal((await all(db,'stockMovements')).filter(m=>m.movementType!=='opening').reduce((n,m)=>n+m.delta,0),2);assert.ok(queue.some(x=>x.operationType==='invoice-void-linked-return'));assert.ok(queue.some(x=>x.operationType==='refund-voided-with-invoice'));assert.ok(queue.some(x=>x.operationType==='check-delete-with-invoice'));db.close();});
+test('repeating same operation does not apply stock delta twice',async()=>{const db=await fixture('life-idem');const patch={type:'sale',items:[{productId:1,qty:4,price:10}],total:40};await editInvoiceV21(db,5,patch,'same-edit');const second=await editInvoiceV21(db,5,patch,'same-edit');assert.equal(second.duplicate,true);assert.equal((await all(db,'products'))[0].stock,9);assert.equal((await all(db,'stockMovements')).filter(x=>x.movementType==='invoice-edit').length,1);assert.equal((await all(db,'syncQueue')).length,1);db.close();});
 
 test('paid legacy UI check counts as payment during invoice edit',async()=>{const db=await fixture('life-edit-paid-check');await seed(db,'paymentDocuments',{id:2,invoiceId:5,amount:25,method:'check',checkId:9,checkStatus:'pending'});await seed(db,'checks',{id:9,status:'paid'});await editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:3,price:10}],total:30},'edit-paid-check');assert.equal((await all(db,'invoices'))[0].paidAmount,25);assert.equal((await all(db,'invoices'))[0].balance,5);db.close();});
 test('editing invoice below cleared check amount is rejected without writes',async()=>{const db=await fixture('life-edit-below-check');await seed(db,'paymentDocuments',{id:3,invoiceId:5,amount:25,method:'check',checkId:10,checkStatus:'pending'});await seed(db,'checks',{id:10,status:'paid'});await assert.rejects(editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:3,price:5}],total:15},'edit-below-check'));assert.equal((await all(db,'products'))[0].stock,10);db.close();});
 
 
-test('edit purchase invoice applies only the purchase quantity delta and records an audit movement',async()=>{const db=await fixture('life-edit-purchase','purchase',13);await editInvoiceV21(db,5,{type:'purchase',items:[{productId:1,qty:5,price:12}],total:60},'edit-purchase-1');assert.equal((await all(db,'products'))[0].stock,15);const invoice=(await all(db,'invoices'))[0];assert.equal(invoice.items[0].qty,5);assert.equal(invoice.total,60);const movements=await all(db,'stockMovements');assert.equal(movements.length,1);assert.equal(movements[0].delta,2);assert.equal(movements[0].movementType,'invoice-edit');const queued=await all(db,'syncQueue');assert.equal(queued.length,1);assert.equal(queued[0].operationType,'invoice-edit');db.close();});
+test('edit purchase invoice applies only the purchase quantity delta and records an audit movement',async()=>{const db=await fixture('life-edit-purchase','purchase',13);await editInvoiceV21(db,5,{type:'purchase',items:[{productId:1,qty:5,price:12}],total:60},'edit-purchase-1');assert.equal((await all(db,'products'))[0].stock,15);const invoice=(await all(db,'invoices'))[0];assert.equal(invoice.items[0].qty,5);assert.equal(invoice.total,60);const movements=(await all(db,'stockMovements')).filter(x=>x.movementType==='invoice-edit');assert.equal(movements.length,1);assert.equal(movements[0].delta,2);const queued=await all(db,'syncQueue');assert.equal(queued.length,1);assert.equal(queued[0].operationType,'invoice-edit');db.close();});
 
 
 test('edit sale return applies stock delta and keeps the original invoice link',async()=>{
@@ -28,7 +28,7 @@ test('edit sale return applies stock delta and keeps the original invoice link',
  await editInvoiceV21(db,6,{type:'saleReturn',originalInvoiceId:5,items:[{productId:1,qty:3,price:10}],total:30},'edit-sale-return');
  assert.equal((await all(db,'products'))[0].stock,5);
  const inv=(await all(db,'invoices')).find(x=>x.id===6);assert.equal(inv.items[0].qty,3);assert.equal(inv.originalInvoiceId,5);
- const movement=(await all(db,'stockMovements'))[0];assert.equal(movement.delta,1);assert.equal(movement.movementType,'invoice-edit');
+ const movement=(await all(db,'stockMovements')).find(x=>x.movementType==='invoice-edit');assert.equal(movement.delta,1);
  assert.equal((await all(db,'syncQueue'))[0].operationType,'invoice-edit');db.close();
 });
 
@@ -46,7 +46,7 @@ test('void sale return reverses stock but preserves return audit record',async()
  await voidInvoiceV21(db,6,'void-sale-return');
  const inv=(await all(db,'invoices')).find(x=>x.id===6);assert.equal(inv.voided,true);
  assert.equal((await all(db,'products'))[0].stock,2);
- const movement=(await all(db,'stockMovements'))[0];assert.equal(movement.delta,-2);assert.equal(movement.movementType,'invoice-void');
+ const movement=(await all(db,'stockMovements')).find(x=>x.movementType==='invoice-void');assert.equal(movement.delta,-2);
  assert.equal((await all(db,'syncQueue'))[0].operationType,'invoice-void');db.close();
 });
 
@@ -55,7 +55,7 @@ test('void purchase return restores stock',async()=>{
  await seed(db,'invoices',{id:6,type:'purchaseReturn',originalInvoiceId:5,items:[{productId:1,qty:2,price:10}],total:20});
  await voidInvoiceV21(db,6,'void-purchase-return');
  assert.equal((await all(db,'products'))[0].stock,10);
- assert.equal((await all(db,'stockMovements'))[0].delta,2);db.close();
+ assert.equal((await all(db,'stockMovements')).find(x=>x.movementType==='invoice-void').delta,2);db.close();
 });
 
 
@@ -76,7 +76,7 @@ test('edit purchase return applies the inverse quantity delta',async()=>{
  await seed(db,'invoices',{id:6,type:'purchaseReturn',originalInvoiceId:5,items:[{productId:1,qty:2,price:10}],total:20});
  await editInvoiceV21(db,6,{type:'purchaseReturn',originalInvoiceId:5,items:[{productId:1,qty:1,price:10}],total:10},'edit-purchase-return');
  assert.equal((await all(db,'products'))[0].stock,9);
- assert.equal((await all(db,'stockMovements'))[0].delta,1);
+ assert.equal((await all(db,'stockMovements')).find(x=>x.movementType==='invoice-edit').delta,1);
  assert.equal((await all(db,'invoices')).find(x=>x.id===6).items[0].qty,1);db.close();
 });
 
@@ -120,7 +120,7 @@ test('sale void archives partial refunds and payment history without requiring e
  assert.equal((await all(db,'products'))[0].stock,10);
  assert.equal(docs.length,2);assert.ok(docs.every(d=>d.voided));
  const refund=docs.find(d=>d.kind==='invoiceRefund');assert.equal(refund.amount,20);assert.equal(refund.voided,true);
- assert.equal((await all(db,'stockMovements'))[0].delta,3);
+ assert.equal((await all(db,'stockMovements')).find(x=>x.movementType==='invoice-void').delta,3);
  db.close();
 });
 test('refund cannot exceed recognized amount and duplicate retry does not add a second refund',async()=>{
@@ -261,13 +261,49 @@ test('supplier check must be returned before it can be reclassified to another p
  db.close();
 });
 
-test('sale check replacement remains pending and is not counted as received cash',async()=>{
- const db=await fixture('life-edit-sale-check-reclassify','sale',10);
- await editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:3,price:10}],total:30,payMethod:'check',paymentPlan:{method:'check',entries:[{method:'check',amount:30,checkNum:'123',issueDate:1,dueDate:2,issueDateText:'1405/01/01',dueDateText:'1405/02/01'}]}},'edit-sale-check');
- const invoice=(await all(db,'invoices'))[0];assert.equal(invoice.paidAmount,0);assert.equal(invoice.balance,30);
- const docs=await all(db,'paymentDocuments');assert.equal(docs.length,1);assert.equal(docs[0].method,'check');assert.equal(docs[0].checkStatus,'pending');
- const checks=await all(db,'checks');assert.equal(checks.length,1);assert.equal(checks[0].number,'123');assert.equal(checks[0].paymentDocumentId,docs[0].id);
+test('sale invoice edits reject customer checks because the shop does not accept them',async()=>{
+ const db=await fixture('life-edit-sale-check-reject','sale',10);
+ await assert.rejects(editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:3,price:10}],total:30,payMethod:'check',paymentPlan:{method:'check',entries:[{method:'check',amount:30,checkNum:'123',issueDate:1,dueDate:2,issueDateText:'1405/01/01',dueDateText:'1405/02/01'}]}},'edit-sale-check'));
+ assert.equal((await all(db,'invoices'))[0].paidAmount,0);
+ assert.equal((await all(db,'paymentDocuments')).length,0);
+ assert.equal((await all(db,'checks')).length,0);
  db.close();
 });
 
-test('voiding a purchase reverses inventory value at its recorded cost',async()=>{const db=await open('life-void-purchase-value');await seed(db,'products',{id:1,stock:13,buyPrice:10,averageCost:10,inventoryValue:130});await seed(db,'invoices',{id:5,type:'purchase',items:[{productId:1,qty:3,price:8,costPrice:8}],total:24,paidAmount:0});await voidInvoiceV21(db,5,'life-void-purchase-value-op');const p=(await all(db,'products'))[0];assert.equal(p.stock,10);assert.equal(p.inventoryValue,106);assert.equal(p.averageCost,10.6);db.close();});
+test('voiding a purchase reverses inventory value at its recorded cost',async()=>{const db=await open('life-void-purchase-value');await seed(db,'products',{id:1,stock:13,buyPrice:10,averageCost:10,inventoryValue:130});await seed(db,'stockMovements',{productId:1,delta:13,movementType:'opening',source:'test-fixture',sourceId:'1',operationId:'fixture-opening-value',createdAt:new Date().toISOString()});await seed(db,'inventoryCostLayers',{id:'fixture-opening-value',productId:1,unitCost:10,initialQty:13,remainingQty:13,sourceType:'opening'});await seed(db,'invoices',{id:5,type:'purchase',items:[{productId:1,qty:3,price:8,costPrice:8}],total:24,paidAmount:0});await voidInvoiceV21(db,5,'life-void-purchase-value-op');const p=(await all(db,'products'))[0];assert.equal(p.stock,10);assert.equal(p.inventoryValue,106);assert.equal(p.averageCost,10.6);db.close();});
+
+test('invoice void restores stock from ledger even when cached product stock is stale',async()=>{
+ const db=await fixture('life-void-ledger-authority','sale',10);
+ await seed(db,'products',{id:1,stock:0});
+ await voidInvoiceV21(db,5,'void-ledger-authority');
+ assert.equal((await all(db,'products'))[0].stock,13);
+ assert.equal((await all(db,'stockMovements')).reduce((n,m)=>n+m.delta,0),13);
+ db.close();
+});
+
+test('voiding a sale restores its exact consumed cost layers',async()=>{
+ const db=await open('life-void-exact-cost-layers');
+ await seed(db,'products',{id:1,stock:1});
+ await seed(db,'stockMovements',{productId:1,delta:1,movementType:'opening'});
+ await seed(db,'inventoryCostLayers',{id:'cheap',productId:1,unitCost:50,initialQty:2,remainingQty:0,sourceType:'purchase'});
+ await seed(db,'inventoryCostLayers',{id:'expensive',productId:1,unitCost:80,initialQty:2,remainingQty:0,sourceType:'purchase'});
+ await seed(db,'inventoryCostLayers',{id:'other',productId:1,unitCost:30,initialQty:1,remainingQty:1,sourceType:'opening'});
+ await seed(db,'invoices',{id:5,type:'sale',items:[{productId:1,qty:4,costPrice:65,costAllocations:[{layerId:'cheap',qty:2,unitCost:50},{layerId:'expensive',qty:2,unitCost:80}]}]});
+ await voidInvoiceV21(db,5,'void-exact-cost-layers');
+ const layers=await all(db,'inventoryCostLayers');
+ assert.equal(layers.find(x=>x.id==='cheap').remainingQty,2);
+ assert.equal(layers.find(x=>x.id==='expensive').remainingQty,2);
+ assert.equal((await all(db,'products'))[0].inventoryValue,290);
+ db.close();
+});
+
+test('editing a sale invoice supports split cash and card receipts without customer checks',async()=>{
+ const db=await fixture('life-edit-sale-mixed-receipts','sale',10);
+ await editInvoiceV21(db,5,{type:'sale',items:[{productId:1,qty:3,price:10}],subtotal:30,total:30,discountAmount:0,paymentPlan:{method:'mixed',entries:[{method:'cash',amount:10},{method:'card',amount:5}],note:'split receipt'}},'edit-sale-mixed');
+ const invoice=(await all(db,'invoices'))[0];
+ assert.equal(invoice.paidAmount,15);assert.equal(invoice.balance,15);
+ const docs=(await all(db,'paymentDocuments')).filter(x=>!x.voided);
+ assert.deepEqual(docs.map(x=>[x.method,x.amount]),[['cash',10],['card',5]]);
+ assert.equal((await all(db,'checks')).length,0);
+ db.close();
+});

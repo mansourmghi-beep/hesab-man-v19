@@ -1,16 +1,18 @@
 (function(root,factory){
  let atomicApi=root&&root.HesabManAtomicIndexedDB;
  let outboxApi=root&&root.HesabManSyncOutbox;
- let costApi=root&&root.HesabManInventoryCost;
- if(typeof module==='object'&&module.exports){atomicApi=require('./atomic-indexeddb.js');outboxApi=require('./sync-outbox-v21.js');costApi=require('./inventory-cost-v21.js');}
- const api=factory(atomicApi,outboxApi,costApi);
+ let stockLedgerApi=root&&root.HesabManStockLedgerV21;
+ let costLayersApi=root&&root.HesabManInventoryCostLayersV21;
+ if(typeof module==='object'&&module.exports){atomicApi=require('./atomic-indexeddb.js');outboxApi=require('./sync-outbox-v21.js');stockLedgerApi=require('./stock-ledger-v21.js');costLayersApi=require('./inventory-cost-layers-v21.js');}
+ const api=factory(atomicApi,outboxApi,stockLedgerApi,costLayersApi);
  if(typeof module==='object'&&module.exports) module.exports=api;
  if(root)root.HesabManInvoiceLifecycle=api;
-})(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi,outboxApi,costApi){
+})(typeof globalThis!=='undefined'?globalThis:this,function(atomicApi,outboxApi,stockLedgerApi,costLayersApi){
  'use strict';
  const {runAtomic}=atomicApi||{};
  const {enqueue}=outboxApi||{};
- const {invoiceValueByProduct,applyValueDelta,getInventoryValue,getAverageCost}=costApi||{};
+ const {balanceForProduct}=stockLedgerApi||{};
+ const {applyProductCostFields,applyInvoiceLifecycleCostLayers}=costLayersApi||{};
  function aggregate(items){
   if(!Array.isArray(items)||!items.length)throw new TypeError('Invoice items are required');
   const map=new Map();
@@ -47,8 +49,9 @@
   if(!operationId||typeof operationId!=='string')return Promise.reject(new TypeError('operationId is required'));
   let output={invoiceId,duplicate:false};
   if(typeof enqueue!=='function')return Promise.reject(new Error('Sync outbox helper unavailable'));
-  if(!invoiceValueByProduct||!applyValueDelta||!getInventoryValue||!getAverageCost)return Promise.reject(new Error('Inventory cost helper unavailable'));
-  const stores=['products','invoices','stockMovements','operationReceipts','paymentDocuments','checks','syncQueue'];
+  if(typeof balanceForProduct!=='function')return Promise.reject(new Error('Stock ledger helper unavailable'));
+  if(!applyProductCostFields||!applyInvoiceLifecycleCostLayers)return Promise.reject(new Error('Actual-cost layer helper unavailable'));
+  const stores=['products','invoices','stockMovements','inventoryCostLayers','operationReceipts','paymentDocuments','checks','syncQueue'];
   return runAtomic(db,stores,(s,tx)=>{
    const receipt=s.operationReceipts.get(operationId);
    receipt.onsuccess=()=>{
@@ -114,9 +117,11 @@
        checksReq.onsuccess=()=>{
        if(kind==='void'&&old.type!=='sale'&&old.type!=='purchase'&&docs.some(d=>!d.voided)){tx.abort();return;}
        const paymentPlan=kind==='edit'?replacement?.paymentPlan:null;
+       if(old.type==='sale'&&paymentPlan&&Array.isArray(paymentPlan.entries)&&paymentPlan.entries.some(e=>!['cash','card','card2card','transfer'].includes(String(e.method||'')))){tx.abort();return;}
        if(paymentPlan){
         if(!Array.isArray(paymentPlan.entries)||!['cash','card','card2card','transfer','check','credit','mixed'].includes(paymentPlan.method)){tx.abort();return;}
         if(paymentPlan.entries.some(e=>!['cash','card','card2card','transfer','check'].includes(e.method)||!Number.isFinite(Number(e.amount))||Number(e.amount)<=0)){tx.abort();return;}
+        if(old.type==='sale'&&paymentPlan.method==='mixed'&&!paymentPlan.entries.length){tx.abort();return;}
         if(old.type==='sale'&&paymentPlan.entries.reduce((n,e)=>n+Number(e.amount),0)>Number(replacement.total||0)+0.0001){tx.abort();return;}
         if(paymentPlan.entries.some(e=>e.method==='check'&&(!String(e.checkNum||'').trim()||!Number.isFinite(Number(e.issueDate))||!Number.isFinite(Number(e.dueDate))))){tx.abort();return;}
         const activeCheckDocs=docs.filter(d=>!d.voided&&(d.method==='check'||d.checkId!=null));
@@ -135,9 +140,31 @@
        }));
        const found=new Map();let remaining=ids.size;
        const commit=()=>{
-        const oldValues=invoiceValueByProduct(old.items,found,old.type),newValues=kind==='edit'?invoiceValueByProduct(replacement.items,found,old.type):new Map();
-        const cascadeValues=new Map();for(const linked of cascadeReturns){const values=invoiceValueByProduct(linked.items,found,linked.type);for(const [id,value] of values)cascadeValues.set(id,(cascadeValues.get(id)||0)+value*(linked.type==='purchase'||linked.type==='saleReturn'?1:-1));}
-        const valueDeltaMap=new Map();for(const id of ids){const oldValue=(oldValues.get(id)||0)*sign,nextValue=(newValues.get(id)||0)*sign;valueDeltaMap.set(id,kind==='edit'?nextValue-oldValue:-oldValue-(kind==='void'?(cascadeValues.get(id)||0):0));}
+        const ledgerRequest=s.stockMovements.getAll(),layersRequest=s.inventoryCostLayers.getAll();
+        let ledgerRows,layers,pendingReads=2;
+        const afterLayerReads=()=>{
+        if(--pendingReads!==0)return;
+        const ledgerStocks=new Map();
+        for(const id of ids){
+         const p=found.get(id);let balance;
+         try{balance=balanceForProduct(ledgerRows,id);}catch(_){tx.abort();return;}
+         if(!p||!Number.isFinite(balance)){tx.abort();return;}
+         ledgerStocks.set(id,balance);p.stock=balance;
+        }
+        let layerResult;
+        try{
+         layerResult=applyInvoiceLifecycleCostLayers({kind,oldInvoice:old,replacement,cascadeReturns,allInvoices:all,layers,operationId});
+         if(kind==='edit'&&layerResult.replacementItems){
+          replacement={...replacement,items:layerResult.replacementItems};
+          if(old.type==='saleReturn'){
+           const exactProfit=replacement.items.reduce((sum,line)=>{
+            const qty=Number(line.qty||0),cost=line.costTotal!=null?Number(line.costTotal):qty*Number(line.costPrice||0);
+            return sum+Number(line.price||0)*qty-cost;
+           },0)-Number(replacement.discountAmount||0);
+           replacement={...replacement,profitAmount:exactProfit};
+          }
+         }
+        }catch(_){tx.abort();return;}
         for(const [id,delta] of deltaMap){
          const p=found.get(id);
          if(!p||!Number.isFinite(Number(p.stock||0))||Number(p.stock||0)+delta<0){tx.abort();return;}
@@ -160,7 +187,7 @@
          output={invoiceId,duplicate:false};
          for(const [id,delta] of deltaMap){
           if(!delta)continue;
-          const p=found.get(id);p.inventoryValue=getInventoryValue(p);p.averageCost=getAverageCost(p);p.stock=Number(p.stock||0)+delta;applyValueDelta(p,valueDeltaMap.get(id)||0);s.products.put(p);
+          const p=found.get(id);p.stock=ledgerStocks.get(id)+delta;applyProductCostFields(p,layers,p.stock);s.products.put(p);
           s.stockMovements.add({productId:id,delta,movementType:kind==='edit'?'invoice-edit':'invoice-void',source:'invoice',sourceId:String(invoiceId),operationId,createdAt:new Date().toISOString(),note:kind==='edit'?'Invoice edited; stock delta':'Invoice voided; compensating stock movement'});
          }
          if(kind==='void'&&['purchase','sale'].includes(old.type)){
@@ -207,7 +234,7 @@
            const newDocs=[];
            for(let n=0;n<paymentPlan.entries.length;n++){
             const entry=paymentPlan.entries[n];
-            const doc={invoiceId,invoiceType:old.type,direction:old.type==='purchase'?'pay':'receive',partyId:invoiceData.partyId||null,partyName:invoiceData.partyName||'',amount:Number(entry.amount),balance:Math.max(0,Number(invoiceData.total||0)-effectivePaid),method:entry.method,info:entry.info||'',checkNum:entry.checkNum||'',checkDue:entry.dueDateText||'',issueDate:entry.issueDateText||'',date:Number(entry.date||invoiceData.date||Date.now()),jalaliDate:entry.jalaliDate||'',note:entry.note||paymentPlan.note||'تغییر روش پرداخت از ویرایش فاکتور',pendingSettlement:old.type==='sale'&&entry.method==='check',voided:false,createdByOperationId:operationId};
+            const doc={invoiceId,invoiceType:old.type,direction:old.type==='purchase'?'pay':'receive',partyId:invoiceData.partyId||null,partyName:invoiceData.partyName||'',amount:Number(entry.amount),balance:Math.max(0,Number(invoiceData.total||0)-effectivePaid),method:entry.method,info:entry.info||'',checkNum:entry.checkNum||'',checkDue:entry.dueDateText||'',issueDate:entry.issueDateText||'',date:Number(entry.date||invoiceData.date||Date.now()),jalaliDate:entry.jalaliDate||'',note:entry.note||paymentPlan.note||'تغییر روش پرداخت از ویرایش فاکتور',pendingSettlement:old.type==='sale'&&effectivePaid<Number(invoiceData.total||0)-0.0001,voided:false,createdByOperationId:operationId};
             if(entry.method==='check'){
              const check={amount:doc.amount,partyId:doc.partyId,partyName:doc.partyName,number:String(entry.checkNum||''),issueDate:String(entry.issueDateText||''),dueDate:String(entry.dueDateText||''),date:doc.date,note:doc.note,status:'pending',statusDate:'',direction:doc.direction,invoiceId,invoiceType:old.type};
              const checkAdd=s.checks.add(check);
@@ -219,8 +246,12 @@
           }
          }
          s.operationReceipts.add({operationId,operationType:kind==='edit'?'invoice-edit':'invoice-void',invoiceId,createdAt:new Date().toISOString()});
+         for(const layer of layers)s.inventoryCostLayers.put(layer);
          enqueue(s.syncQueue,{operationId,entityType:'invoice',entityId:invoiceId,operationType:kind==='edit'?'invoice-edit':'invoice-void',baseRevision,localRevision,payload:{...updated}});
         };
+        };
+        ledgerRequest.onsuccess=()=>{ledgerRows=ledgerRequest.result||[];afterLayerReads();};
+        layersRequest.onsuccess=()=>{layers=layersRequest.result||[];afterLayerReads();};
        };
        if(!ids.size){commit();return;}
        for(const id of ids){const get=s.products.get(id);get.onsuccess=()=>{if(get.result)found.set(id,get.result);if(--remaining===0)commit();};}

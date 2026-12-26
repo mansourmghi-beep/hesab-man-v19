@@ -7,11 +7,12 @@ const { commitProductV21 } = require('../src/core/product-commit-v21.js');
 
 function openDb(name) {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(name, 6);
+    const request = indexedDB.open(name, 7);
     request.onupgradeneeded = () => {
       request.result.createObjectStore('products', { keyPath: 'id', autoIncrement: true });
       request.result.createObjectStore('invoices', { keyPath: 'id', autoIncrement: true });
       request.result.createObjectStore('stockMovements', { keyPath: 'id', autoIncrement: true });
+      request.result.createObjectStore('inventoryCostLayers', { keyPath: 'id' });
       request.result.createObjectStore('operationReceipts', { keyPath: 'operationId' });
       const queue = request.result.createObjectStore('syncQueue', { keyPath: 'id', autoIncrement: true });
       queue.createIndex('byOperationId', 'operationId', { unique: true });
@@ -145,4 +146,34 @@ test('unused zero-stock product can be deleted with a sync tombstone',async()=>{
  const db=await openDb('v21-product-delete-clean');await seed(db,'products',{id:1,name:'A',stock:0,syncRevision:3});
  const api=require('../src/core/product-commit-v21.js');await api.deleteProductV21(db,1,'delete-clean-op');
  assert.equal((await getAll(db,'products')).length,0);const q=await getAll(db,'syncQueue');assert.equal(q.length,1);assert.equal(q[0].operationType,'product-delete');assert.equal(q[0].baseRevision,3);db.close();
+});
+
+test('manual stock adjustment uses the ledger balance rather than a stale product cache',async()=>{
+ const db=await openDb('v21-product-ledger-adjust');
+ const created=await commitProductV21(db,{name:'Ledger item',stock:10,buyPrice:5},null,'ledger-product-create');
+ await seed(db,'products',{id:created.productId,name:'Ledger item',stock:999,buyPrice:5});
+ await commitProductV21(db,{name:'Ledger item',stock:8,buyPrice:5},created.productId,'ledger-product-adjust');
+ const product=(await getAll(db,'products'))[0],movements=await getAll(db,'stockMovements');
+ assert.equal(product.stock,8);
+ assert.deepEqual(movements.map(m=>m.delta),[10,-2]);
+ db.close();
+});
+test('zero-stock product with movement history cannot be deleted',async()=>{
+ const db=await openDb('v21-product-delete-ledger-history');
+ await seed(db,'products',{id:1,name:'Adjusted item',stock:0});
+ await seed(db,'stockMovements',{productId:1,delta:2,movementType:'opening'});
+ await seed(db,'stockMovements',{productId:1,delta:-2,movementType:'manual-adjustment'});
+ const api=require('../src/core/product-commit-v21.js');
+ await assert.rejects(api.deleteProductV21(db,1,'delete-ledger-history'));
+ assert.equal((await getAll(db,'products')).length,1);
+ db.close();
+});
+
+test('product creation rejects negative or non-finite purchase and sale prices',async()=>{
+ const db=await openDb('v21-product-invalid-prices');
+ await assert.rejects(commitProductV21(db,{name:'Bad buy',stock:0,buyPrice:-1,salePrice:10},null,'bad-buy-price'));
+ await assert.rejects(commitProductV21(db,{name:'Bad sale',stock:0,buyPrice:10,salePrice:-1},null,'bad-sale-price'));
+ await assert.rejects(commitProductV21(db,{name:'NaN sale',stock:0,buyPrice:10,salePrice:NaN},null,'nan-sale-price'));
+ assert.equal((await getAll(db,'products')).length,0);
+ db.close();
 });

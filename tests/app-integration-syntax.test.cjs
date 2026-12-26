@@ -18,6 +18,8 @@ test('application loads the shared storage modules before its main script', () =
   const html = fs.readFileSync('index.html', 'utf8');
   const atomic = html.indexOf('src/core/atomic-indexeddb.js');
   const migration = html.indexOf('src/core/stock-ledger-migration.js');
+  const stockLedger = html.indexOf('src/core/stock-ledger-v21.js');
+  const costLayers = html.indexOf('src/core/inventory-cost-layers-v21.js');
   const syncMigration = html.indexOf('src/core/sync-outbox-migration.js');
   const syncOutbox = html.indexOf('src/core/sync-outbox-v21.js');
   const purchase = html.indexOf('src/core/purchase-commit-v21.js');
@@ -32,14 +34,14 @@ test('application loads the shared storage modules before its main script', () =
   const recordCommit = html.indexOf('src/core/record-commit-v21.js');
   const partyCommit = html.indexOf('src/core/party-commit-v21.js');
   const inline = html.indexOf('<script>');
-  assert.ok(atomic >= 0 && migration > atomic && syncMigration > migration && syncOutbox > syncMigration && purchase > syncOutbox && product > purchase && sale > product && returns > sale && lifecycle > returns && partyLedger > lifecycle && financialLedger > partyLedger && storeFinancialReport > financialLedger && checkCommit > storeFinancialReport && recordCommit > checkCommit && partyCommit > recordCommit && inline > partyCommit);
+  assert.ok(atomic >= 0 && migration > atomic && stockLedger > migration && costLayers > stockLedger && syncMigration > costLayers && syncOutbox > syncMigration && purchase > syncOutbox && product > purchase && sale > product && returns > sale && lifecycle > returns && partyLedger > lifecycle && financialLedger > partyLedger && storeFinancialReport > financialLedger && checkCommit > storeFinancialReport && recordCommit > checkCommit && partyCommit > recordCommit && inline > partyCommit);
 });
 
-test('v21 app uses the v5 database and the service worker caches its modules', () => {
+test('v21 app uses the v7 database and the service worker caches its modules', () => {
   const html = fs.readFileSync('index.html', 'utf8');
   const sw = fs.readFileSync('sw.js', 'utf8');
-  assert.match(html, /const DB_VERSION = 6;/);
-  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'sync-outbox-migration.js', 'sync-outbox-v21.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js', 'store-financial-report-v21.js', 'check-commit-v21.js', 'record-commit-v21.js', 'party-commit-v21.js']) {
+  assert.match(html, /const DB_VERSION = 7;/);
+  for (const asset of ['atomic-indexeddb.js', 'stock-ledger-migration.js', 'stock-ledger-v21.js', 'inventory-cost-layers-v21.js', 'sync-outbox-migration.js', 'sync-outbox-v21.js', 'purchase-commit-v21.js', 'product-commit-v21.js', 'sale-commit-v21.js', 'return-commit-v21.js', 'invoice-lifecycle-v21.js', 'party-ledger-v21.js', 'financial-ledger-v21.js', 'store-financial-report-v21.js', 'sale-settlement-v21.js', 'check-commit-v21.js', 'record-commit-v21.js', 'party-commit-v21.js']) {
     assert.ok(sw.includes(asset), 'service worker cache is missing ' + asset);
   }
 });
@@ -150,10 +152,26 @@ test('purchase and check-register issue and due dates use a full text keyboard',
 });
 
 
-test('invoice edit exposes active payment methods and audited payment replacement controls',()=>{
- const html=fs.readFileSync('index.html','utf8');
- assert.match(html,/id="ei-pay-method"/);
- for(const method of ['cash','card','card2card','transfer','check','credit','mixed'])assert.match(html,new RegExp('option value="'+method+'"'));
+test('sales do not offer customer checks and mixed payments use real receipts while purchases retain supplier checks',()=>{
+ const html=fs.readFileSync('index.html','utf8'),checkCore=fs.readFileSync('src/core/check-commit-v21.js','utf8');
+ const saleSelect=html.match(/<select id="sale-pay-method"[\s\S]*?<\/select>/)?.[0]||'';
+ const purchaseSelect=html.match(/<select id="purchase-pay-method"[\s\S]*?<\/select>/)?.[0]||'';
+ assert.match(saleSelect,/value="cash"/);assert.match(saleSelect,/value="card"/);assert.match(saleSelect,/value="transfer"/);assert.match(saleSelect,/value="credit"/);
+ assert.doesNotMatch(saleSelect,/value="check"/);
+ assert.match(saleSelect,/value="mixed"/);
+ assert.match(purchaseSelect,/value="check"/);assert.match(purchaseSelect,/value="mixed"/);
+ const optionsStart=html.indexOf("const paymentMethodOptions=inv.type==='sale'");
+ const optionsElse=html.indexOf("\n        : '<option value=\"cash\">",optionsStart);
+ const saleOptions=html.slice(optionsStart,optionsElse);
+ assert.match(saleOptions,/value="mixed"/);assert.doesNotMatch(saleOptions,/value="check"/);
+ assert.match(html,/id="ei-mixed-card"/);assert.match(html,/id="ei-mixed-card2card"/);assert.match(html,/id="ei-mixed-transfer"/);
+ assert.match(html,/برای فروش به مشتری فقط نقدی، کارت، کارت‌به‌کارت، حواله یا نسیه مجاز است/);
+ assert.match(html,/دریافت چک از مشتری در این برنامه پشتیبانی نمی‌شود/);
+ assert.match(html,/دریافت از مشتری فقط با نقدی، کارت، کارت‌به‌کارت یا حواله ثبت می‌شود/);
+ assert.match(html,/const methodOptions=party\.type==='customer'[\s\S]*?value="transfer"[\s\S]*?value="check"/);
+ assert.match(html,/ثبت چک برای مشتری در این برنامه پشتیبانی نمی‌شود/);
+ assert.match(checkCore,/if\(checkId==null&&party\?\.type==='customer'\)/);
+ assert.match(html,/سند چک قدیمی مشتری از این مسیر قابل تبدیل نیست/);
  assert.match(html,/id="ei-payment-change"/);
  assert.match(html,/replacement\.paymentPlan=\{method,entries/);
  assert.match(html,/toggleInvoiceEditPaymentDetails/);
@@ -210,13 +228,14 @@ test('personal payment and check registers are separate and labeled as personal'
  assert.match(html,/x\.scope==='personal'/);
 });
 
-test('sales and profit report exposes daily weekly monthly and yearly periods',()=>{
+test('sales and profit report exposes daily weekly monthly and yearly periods and gates recognition on full settlement',()=>{
  const html=fs.readFileSync('index.html','utf8');
  for(const period of ['day','week','month','year'])assert.match(html,new RegExp('id="profitPeriod-'+period+'"'));
  assert.match(html,/function renderProfitPeriod\(period='day'\)/);
  const totals=html.match(/function periodTotals\(start, end\) \{([\s\S]*?)\n    \}/)?.[1]||'';
- assert.match(totals,/\['sale','saleReturn'\]\.includes\(i\.type\)/);
- assert.doesNotMatch(totals,/saleIsSettled/);
+ assert.match(totals,/saleIsSettled\(i\)/);
+ assert.match(totals,/saleSettlementTimestamp\(i\)/);
+ assert.match(totals,/originalInvoiceId/);
 });
 test('voided invoices are hidden from operational lists but can be shown for audit',()=>{
  const html=fs.readFileSync('index.html','utf8');
@@ -230,54 +249,48 @@ test('stock movement history is independently collapsible and scrollable',()=>{
  assert.match(html,/max-height:240px;overflow-y:auto/);
 });
 
-test('sales performance counts unpaid invoices by invoice date and subtracts returns and voids',()=>{
- const html=fs.readFileSync('index.html','utf8');
- const scripts=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
- const source=scripts.join('\n');
- const profitStart=source.indexOf('function invoiceProfit(inv) {');
- const profitEnd=source.indexOf('\n    function saleIsSettled',profitStart);
- const totalsStart=source.indexOf('function periodTotals(start, end) {');
- const totalsEnd=source.indexOf('\n    let activeReportTab',totalsStart);
- assert.ok(profitStart>=0&&profitEnd>profitStart&&totalsStart>=0&&totalsEnd>totalsStart);
- const context={invoices:[
-  {id:1,type:'sale',date:1000,total:600,paidAmount:0,discountAmount:0,items:[{productId:1,qty:3,price:200,costPrice:100}]},
-  {id:2,type:'saleReturn',originalInvoiceId:1,date:2000,total:200,profitAmount:100,items:[{productId:1,qty:1,price:200,costPrice:100}]},
-  {id:3,type:'sale',date:2000,total:500,voided:true,items:[{productId:1,qty:1,price:500,costPrice:100}]}
- ],products:[]};
- const result=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\n'+source.slice(totalsStart,totalsEnd)+'\nperiodTotals(0,3000)',context);
- assert.equal(result.sales,400);assert.equal(result.profit,200);
- const saleOnly=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\n'+source.slice(totalsStart,totalsEnd)+'\nperiodTotals(0,1500)',context);
- assert.equal(saleOnly.sales,600);assert.equal(saleOnly.profit,300);
- const returnOnly=vm.runInNewContext(source.slice(profitStart,profitEnd)+'\n'+source.slice(totalsStart,totalsEnd)+'\nperiodTotals(1500,3000)',context);
- assert.equal(returnOnly.sales,-200);assert.equal(returnOnly.profit,-100);
+test('sales performance report delegates recognition to actual collected receipt documents',()=>{
+ const html=fs.readFileSync('index.html','utf8'),helper=fs.readFileSync('src/core/sale-settlement-v21.js','utf8');
+ const totals=html.match(/function periodTotals\(start, end\) \{([\s\S]*?)\n    \}/)?.[1]||'';
+ assert.match(totals,/saleIsSettled\(i\)/);
+ assert.match(totals,/saleSettlementTimestamp\(i\)/);
+ assert.match(helper,/actualReceiptAmount/);
+ assert.match(helper,/ACTUAL_METHODS/);
+ assert.match(html,/HesabManSaleSettlementV21\.isSaleSettled/);
+ assert.match(html,/HesabManSaleSettlementV21\.saleSettlementTimestamp/);
+ assert.match(html,/pendingSettlement:amount<remaining-0\.0001/);
 });
-test('pending customer checks are excluded from actual cash receipts until passed',()=>{
+test('actual receipt classification is delegated to the settlement helper',()=>{
  const html=fs.readFileSync('index.html','utf8');
- const scripts=[...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)].map(x=>x[1]).filter(x=>x.trim());
- const source=scripts.join('\n');
- const start=source.indexOf('function isActualReceiptDocument(d){');
- const end=source.indexOf('\n    function renderStoreBalance',start);
- assert.ok(start>=0&&end>start);
- const context={checks:[{id:7,status:'pending'},{id:8,status:'passed'}],invoices:[{id:1,voided:false},{id:2,voided:true}],isLegacyVoidedPurchasePayment:()=>false};
- const result=vm.runInNewContext(source.slice(start,end)+'\n['+
-  'isActualReceiptDocument({invoiceId:1,invoiceType:"sale",method:"cash",amount:10}),'+
-  'isActualReceiptDocument({invoiceId:1,invoiceType:"sale",method:"check",checkId:7,amount:20}),'+
-  'isActualReceiptDocument({invoiceId:1,invoiceType:"sale",method:"check",checkId:8,amount:30}),'+
-  'isActualReceiptDocument({invoiceId:2,invoiceType:"sale",method:"cash",amount:40})'+
-  ']',context);
- assert.deepEqual(Array.from(result),[true,false,true,false]);
+ assert.match(html,/function isActualReceiptDocument\(d\)\s*\{\s*return window\.HesabManSaleSettlementV21\.isActualReceiptDocument/);
 });
 
-test('moving average inventory valuation is wired into stock commits without changing payment ledger modules',()=>{
- const purchase=fs.readFileSync('src/core/purchase-commit-v21.js','utf8'),sale=fs.readFileSync('src/core/sale-commit-v21.js','utf8'),ret=fs.readFileSync('src/core/return-commit-v21.js','utf8'),life=fs.readFileSync('src/core/invoice-lifecycle-v21.js','utf8'),html=fs.readFileSync('index.html','utf8');
- assert.match(purchase,/applyValueDelta\(product,groupedCost/);assert.match(sale,/costPrice:getAverageCost/);assert.match(ret,/returnCosts\.get/);assert.match(life,/valueDeltaMap/);assert.match(html,/p\.averageCost\s*\?\?/);assert.match(html,/میانگین موزون متحرک بهای خرید/);
+test('customer sale checkout offers mixed real receipts but no customer checks',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sale=fs.readFileSync('src/core/sale-commit-v21.js','utf8');
+ const start=html.indexOf('function openSaleCheckout()'),end=html.indexOf('// ========== Purchase Cart ==========',start);
+ const checkout=html.slice(start,end);
+ assert.match(checkout,/option value="mixed">ترکیبی/);
+ assert.match(checkout,/sale-mixed-cash/);assert.match(checkout,/sale-mixed-card/);
+ assert.match(checkout,/sale-mixed-card2card/);assert.match(checkout,/sale-mixed-transfer/);
+ assert.doesNotMatch(checkout,/<option value="check">/);
+ assert.match(sale,/Customer sales accept positive cash, card, card-to-card, or transfer receipts only/);
 });
-test('moving average combines old and new purchases and keeps historical sale cost stable',()=>{
- const c=require('../src/core/inventory-cost-v21.js'),p={stock:15,buyPrice:1500000};p.inventoryValue=c.getInventoryValue(p);p.stock+=50;c.applyValueDelta(p,50*1800000);
- assert.equal(p.stock,65);assert.equal(p.inventoryValue,112500000);assert.ok(Math.abs(p.averageCost-112500000/65)<1e-6);
- const soldCost=p.averageCost;p.stock--;c.applyValueDelta(p,-soldCost);assert.ok(Math.abs(p.inventoryValue-(112500000-soldCost))<1e-6);
- p.stock++;c.applyValueDelta(p,soldCost);assert.equal(p.inventoryValue,112500000);
+
+test('actual purchase-cost layers drive purchases, sales, returns, edits, and voids',()=>{
+ const purchase=fs.readFileSync('src/core/purchase-commit-v21.js','utf8'),sale=fs.readFileSync('src/core/sale-commit-v21.js','utf8'),ret=fs.readFileSync('src/core/return-commit-v21.js','utf8'),life=fs.readFileSync('src/core/invoice-lifecycle-v21.js','utf8'),product=fs.readFileSync('src/core/product-commit-v21.js','utf8'),html=fs.readFileSync('index.html','utf8');
+ assert.match(purchase,/addIncomingStock/);assert.match(purchase,/costLayerId/);
+ assert.match(sale,/allocateCheapest/);assert.match(sale,/costAllocations/);
+ assert.match(ret,/buildSaleReturnAllocations/);assert.match(ret,/buildPurchaseReturnAllocations/);
+ assert.match(life,/applyInvoiceLifecycleCostLayers/);
+ assert.match(product,/addIncomingStock/);
+ assert.match(html,/ارزان‌ترین بهای خرید مصرف می‌شود/);
+ assert.match(html,/it\.costTotal!=null/);
+ const profitStart=html.indexOf('function invoiceProfit('),profitEnd=html.indexOf('function saleIsSettled(',profitStart);
+ assert.match(html.slice(profitStart,profitEnd),/it\.costTotal/);
+ assert.match(html,/بهای واقعی/);
+ assert.doesNotMatch(html,/میانگین موزون متحرک بهای خرید/);
 });
+
 
 
 test('offline camera barcode engine is bundled locally and cached for offline use',()=>{
@@ -286,7 +299,7 @@ test('offline camera barcode engine is bundled locally and cached for offline us
  const engine=html.indexOf('vendor/html5-qrcode-2.3.9.min.js');
  const main=html.indexOf('<script>');
  assert.ok(engine>=0&&engine<main,'scanner engine must load before the application script');
- assert.match(sw,/hesab-man-v52/);
+ assert.match(sw,/hesab-man-v56/);
  assert.ok(sw.includes('./vendor/html5-qrcode-2.3.9.min.js'));
  assert.ok(html.includes("new Html5Qrcode('barcode-scan-reader'"));
  assert.match(html,/formatsToSupport:formats/);
@@ -306,6 +319,21 @@ test('offline product labels generate stable internal Code 128 and QR identifier
  assert.match(html,/const internalCode = String\(document\.getElementById\('p-internal-code'\)/);
  assert.match(html,/p\.internalCode/);
  assert.match(html,/Html5QrcodeSupportedFormats\.QR_CODE/);
- assert.match(sw,/hesab-man-v52/);
+ assert.match(sw,/hesab-man-v56/);
  assert.ok(sw.includes('./vendor/JsBarcode.all.min.js')&&sw.includes('./vendor/qrcode.min.js'));
+});
+
+test('stock ledger is loaded as the source of truth at startup and cached offline',()=>{
+ const html=fs.readFileSync('index.html','utf8'),sw=fs.readFileSync('sw.js','utf8');
+ assert.match(html,/src\/core\/stock-ledger-v21\.js/);
+ assert.match(html,/ensureLedgerAuthority\(db\)/);
+ assert.match(html,/applyLedgerBalances\(products, stockMovements\)/);
+ assert.match(html,/ensureCostLayers\(db\)/);
+ assert.match(html,/restoreBackupAtomic\(db, data\);\s*await window\.HesabManStockLedgerV21\.ensureLedgerAuthority\(db\);\s*await window\.HesabManInventoryCostLayersV21\.ensureCostLayers\(db\)/);
+ assert.match(html,/restoreBackupAtomic\(db, data\);\s*await window\.HesabManStockLedgerV21\.ensureLedgerAuthority\(db\)/);
+ assert.match(sw,/hesab-man-v56/);
+ assert.match(sw,/stock-ledger-v21\.js/);
+ assert.match(sw,/inventory-cost-layers-v21\.js/);
+ assert.match(sw,/sale-settlement-v21\.js/);
+ assert.match(sw,/k\.startsWith\('hesab-man-'\)/);
 });

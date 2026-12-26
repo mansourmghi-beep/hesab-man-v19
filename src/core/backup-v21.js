@@ -8,7 +8,7 @@
   const STORE_NAMES = [
     'products', 'parties', 'invoices', 'checks', 'staffNotes',
     'paymentDocuments', 'staffPersonalExpenses', 'storeExpenses',
-    'stockMovements', 'operationReceipts', 'syncQueue'
+    'stockMovements', 'inventoryCostLayers', 'operationReceipts', 'syncQueue'
   ];
   const LEGACY_ARRAY_STORES = [
     'products', 'parties', 'invoices', 'checks', 'staffNotes',
@@ -37,6 +37,7 @@
       const stores = {};
       for (const name of STORE_NAMES) {
         if (name === 'syncQueue' && input.stores[name] === undefined && input.schemaVersion === 2) { stores[name] = []; continue; }
+        if (name === 'inventoryCostLayers' && input.stores[name] === undefined) { stores[name] = []; continue; }
         if (!Array.isArray(input.stores[name])) throw new TypeError('Missing or invalid store: ' + name);
         stores[name] = input.stores[name];
       }
@@ -51,6 +52,7 @@
         if (!Array.isArray(stores[name])) throw new TypeError('Invalid legacy store: ' + name);
       }
       stores.stockMovements = [];
+      stores.inventoryCostLayers = [];
       stores.operationReceipts = [];
       stores.syncQueue = [];
       // A v1 backup did not contain the stock ledger. Preserve the only
@@ -102,7 +104,7 @@
     return {
       app: 'HesabMan',
       schemaVersion: 3,
-      databaseVersion: 6,
+      databaseVersion: 7,
       exportedAt: new Date().toISOString(),
       stores
     };
