@@ -13,11 +13,9 @@
   if(!isReceipt)return false;
   const invoiceId=document.invoiceId??document.sourceInvoiceId;
   if(invoiceId!=null&&(invoices||[]).some(i=>Number(i.id)===Number(invoiceId)&&i.voided))return false;
-  if(document.method==='check'||document.checkId!=null){
-   const linked=(checks||[]).find(c=>Number(c.id)===Number(document.checkId)||(c.paymentDocumentId!=null&&Number(c.paymentDocumentId)===Number(document.id)));
-   const status=linked?.status||document.checkStatus||document.status;
-   return status==='paid'||status==='passed';
-  }
+  // This store does not accept customer checks. Legacy check documents remain
+  // visible in history, but can never settle a sale or count as a receipt.
+  if(document.method==='check'||document.checkId!=null)return false;
   return ACTUAL_METHODS.has(String(document.method||''));
  }
  function actualReceiptAmount(invoice,paymentDocuments=[],checks=[],invoices=[],isLegacyVoidedPurchasePayment){
