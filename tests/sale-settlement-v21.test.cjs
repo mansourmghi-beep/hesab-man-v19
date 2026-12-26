@@ -14,14 +14,16 @@ test('cash and card split payments settle the invoice only when their actual sum
  assert.equal(S.isSaleSettled(invoice,docs),true);
  assert.equal(S.saleSettlementTimestamp(invoice,docs),20);
 });
-test('a pending or returned check is not an actual receipt; a passed check is',()=>{
+test('customer checks never count as actual receipts, even if a legacy check is marked passed',()=>{
  const doc={id:2,invoiceId:5,invoiceType:'sale',method:'check',checkId:7,amount:1000,date:30};
  const pending=[{id:7,status:'pending',paymentDocumentId:2}];
  const passed=[{id:7,status:'passed',paymentDocumentId:2}];
  const returned=[{id:7,status:'returned',paymentDocumentId:2}];
- assert.equal(S.isSaleSettled(invoice,[doc],pending),false);
- assert.equal(S.isSaleSettled(invoice,[doc],returned),false);
- assert.equal(S.isSaleSettled(invoice,[doc],passed),true);
+ for(const checks of [pending,passed,returned]){
+  assert.equal(S.isSaleSettled(invoice,[doc],checks),false);
+  assert.equal(S.actualReceiptAmount(invoice,[doc],checks),0);
+ }
+ assert.equal(S.isActualReceiptDocument({kind:'partyPayment',direction:'receive',invoiceType:'sale',method:'check',amount:1000},passed),false);
 });
 test('partial mixed receipt stays outside the report until the remaining balance is collected',()=>{
  const docs=[{id:1,invoiceId:5,invoiceType:'sale',method:'cash',amount:300,date:10},{id:2,invoiceId:5,invoiceType:'sale',method:'transfer',amount:500,date:15}];
