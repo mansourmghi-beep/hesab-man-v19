@@ -449,6 +449,19 @@
       .toast { bottom: 28px; font-size: .98rem; }
     }
 
+  
+    /* Version 22 phase 1: compact navigation; all business logic remains from 21.8. */
+    .nav-v22 { display:block; overflow:visible; padding:10px 12px; }
+    .nav-v22 .nav-primary { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
+    .nav-v22 .nav-primary button { min-width:0; padding:10px 8px; }
+    .nav-v22 .nav-groups { display:flex; gap:8px; margin-top:8px; }
+    .nav-v22 .nav-group { flex:1; min-width:0; position:relative; }
+    .nav-v22 .nav-group summary { list-style:none; cursor:pointer; text-align:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; color:var(--text); background:#f8fffe; font-size:.88rem; font-weight:600; }
+    .nav-v22 .nav-group summary::-webkit-details-marker { display:none; }
+    .nav-v22 .nav-group[open] summary { border-color:var(--primary); background:#e6fffb; }
+    .nav-v22 .nav-group-items { display:flex; flex-wrap:wrap; gap:7px; padding:9px 2px 2px; }
+    .nav-v22 .nav-group-items button { flex:1 1 28%; min-width:82px; padding:9px 8px; white-space:normal; }
+    @media (min-width:900px) { .nav-v22 { max-width:900px; margin:0 auto; } .nav-v22 .nav-primary { max-width:520px; margin:0 auto; } }
   </style>
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=5" />
 </head>
@@ -482,21 +495,31 @@
     </div>
   </div>
 
-  <div class="nav" id="mainNav">
-    <button class="active" data-page="dashboard">خانه</button>
-    <button data-page="products">کالاها</button>
-    <button data-page="sale">فروش</button>
-    <button data-page="purchase">خرید</button>
-    <button data-page="parties">طرف‌حساب</button>
-    <button data-page="checks">چک‌ها</button>
-    <button data-page="payments">اسناد پرداختی</button>
-    <button data-page="staff">فروشنده‌ها</button>
-    <button data-page="invoices">فاکتورها</button>
-    <button data-page="reports">گزارش</button>
-    <button data-page="backup">بک‌آپ</button>
-    <button data-page="settings">تنظیمات</button>
-    <button data-page="about">درباره برنامه</button>
-  </div>
+  <nav class="nav nav-v22" id="mainNav" aria-label="منوی اصلی">
+    <div class="nav-primary">
+      <button class="active" data-page="dashboard">خانه</button>
+    </div>
+    <div class="nav-groups">
+      <details class="nav-group">
+        <summary>تعاریف</summary>
+        <div class="nav-group-items">
+          <button data-page="products">کالاها</button>
+          <button data-page="parties">طرف‌حساب</button>
+          <button data-page="staff">فروشنده‌ها</button>
+        </div>
+      </details>
+      <details class="nav-group">
+        <summary>سایر عملیات</summary>
+        <div class="nav-group-items">
+          <button data-page="checks">چک‌ها</button>
+          <button data-page="payments">اسناد پرداختی</button>
+          <button data-page="reports">گزارش</button>
+          <button data-page="backup">بک‌آپ</button>
+          <button data-page="about">درباره برنامه</button>
+        </div>
+      </details>
+    </div>
+  </nav>
 
   <!-- Dashboard -->
   <div class="page active" id="page-dashboard">
@@ -766,7 +789,7 @@
         <img src="icon-192.png?v=6" alt="لوگوی گالری پرشین" style="width:64px;height:64px;border-radius:14px;background:#000;object-fit:cover">
         <div><div style="font-weight:700;font-size:1.05rem">حسابداری گالری پرشین</div><div class="text-muted">مدیریت فروشگاه پوشاک زنانه</div></div>
       </div>
-      <div class="list-item"><span>آخرین نسخه</span><strong id="appVersionLabel">نسخه ۲۱</strong></div>
+      <div class="list-item"><span>آخرین نسخه</span><strong id="appVersionLabel">نسخه ۲۲</strong></div>
       <p class="text-muted" style="margin-top:12px">در هر به‌روزرسانی برنامه، شماره نسخه در همین بخش تغییر می‌کند.</p>
     </div>
   </div>
@@ -1166,6 +1189,7 @@
       if(name!=='purchase'&&purchasePageUnlocked)lockPurchasePage();
       if(name!=='invoices'&&purchaseReportsUnlocked)lockPurchaseReports();
       if(name==='purchase'&&(privacyAuthorized||!purchasePinEnabled)){purchasePageUnlocked=true;purchasePricesVisible=!purchasePinEnabled||privacyAuthorized;syncPurchasePrivacyUI();}
+      document.querySelectorAll('.nav-group[open]').forEach(group => group.removeAttribute('open'));
       document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
       document.getElementById('page-' + name).classList.add('active');
       document.querySelectorAll('.nav button').forEach(b => {
