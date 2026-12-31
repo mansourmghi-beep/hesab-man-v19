@@ -475,6 +475,22 @@
     .nav-v22 .nav-tab.direct { text-decoration:none; }
     .nav-icon { color:#1b579b; display:inline-grid; place-items:center; width:27px; height:27px; line-height:1; }
     .nav-icon svg { width:25px; height:25px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    /* Multicolor main navigation icons: retain the approved 25px geometry and spacing. */
+    .nav-icon.definitions svg path:first-child { fill:#f6d58a; stroke:#a96b19; }
+    .nav-icon.definitions svg path:last-child { stroke:#a96b19; }
+    .nav-icon.products svg path:first-child { fill:#dceaff; stroke:#356aa8; }
+    .nav-icon.products svg path:not(:first-child) { stroke:#356aa8; }
+    .nav-icon.invoices svg path:first-child { fill:#e8f0ff; stroke:#3c69a3; }
+    .nav-icon.invoices svg path:not(:first-child) { stroke:#3c69a3; }
+    .nav-icon.finance svg rect { fill:#d8f2e2; stroke:#23845a; }
+    .nav-icon.finance svg path { stroke:#23845a; }
+    .nav-icon.reports svg path:first-child { stroke:#71839a; }
+    .nav-icon.reports svg path:last-child { stroke:#2784c7; }
+    .nav-icon.more svg circle { fill:#6d829e; stroke:#6d829e; }
+    .nav-home .home-icon { display:block; width:25px; height:25px; overflow:visible; fill:none; stroke:#285f9f; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+    .nav-home .home-roof { stroke:#285f9f; stroke-width:2.1; }
+    .nav-home .home-body { fill:#e2edfc; stroke:#285f9f; }
+    .nav-home .home-door { fill:#f3c96d; stroke:#a96b19; }
     .nav-caret { position:absolute; left:5px; top:3px; color:#8292a8; font-size:.7rem; }
     .nav-tab.menu-open > .nav-tab-main,.nav-tab.current > .nav-tab-main,.nav-tab.current.direct { color:#fff; background:#2465b3; box-shadow:0 2px 7px rgba(23,75,139,.18); }
     .nav-tab.menu-open .nav-icon,.nav-tab.current .nav-icon { color:#fff; }
@@ -558,18 +574,18 @@
   </div>
 
   <nav class="nav nav-v22" id="mainNav" aria-label="منوی اصلی">
-    <button class="nav-home" data-page="dashboard" aria-label="صفحه خانه" title="خانه">⌂</button>
+    <button class="nav-home" data-page="dashboard" aria-label="صفحه خانه" title="خانه"><svg class="home-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="home-roof" d="m3 10 9-7 9 7"/><path class="home-body" d="M5.5 9.5V20h13V9.5"/><path class="home-door" d="M10 20v-6h4v6"/></svg></button>
     <div class="nav-tabs">
       <div class="nav-tab has-menu">
-        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M3.5 9h17"/></svg></span><span>تعاریف</span><span class="nav-caret">⌄</span></button>
+        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon definitions"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/><path d="M3.5 9h17"/></svg></span><span>تعاریف</span><span class="nav-caret">⌄</span></button>
         <div class="nav-dropdown">
           <button data-page="parties"><span class="sub-icon party"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.7M18 15a3.5 3.5 0 0 1 2 3.2V20"/></svg></span>طرف‌حساب</button>
           <button data-page="staff"><span class="sub-icon staff"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M3 20v-1.5A3.5 3.5 0 0 1 6.5 15h5A3.5 3.5 0 0 1 15 18.5V20M15 8l2 2 4-4"/></svg></span>فروشنده‌ها</button>
         </div>
       </div>
-      <button class="nav-tab direct" data-page="products"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 8 4.2v9.6L12 21l-8-4.2V7.2z"/><path d="m4.2 7.3 7.8 4.2 7.8-4.2M12 11.5V21M8 5.1l8 4.3"/></svg></span><span>کالاها</span></button>
+      <button class="nav-tab direct" data-page="products"><span class="nav-icon products"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 8 4.2v9.6L12 21l-8-4.2V7.2z"/><path d="m4.2 7.3 7.8 4.2 7.8-4.2M12 11.5V21M8 5.1l8 4.3"/></svg></span><span>کالاها</span></button>
       <div class="nav-tab has-menu">
-        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.5h8l4 4V20H6z"/><path d="M14 3.5V8h4M9 12h6M9 15.5h6"/></svg></span><span>فاکتور</span><span class="nav-caret">⌄</span></button>
+        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon invoices"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.5h8l4 4V20H6z"/><path d="M14 3.5V8h4M9 12h6M9 15.5h6"/></svg></span><span>فاکتور</span><span class="nav-caret">⌄</span></button>
         <div class="nav-dropdown">
           <button data-page="invoices" data-invoice-type="purchase"><span class="sub-icon purchase"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 2-1.6L21 8H6"/><path d="M13 6h6M16 3v6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span>خرید</button>
           <button data-page="invoices" data-invoice-type="sale"><span class="sub-icon sale"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h2l2.2 11.2a2 2 0 0 0 2 1.6h8.5a2 2 0 0 0 2-1.6L21 8H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span>فروش</button>
@@ -578,15 +594,15 @@
         </div>
       </div>
       <div class="nav-tab has-menu">
-        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="15" rx="2.5"/><path d="M3 8h15a2 2 0 0 1 2 2v1h-5a2.5 2.5 0 0 0 0 5h5M16 13.5h.01"/></svg></span><span>امور مالی</span><span class="nav-caret">⌄</span></button>
+        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon finance"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="15" rx="2.5"/><path d="M3 8h15a2 2 0 0 1 2 2v1h-5a2.5 2.5 0 0 0 0 5h5M16 13.5h.01"/></svg></span><span>امور مالی</span><span class="nav-caret">⌄</span></button>
         <div class="nav-dropdown">
           <button data-page="checks"><span class="sub-icon checks"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></svg></span>چک‌ها</button>
           <button data-page="payments"><span class="sub-icon payments"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3.5h12v17l-2.5-1.7-3.5 1.7-3.5-1.7L6 20.5z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>اسناد پرداختی</button>
         </div>
       </div>
-      <button class="nav-tab direct" data-page="reports"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 6-7"/><path d="M16 6h4v4"/></svg></span><span>گزارش</span></button>
+      <button class="nav-tab direct" data-page="reports"><span class="nav-icon reports"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 6-7"/><path d="M16 6h4v4"/></svg></span><span>گزارش</span></button>
       <div class="nav-tab has-menu">
-        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></span><span>سایر</span><span class="nav-caret">⌄</span></button>
+        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon more"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg></span><span>سایر</span><span class="nav-caret">⌄</span></button>
         <div class="nav-dropdown">
           <button data-page="backup"><span class="sub-icon backup"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 16V4m-4 4 4-4 4 4"/><path d="M5 14v5h14v-5"/></svg></span>پشتیبان‌گیری</button>
           <button data-page="settings"><span class="sub-icon settings"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg></span>تنظیمات</button>
