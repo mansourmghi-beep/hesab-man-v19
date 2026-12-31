@@ -1305,7 +1305,8 @@
       const main=e.target.closest('.nav-tab-main');
       if(main){
         const tab=main.closest('.nav-tab');
-        // Clear the previously selected tab as soon as another top-level menu is opened.
+        // Clear the previously selected page button and tab when a top-level menu is opened.
+        document.querySelectorAll('#mainNav button.active').forEach(x=>x.classList.remove('active'));
         document.querySelectorAll('#mainNav .nav-tab.current').forEach(x=>x.classList.remove('current'));
         const opening=!tab.classList.contains('menu-open');
         document.querySelectorAll('#mainNav .nav-tab.menu-open').forEach(x=>{x.classList.remove('menu-open');x.querySelector('.nav-tab-main')?.setAttribute('aria-expanded','false');});
