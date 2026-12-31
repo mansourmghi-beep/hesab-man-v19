@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="theme-color" content="#0f766e" />
+  <meta name="theme-color" content="#174b8b" />
   <title>حسابداری گالری پرشین</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=5" />
@@ -462,6 +462,64 @@
     .nav-v22 .nav-group-items { display:flex; flex-wrap:wrap; gap:7px; padding:9px 2px 2px; }
     .nav-v22 .nav-group-items button { flex:1 1 28%; min-width:82px; padding:9px 8px; white-space:normal; }
     @media (min-width:900px) { .nav-v22 { max-width:900px; margin:0 auto; } .nav-v22 .nav-primary { max-width:520px; margin:0 auto; } }
+ 
+    /* Version 22 visual refresh: reference-inspired palette and compact navigation. */
+    :root { --primary:#174b8b; --primary-dark:#123d73; --bg:#f4f7fc; --text:#172b46; --border:#dce5f2; --shadow:0 3px 14px rgba(24,55,95,.07); }
+    body { background:#f4f7fc; color:#172b46; }
+    .header { background:linear-gradient(125deg,#123f7c,#1d579b); }
+    .nav-v22 { display:flex; align-items:stretch; gap:8px; padding:7px 9px; overflow:visible; background:#fff; border-bottom:1px solid #dce5f2; }
+    .nav-v22 .nav-home { flex:0 0 38px; min-width:38px; padding:6px; border:0; border-radius:9px; background:#f0f5fc; color:#174b8b; font-size:1.25rem; }
+    .nav-tabs { display:flex; flex:1; min-width:0; justify-content:space-between; gap:3px; }
+    .nav-tab { position:relative; flex:1 1 0; min-width:0; }
+    .nav-v22 .nav-tab-main,.nav-v22 .nav-tab.direct { width:100%; height:100%; min-width:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding:5px 2px; border:0; border-radius:9px; background:transparent; color:#33465f; font-size:.76rem; font-weight:700; white-space:nowrap; }
+    .nav-v22 .nav-tab.direct { text-decoration:none; }
+    .nav-icon { color:#1b579b; font-size:1.08rem; line-height:1.15; font-weight:800; }
+    .nav-caret { position:absolute; left:5px; top:3px; color:#8292a8; font-size:.7rem; }
+    .nav-tab.menu-open > .nav-tab-main,.nav-tab.current > .nav-tab-main,.nav-tab.current.direct { color:#fff; background:#2465b3; box-shadow:0 2px 7px rgba(23,75,139,.18); }
+    .nav-tab.menu-open .nav-icon,.nav-tab.current .nav-icon { color:#fff; }
+    .nav-dropdown { display:none; position:absolute; z-index:150; top:calc(100% + 5px); right:0; min-width:180px; padding:7px; border:1px solid #dce5f2; border-radius:12px; background:#fff; box-shadow:0 10px 28px rgba(20,45,80,.16); }
+    .nav-tab.menu-open .nav-dropdown { display:grid; gap:5px; }
+    .nav-v22 .nav-dropdown button { display:flex; align-items:center; gap:9px; width:100%; min-width:0; padding:9px 10px; border:0; border-radius:8px; background:#f7f9fd; color:#263b56; text-align:right; font-size:.84rem; white-space:nowrap; }
+    .nav-v22 .nav-dropdown button:active { background:#e8f0fb; }
+    .sub-icon { display:inline-grid; place-items:center; width:25px; height:25px; flex:0 0 25px; border-radius:7px; font-size:.9rem; font-weight:800; }
+    .sub-icon.party,.sub-icon.payments { color:#245fb0; background:#e6efff; }
+    .sub-icon.staff,.sub-icon.checks { color:#15945b; background:#e3f7eb; }
+    .sub-icon.purchase { color:#7544c7; background:#f0e8ff; }
+    .sub-icon.sale { color:#15945b; background:#e3f7eb; }
+    .sub-icon.return { color:#bd6a22; background:#fff0df; }
+    .sub-icon.backup,.sub-icon.settings,.sub-icon.about { color:#52657e; background:#edf1f6; }
+    .dashboard-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin:0 0 12px; }
+    .action-card { min-height:104px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:12px 8px; border:1.5px solid transparent; border-radius:14px; cursor:pointer; font-family:inherit; }
+    .action-icon { font-size:1.8rem; line-height:1.25; font-weight:800; }
+    .action-title { font-size:.98rem; font-weight:800; color:#172b46; }
+    .action-hint { color:#64748b; font-size:.72rem; }
+    .action-sale { background:#e8f7ed; border-color:#65b985; color:#15945b; }
+    .action-purchase { background:#f0eaff; border-color:#a88add; color:#7544c7; }
+    .action-report { background:#eaf2ff; border-color:#8eb5eb; color:#2164b4; }
+    .action-stock { background:#fff2e7; border-color:#e9b47e; color:#bd762d; }
+    .dashboard-shortcuts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; margin-bottom:12px; }
+    .dashboard-shortcuts button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:42px; padding:8px; border:1px solid #dce5f2; border-radius:10px; background:#fff; color:#33465f; font:inherit; font-size:.84rem; font-weight:700; }
+    .dashboard-shortcuts button span { color:#2164b4; font-size:1.1rem; }
+    .stat-card { border-color:#dce5f2; }
+    @media (max-width:420px) {
+      .nav-v22 { gap:4px; padding:6px 5px; }
+      .nav-v22 .nav-home { flex-basis:30px; min-width:30px; }
+      .nav-tabs { gap:1px; }
+      .nav-v22 .nav-tab-main,.nav-v22 .nav-tab.direct { font-size:.68rem; }
+      .nav-icon { font-size:.98rem; }
+      .nav-caret { left:2px; }
+      .nav-dropdown { min-width:164px; }
+      .action-card { min-height:96px; }
+    }
+    @media (min-width:900px) {
+      .nav-v22 { justify-content:center; padding:9px 28px; }
+      .nav-home { max-width:44px; }
+      .nav-tabs { flex:0 1 760px; }
+      .nav-v22 .nav-tab-main,.nav-v22 .nav-tab.direct { font-size:.9rem; padding:8px 10px; }
+      .nav-dropdown { min-width:205px; }
+      .dashboard-actions { grid-template-columns:repeat(4,minmax(0,1fr)); }
+      .action-card { min-height:126px; }
+    }
   </style>
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=5" />
 </head>
@@ -496,28 +554,41 @@
   </div>
 
   <nav class="nav nav-v22" id="mainNav" aria-label="منوی اصلی">
-    <div class="nav-primary">
-      <button class="active" data-page="dashboard">خانه</button>
-    </div>
-    <div class="nav-groups">
-      <details class="nav-group">
-        <summary>تعاریف</summary>
-        <div class="nav-group-items">
-          <button data-page="products">کالاها</button>
-          <button data-page="parties">طرف‌حساب</button>
-          <button data-page="staff">فروشنده‌ها</button>
+    <button class="nav-home" data-page="dashboard" aria-label="صفحه خانه" title="خانه">⌂</button>
+    <div class="nav-tabs">
+      <div class="nav-tab has-menu">
+        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon">▣</span><span>تعاریف</span><span class="nav-caret">⌄</span></button>
+        <div class="nav-dropdown">
+          <button data-page="parties"><span class="sub-icon party">●</span>طرف‌حساب</button>
+          <button data-page="staff"><span class="sub-icon staff">▤</span>فروشنده‌ها</button>
         </div>
-      </details>
-      <details class="nav-group">
-        <summary>سایر عملیات</summary>
-        <div class="nav-group-items">
-          <button data-page="checks">چک‌ها</button>
-          <button data-page="payments">اسناد پرداختی</button>
-          <button data-page="reports">گزارش</button>
-          <button data-page="backup">بک‌آپ</button>
-          <button data-page="about">درباره برنامه</button>
+      </div>
+      <button class="nav-tab direct" data-page="products"><span class="nav-icon">◇</span><span>کالاها</span></button>
+      <div class="nav-tab has-menu">
+        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon">▤</span><span>فاکتور</span><span class="nav-caret">⌄</span></button>
+        <div class="nav-dropdown">
+          <button data-page="invoices" data-invoice-type="purchase"><span class="sub-icon purchase">▣</span>خرید</button>
+          <button data-page="invoices" data-invoice-type="sale"><span class="sub-icon sale">🛒</span>فروش</button>
+          <button data-page="invoices" data-invoice-type="purchaseReturn"><span class="sub-icon return">↶</span>برگشت از خرید</button>
+          <button data-page="invoices" data-invoice-type="saleReturn"><span class="sub-icon return">↷</span>برگشت از فروش</button>
         </div>
-      </details>
+      </div>
+      <div class="nav-tab has-menu">
+        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon">▰</span><span>امور مالی</span><span class="nav-caret">⌄</span></button>
+        <div class="nav-dropdown">
+          <button data-page="checks"><span class="sub-icon checks">✓</span>چک‌ها</button>
+          <button data-page="payments"><span class="sub-icon payments">▤</span>اسناد پرداختی</button>
+        </div>
+      </div>
+      <button class="nav-tab direct" data-page="reports"><span class="nav-icon">▥</span><span>گزارش</span></button>
+      <div class="nav-tab has-menu">
+        <button class="nav-tab-main" type="button" aria-expanded="false"><span class="nav-icon">•••</span><span>سایر</span><span class="nav-caret">⌄</span></button>
+        <div class="nav-dropdown">
+          <button data-page="backup"><span class="sub-icon backup">⇧</span>پشتیبان‌گیری</button>
+          <button data-page="settings"><span class="sub-icon settings">⚙</span>تنظیمات</button>
+          <button data-page="about"><span class="sub-icon about">ⓘ</span>درباره برنامه</button>
+        </div>
+      </div>
     </div>
   </nav>
 
@@ -541,16 +612,15 @@
         <div class="label">فاکتور خرید امروز</div>
       </div>
     </div>
-    <div class="card">
-      <div class="section-title" style="margin-top:0">دسترسی سریع</div>
-      <div class="flex" style="flex-wrap:wrap">
-        <button class="btn btn-primary flex-1" onclick="showPage('sale')">ثبت فروش</button>
-        <button class="btn btn-outline flex-1" onclick="showPage('purchase')">ثبت خرید</button>
-      </div>
-      <div class="flex mt-2" style="flex-wrap:wrap">
-        <button class="btn btn-outline flex-1 btn-sm" onclick="showPage('products')">مدیریت کالا</button>
-        <button class="btn btn-outline flex-1 btn-sm" onclick="showPage('parties')">طرف‌حساب‌ها</button>
-      </div>
+    <div class="dashboard-actions">
+      <button class="action-card action-sale" onclick="showPage('sale')"><span class="action-icon">🛒</span><span class="action-title">ثبت فروش</span></button>
+      <button class="action-card action-purchase" onclick="showPage('purchase')"><span class="action-icon">🛍</span><span class="action-title">ثبت خرید</span></button>
+      <button class="action-card action-report" onclick="showPage('reports')"><span class="action-icon">▥</span><span class="action-title">گزارش مالی</span><span class="action-hint">مشاهده گزارش‌ها</span></button>
+      <button class="action-card action-stock" onclick="showPage('products')"><span class="action-icon">▦</span><span class="action-title">گردش انبار</span><span class="action-hint">مشاهده موجودی</span></button>
+    </div>
+    <div class="dashboard-shortcuts">
+      <button onclick="showPage('products')"><span>◇</span>مدیریت کالا</button>
+      <button onclick="showPage('parties')"><span>●</span>طرف‌حساب‌ها</button>
     </div>
   </div>
 
@@ -1212,8 +1282,27 @@
     }
 
     document.getElementById('mainNav').addEventListener('click', (e) => {
-      if (e.target.tagName === 'BUTTON') showPage(e.target.dataset.page);
+      const main=e.target.closest('.nav-tab-main');
+      if(main){
+        const tab=main.closest('.nav-tab');
+        const opening=!tab.classList.contains('menu-open');
+        document.querySelectorAll('#mainNav .nav-tab.menu-open').forEach(x=>{x.classList.remove('menu-open');x.querySelector('.nav-tab-main')?.setAttribute('aria-expanded','false');});
+        if(opening){tab.classList.add('menu-open');main.setAttribute('aria-expanded','true');}
+        return;
+      }
+      const action=e.target.closest('button[data-page]');
+      if(!action)return;
+      const page=action.dataset.page;
+      showPage(page);
+      if(action.dataset.invoiceType)setInvoiceTab(action.dataset.invoiceType);
+      document.querySelectorAll('#mainNav .nav-tab').forEach(x=>x.classList.remove('menu-open','current'));
+      document.querySelectorAll('#mainNav .nav-tab-main').forEach(x=>x.setAttribute('aria-expanded','false'));
+      const owner=action.closest('.nav-tab');
+      if(owner)owner.classList.add('current');
+      else document.querySelector('#mainNav .nav-tab.direct[data-page="'+page+'"]')?.classList.add('current');
+      document.querySelector('#mainNav .nav-home')?.classList.toggle('active',page==='dashboard');
     });
+    document.addEventListener('click',e=>{if(!e.target.closest('#mainNav'))document.querySelectorAll('#mainNav .nav-tab.menu-open').forEach(x=>{x.classList.remove('menu-open');x.querySelector('.nav-tab-main')?.setAttribute('aria-expanded','false');});});
 
     // ========== Load Data ==========
     async function loadAll() {
