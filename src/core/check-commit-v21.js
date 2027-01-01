@@ -12,7 +12,7 @@
   if(doc.method!=='check'&&doc.checkId==null)return true;
   const linked=doc.checkId==null?null:checks.find(c=>Number(c.id)===Number(doc.checkId));
   const status=linked?linked.status:doc.checkStatus;
-  if(doc.direction==='pay'||doc.invoiceType==='purchase')return status!=='returned';
+  if(doc.direction==='pay'||doc.invoiceType==='purchase')return !['returned','recalled','voided'].includes(status);
   return status==='paid'||status==='passed';
  }
  function recomputeInvoice(invoice,documents,checks){
