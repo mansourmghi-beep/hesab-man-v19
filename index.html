@@ -581,6 +581,7 @@
         <div class="nav-dropdown">
           <button data-page="parties"><span class="sub-icon party"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.7M18 15a3.5 3.5 0 0 1 2 3.2V20"/></svg></span>طرف‌حساب</button>
           <button data-page="staff"><span class="sub-icon staff"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="9" cy="8" r="3.5"/><path d="M3 20v-1.5A3.5 3.5 0 0 1 6.5 15h5A3.5 3.5 0 0 1 15 18.5V20M15 8l2 2 4-4"/></svg></span>فروشنده‌ها</button>
+          <button data-page="bankAccounts">حساب‌های بانکی و دسته‌چک</button>
         </div>
       </div>
       <button class="nav-tab direct" data-page="products"><span class="nav-icon products"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 8 4.2v9.6L12 21l-8-4.2V7.2z"/><path d="m4.2 7.3 7.8 4.2 7.8-4.2M12 11.5V21M8 5.1l8 4.3"/></svg></span><span>کالاها</span></button>
@@ -691,16 +692,29 @@
     <div id="partiesList"></div>
   </div>
 
-  <!-- Checks -->
+  <!-- Unified issued checks report -->
   <div class="page" id="page-checks">
-    <div class="card"><div class="section-title" style="margin-top:0">چک‌های مربوط به مغازه</div>
-      <button class="btn btn-primary btn-block mb-2" onclick="openCheckModal()">+ ثبت چک مغازه</button>
+    <div class="card">
+      <div class="section-title" style="margin-top:0">چک‌های صادرشده</div>
+      <p class="text-muted text-sm mb-2">تمام چک‌های مغازه و مستقل در یک فهرست؛ مرتب‌شده بر اساس نزدیک‌ترین تاریخ سررسید.</p>
+      <button class="btn btn-primary btn-block mb-2" onclick="openPersonalCheckModal()">+ ثبت چک مستقل / شخصی</button>
+      <input type="text" class="search-box" id="issuedCheckSearch" placeholder="جستجو: شماره چک، بانک، دریافت‌کننده یا شرح..." oninput="renderChecks()">
       <div id="checksList"></div>
     </div>
-    <div class="card"><div class="section-title" style="margin-top:0">چک‌های مستقل / شخصی</div>
-      <p class="text-muted text-sm mb-2">این چک‌ها فقط برای امور شخصی هستند و هیچ اثری بر حساب اشخاص، فاکتورها یا بیلان مغازه ندارند.</p>
-      <button class="btn btn-outline btn-block mb-2" onclick="openPersonalCheckModal()">+ ثبت چک مستقل / شخصی</button>
-      <div id="personalChecksList"></div>
+  </div>
+
+  <!-- Bank accounts and checkbooks -->
+  <div class="page" id="page-bankAccounts">
+    <div class="card">
+      <div class="section-title" style="margin-top:0">حساب‌های بانکی</div>
+      <p class="text-muted text-sm mb-2">همه فیلدها اختیاری‌اند. حداکثر دو حساب فعال می‌توانند جاری و مجاز به صدور چک باشند.</p>
+      <button class="btn btn-primary btn-block mb-2" onclick="openBankAccountModal()">+ افزودن حساب بانکی</button>
+      <div id="bankAccountsList"></div>
+    </div>
+    <div class="card">
+      <div class="section-title" style="margin-top:0">دسته‌چک‌ها</div>
+      <button class="btn btn-outline btn-block mb-2" onclick="openCheckbookModal()">+ تعریف دسته‌چک جدید</button>
+      <div id="checkbooksList"></div>
     </div>
   </div>
 
@@ -1036,7 +1050,7 @@
 
     // ========== Database (IndexedDB) ==========
     const DB_NAME = 'HesabManDB';
-    const DB_VERSION = 7;
+    const DB_VERSION = 8;
     let db;
 
     function openDB() {
@@ -1055,6 +1069,12 @@
           }
           if (!database.objectStoreNames.contains('checks')) {
             database.createObjectStore('checks', { keyPath: 'id', autoIncrement: true });
+          }
+          if (!database.objectStoreNames.contains('bankAccounts')) {
+            database.createObjectStore('bankAccounts', { keyPath: 'id', autoIncrement: true });
+          }
+          if (!database.objectStoreNames.contains('checkbooks')) {
+            database.createObjectStore('checkbooks', { keyPath: 'id', autoIncrement: true });
           }
           if (!database.objectStoreNames.contains('staffNotes')) {
             database.createObjectStore('staffNotes', { keyPath: 'id', autoIncrement: true });
@@ -1126,6 +1146,8 @@
     let parties = [];
     let invoices = [];
     let checks = [];
+    let bankAccounts = [];
+    let checkbooks = [];
     let staffNotes = [];
     let staffPersonalExpenses = [];
     let storeExpenses = [];
@@ -1333,6 +1355,8 @@
       parties = await getAll('parties');
       invoices = await getAll('invoices');
       checks = await getAll('checks');
+      bankAccounts = await getAll('bankAccounts');
+      checkbooks = await getAll('checkbooks');
       staffNotes = await getAll('staffNotes');
       staffPersonalExpenses = await getAll('staffPersonalExpenses');
       storeExpenses = await getAll('storeExpenses');
