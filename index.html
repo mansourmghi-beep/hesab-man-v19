@@ -2067,11 +2067,11 @@
         if (!special) paidInput.value = Math.max(0,purchaseCart.reduce((s,x)=>s+x.qty*x.price,0)-Number(document.getElementById('purchase-discount')?.value||0));
       }
       if (method === 'mixed') {
-        box.innerHTML = `<div class="form-row"><label>مبلغ نقدی</label><input id="purchase-mixed-cash" type="number" min="0" value="0"></div><div class="form-row"><label>مبلغ چک</label><input id="purchase-mixed-check" type="number" min="0" value="0"></div><div class="form-row"><label>شماره چک</label><input id="purchase-check-num"></div><div class="form-row"><label>تاریخ صدور چک (شمسی)</label><input id="purchase-check-issue" type="text" value="${jalaliToday()}"></div><div class="form-row"><label>تاریخ سررسید چک (شمسی)</label><input id="purchase-check-due" type="text"></div><div class="text-muted text-sm">مانده فاکتور به‌صورت بدهی نزد تأمین‌کننده باقی می‌ماند؛ مبلغ اضافه چک، بستانکاری شما خواهد بود.</div>`;
+        box.innerHTML = `<div class="form-row"><label>مبلغ نقدی</label><input id="purchase-mixed-cash" type="number" min="0" value="0"></div><div class="form-row"><label>مبلغ چک</label><input id="purchase-mixed-check" type="number" min="0" value="0"></div><div class="form-row"><label>برگ چک از دسته‌چک</label><select id="purchase-check-leaf"><option value="">انتخاب برگ چک</option>${checkLeafOptions()}</select></div><div class="form-row"><label>شماره چک</label><input id="purchase-check-num" readonly></div><div class="form-row"><label>تاریخ صدور چک (شمسی)</label><input id="purchase-check-issue" type="text" value="${jalaliToday()}"></div><div class="form-row"><label>تاریخ سررسید چک (شمسی)</label><input id="purchase-check-due" type="text"></div><div class="text-muted text-sm">مانده فاکتور به‌صورت بدهی نزد تأمین‌کننده باقی می‌ماند؛ مبلغ اضافه چک، بستانکاری شما خواهد بود.</div>`;
       } else if (method === 'check') {
         box.innerHTML = `
           <div class="form-row"><label>مبلغ چک</label><input id="purchase-check-amount" type="number" min="1" value="${Math.max(0,purchaseCart.reduce((s,x)=>s+x.qty*x.price,0)-Number(document.getElementById('purchase-discount')?.value||0))}" /></div>
-          <div class="form-row"><label>شماره چک</label><input id="purchase-check-num" /></div>
+          <div class="form-row"><label>برگ چک از دسته‌چک</label><select id="purchase-check-leaf"><option value="">انتخاب برگ چک</option>${checkLeafOptions()}</select></div><div class="form-row"><label>شماره چک</label><input id="purchase-check-num" readonly /></div>
           <div class="form-row"><label>تاریخ صدور چک (شمسی)</label><input id="purchase-check-issue" type="text" value="${jalaliToday()}" /></div>
           <div class="form-row"><label>تاریخ سررسید چک (شمسی)</label><input id="purchase-check-due" type="text" /></div>
           <div class="text-muted text-sm">اگر مبلغ چک از فاکتور بیشتر باشد، اضافه آن به‌عنوان بستانکاری شما نزد تأمین‌کننده ثبت می‌شود.</div>
@@ -2083,6 +2083,8 @@
       } else {
         box.innerHTML = '';
       }
+      const leafSelect=document.getElementById('purchase-check-leaf');
+      if(leafSelect)leafSelect.addEventListener('change',()=>{const [bookId,number]=leafSelect.value.split(':');const found=availableCheckLeaves().find(x=>Number(x.book.id)===Number(bookId)&&String(x.leaf.number)===String(number));const num=document.getElementById('purchase-check-num');if(num)num.value=found?.leaf.number||'';});
     }
 
     function changePurchaseQty(idx, delta) {
@@ -2103,19 +2105,20 @@
       const dateStr = parseJalaliDate(document.getElementById('purchase-date')?.value) || null;
       const payMethod = document.getElementById('purchase-pay-method')?.value || 'cash';
       if(!dateStr) return toast('تاریخ شمسی معتبر وارد کنید (مثلاً ۱۴۰۵/۰۸/۲۱)');
+      const selectedCheckValue=document.getElementById('purchase-check-leaf')?.value||'',selectedCheckParts=selectedCheckValue.split(':'),selectedCheck=selectedCheckValue?availableCheckLeaves().find(x=>Number(x.book.id)===Number(selectedCheckParts[0])&&String(x.leaf.number)===String(selectedCheckParts[1])):null;
       if(payMethod==='mixed') {
         const cash=Number(document.getElementById('purchase-mixed-cash')?.value||0);
         const chk=Number(document.getElementById('purchase-mixed-check')?.value||0);
         const issue=document.getElementById('purchase-check-issue')?.value.trim()||'';
         const due=document.getElementById('purchase-check-due')?.value.trim()||'';
         if(!Number.isFinite(cash)||!Number.isFinite(chk)||cash<0||chk<0) return toast('مبالغ نقد و چک باید معتبر و غیرمنفی باشند');
-        if(chk>0&&(!document.getElementById('purchase-check-num')?.value.trim()||!parseJalaliDate(issue)||!parseJalaliDate(due))) return toast('شماره چک، تاریخ صدور و سررسید معتبر را وارد کنید');
+        if(chk>0&&(!document.getElementById('purchase-check-leaf')?.value||!document.getElementById('purchase-check-num')?.value.trim()||!parseJalaliDate(issue)||!parseJalaliDate(due))) return toast('برگ دسته‌چک، تاریخ صدور و سررسید معتبر را انتخاب کنید');
       }
       if(payMethod==='check') {
         const amount=Number(document.getElementById('purchase-check-amount')?.value||0);
         const issue=document.getElementById('purchase-check-issue')?.value.trim()||'';
         const due=document.getElementById('purchase-check-due')?.value.trim()||'';
-        if(!Number.isFinite(amount)||amount<=0||!document.getElementById('purchase-check-num')?.value.trim()||!parseJalaliDate(issue)||!parseJalaliDate(due)) return toast('مبلغ، شماره، تاریخ صدور و سررسید چک را کامل و معتبر وارد کنید');
+        if(!Number.isFinite(amount)||amount<=0||!document.getElementById('purchase-check-leaf')?.value||!document.getElementById('purchase-check-num')?.value.trim()||!parseJalaliDate(issue)||!parseJalaliDate(due)) return toast('مبلغ، برگ دسته‌چک، تاریخ صدور و سررسید چک را کامل و معتبر وارد کنید');
       }
       if(!['credit','mixed','check'].includes(payMethod)) {
         const paid=Number(document.getElementById('purchase-paid-amount')?.value||0);
@@ -2143,10 +2146,10 @@
         const chk = Math.max(0, Number(document.getElementById('purchase-mixed-check')?.value || 0));
         const issueJ=document.getElementById('purchase-check-issue')?.value.trim()||'';
         if (cash > 0) paymentTemplates.push({ amount: cash, method: 'cash', info: inv.payInfo, date: inv.date, jalaliDate: jalaliParts(inv.date), note: inv.note });
-        if (chk > 0) paymentTemplates.push({ amount: chk, method: 'check', info: inv.payInfo, checkNum: document.getElementById('purchase-check-num')?.value || '', checkDue: document.getElementById('purchase-check-due')?.value || '', issueDate:issueJ, date:parseJalaliDate(issueJ)||inv.date, jalaliDate:issueJ, note: inv.note });
+        if (chk > 0) {if(!selectedCheck)return toast('برگ دسته‌چک معتبر انتخاب کنید');paymentTemplates.push({ amount: chk, method: 'check', info: inv.payInfo, checkNum: selectedCheck.leaf.number, checkDue: document.getElementById('purchase-check-due')?.value || '', issueDate:issueJ, date:parseJalaliDate(issueJ)||inv.date, jalaliDate:issueJ, note: inv.note, bankAccountId:selectedCheck.account.id, checkbookId:selectedCheck.book.id, checkLeafNumber:selectedCheck.leaf.number });}
       } else if (payMethod === 'check') {
         const issueJ=document.getElementById('purchase-check-issue')?.value.trim()||'';
-        paymentTemplates.push({amount:Number(document.getElementById('purchase-check-amount')?.value||0),method:'check',checkNum:inv.checkNum,checkDue:inv.checkDue,issueDate:issueJ,date:parseJalaliDate(issueJ)||inv.date,jalaliDate:issueJ,note:inv.note});
+        if(!selectedCheck)return toast('برگ دسته‌چک معتبر انتخاب کنید');paymentTemplates.push({amount:Number(document.getElementById('purchase-check-amount')?.value||0),method:'check',checkNum:selectedCheck.leaf.number,checkDue:inv.checkDue,issueDate:issueJ,date:parseJalaliDate(issueJ)||inv.date,jalaliDate:issueJ,note:inv.note,bankAccountId:selectedCheck.account.id,checkbookId:selectedCheck.book.id,checkLeafNumber:selectedCheck.leaf.number});
       } else if (Number(inv.paidAmount || 0) > 0) {
         paymentTemplates.push({
           amount: Number(inv.paidAmount),
@@ -2377,15 +2380,21 @@
     }
     function openPersonalCheckModal(id=null){
       const old=id==null?null:checks.find(x=>Number(x.id)===Number(id)&&x.scope==='personal');if(id!=null&&!old)return toast('چک شخصی پیدا نشد');
-      showModal(`<h3>${old?'ویرایش چک مستقل / شخصی':'ثبت چک مستقل / شخصی'}</h3><p class="text-muted text-sm">این چک به هیچ طرف‌حساب یا سند مغازه متصل نمی‌شود.</p><label>مبلغ چک (تومان)</label><input id="pchk-amount" type="number" min="1" value="${old?.amount||''}"><label>شماره چک</label><input id="pchk-number" value="${escapeCategoryHtml(old?.number||'')}"><label>تاریخ صدور (شمسی)</label><input id="pchk-issue" type="text" value="${dateValueToJalali(old?.issueDate)||jalaliToday()}"><label>تاریخ سررسید (شمسی)</label><input id="pchk-due" type="text" value="${dateValueToJalali(old?.dueDate)||''}"><label>توضیحات</label><input id="pchk-note" value="${escapeCategoryHtml(old?.note||'')}"><div class="flex"><button class="btn btn-primary flex-1" onclick="savePersonalCheck(${id==null?'null':Number(id)})">ذخیره چک شخصی</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
+      const opts=checkLeafOptions();
+      if(!old&&!opts)return toast('برای صدور چک مستقل ابتدا حساب جاری و دسته‌چک دارای برگ آزاد تعریف کنید');
+      const selected=old?.checkbookId!=null?String(old.checkbookId)+':'+String(old.checkLeafNumber||old.number):'';
+      showModal(`<h3>${old?'ویرایش چک مستقل / شخصی':'ثبت چک مستقل / شخصی'}</h3><p class="text-muted text-sm">این چک در گزارش چک‌ها نمایش داده می‌شود، اما به گردش مالی مغازه وارد نمی‌شود.</p><label>برگ دسته‌چک</label><select id="pchk-leaf"><option value="">انتخاب برگ چک</option>${old?'<option value="'+selected+'" selected>'+escapeCategoryHtml(old.number||'')+' · حساب قبلی</option>':''}${opts}</select><label>مبلغ چک (تومان)</label><input id="pchk-amount" type="number" min="1" value="${old?.amount||''}"><label>تاریخ صدور (شمسی)</label><input id="pchk-issue" type="text" value="${dateValueToJalali(old?.issueDate)||jalaliToday()}"><label>تاریخ سررسید (شمسی)</label><input id="pchk-due" type="text" value="${dateValueToJalali(old?.dueDate)||''}"><label>دریافت‌کننده / بابت (اختیاری)</label><input id="pchk-party" value="${escapeCategoryHtml(old?.partyName||'')}"><label>توضیحات</label><input id="pchk-note" value="${escapeCategoryHtml(old?.note||'')}"><div class="flex"><button class="btn btn-primary flex-1" onclick="savePersonalCheck(${id==null?'null':Number(id)})">ذخیره چک شخصی</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
     }
     async function savePersonalCheck(id=null){
       const amount=Number(document.getElementById('pchk-amount')?.value),issue=document.getElementById('pchk-issue')?.value.trim()||'',due=document.getElementById('pchk-due')?.value.trim()||'';
       if(!Number.isFinite(amount)||amount<=0)return toast('مبلغ چک معتبر وارد کنید');
       const issueDate=parseJalaliDate(issue),dueDate=due?parseJalaliDate(due):null;if(!issueDate)return toast('تاریخ صدور شمسی معتبر وارد کنید');if(due&&!dueDate)return toast('تاریخ سررسید شمسی معتبر وارد کنید');
       const old=id==null?null:checks.find(x=>Number(x.id)===Number(id)&&x.scope==='personal');if(id!=null&&!old)return toast('چک شخصی پیدا نشد');
-      const data={...(old||{}),scope:'personal',direction:'pay',amount,partyId:null,partyName:'',number:document.getElementById('pchk-number').value.trim(),issueDate:issue,dueDate:due,note:document.getElementById('pchk-note').value.trim(),status:old?.status||'pending',statusDate:old?.statusDate||'',date:issueDate};
-      try{const op='personal-check-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));await window.HesabManCheckCommit.commitCheckV21(db,id,data,null,op);await loadAll();closeModal();renderChecks();toast('چک شخصی ذخیره شد؛ در حساب‌های مغازه اثری ندارد');}catch(error){console.error('Personal check save failed',error);toast('ذخیره چک شخصی انجام نشد؛ اطلاعات قبلی حفظ شد');}
+      const selectedValue=document.getElementById('pchk-leaf')?.value||'',parts=selectedValue.split(':'),selected=availableCheckLeaves().find(x=>Number(x.book.id)===Number(parts[0])&&String(x.leaf.number)===String(parts[1]));
+      if(!old&&!selected)return toast('یک برگ آزاد از دسته‌چک انتخاب کنید');
+      const accountId=selected?.account.id??old?.bankAccountId??null,bookId=selected?.book.id??old?.checkbookId??null,leafNumber=selected?.leaf.number??old?.checkLeafNumber??old?.number??'';
+      const data={...(old||{}),scope:'personal',direction:'pay',amount,partyId:null,partyName:document.getElementById('pchk-party').value.trim(),number:leafNumber,issueDate:issue,dueDate:due,note:document.getElementById('pchk-note').value.trim(),status:old?.status||'pending',statusDate:old?.statusDate||'',date:issueDate,bankAccountId:accountId,checkbookId:bookId,checkLeafNumber:leafNumber};
+      try{const op='personal-check-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));await window.HesabManCheckCommit.commitCheckV21(db,id,data,null,op);if(selected)await markCheckLeafUsed(selected.book.id,selected.leaf.number,id??checks.reduce((m,c)=>Math.max(m,Number(c.id)||0),0)+1);await loadAll();closeModal();renderChecks();toast('چک شخصی ذخیره شد؛ در گردش مالی مغازه اثری ندارد');}catch(error){console.error('Personal check save failed',error);toast('ذخیره چک شخصی انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
     async function setCheckStatus(id,status,refreshInvoiceId=null){
       const c=checks.find(x=>Number(x.id)===Number(id)); if(!c)return;
