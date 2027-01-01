@@ -7,12 +7,12 @@
 
   const STORE_NAMES = [
     'products', 'parties', 'invoices', 'checks', 'staffNotes',
-    'paymentDocuments', 'staffPersonalExpenses', 'storeExpenses',
+    'paymentDocuments', 'staffPersonalExpenses', 'storeExpenses', 'bankAccounts', 'checkbooks',
     'stockMovements', 'inventoryCostLayers', 'operationReceipts', 'syncQueue'
   ];
   const LEGACY_ARRAY_STORES = [
     'products', 'parties', 'invoices', 'checks', 'staffNotes',
-    'staffPersonalExpenses', 'storeExpenses', 'paymentDocuments'
+    'staffPersonalExpenses', 'storeExpenses', 'paymentDocuments', 'bankAccounts', 'checkbooks'
   ];
 
   function assertRecordKeys(name, records) {
@@ -37,7 +37,7 @@
       const stores = {};
       for (const name of STORE_NAMES) {
         if (name === 'syncQueue' && input.stores[name] === undefined && input.schemaVersion === 2) { stores[name] = []; continue; }
-        if (name === 'inventoryCostLayers' && input.stores[name] === undefined) { stores[name] = []; continue; }
+        if ((name === 'inventoryCostLayers' || name === 'bankAccounts' || name === 'checkbooks') && input.stores[name] === undefined) { stores[name] = []; continue; }
         if (!Array.isArray(input.stores[name])) throw new TypeError('Missing or invalid store: ' + name);
         stores[name] = input.stores[name];
       }
