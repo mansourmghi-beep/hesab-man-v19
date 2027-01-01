@@ -8,14 +8,14 @@
  'use strict';
  const runAtomic=atomic&&atomic.runAtomic;
  const enqueue=outbox&&outbox.enqueue;
- const STATES=new Set(['pending','paid','passed','returned']);
+ const STATES=new Set(['pending','paid','passed','returned','recalled','voided']);
  function recognized(doc,checks=[]){
   if(doc.voided||doc.scope==='personal')return false;
   if(doc.method!=='check'&&doc.checkId==null)return true;
   const linked=doc.checkId==null?null:checks.find(c=>Number(c.id)===Number(doc.checkId));
   const status=linked?linked.status:doc.checkStatus;
   // A check issued to a supplier counts immediately; clearing only changes its status.
-  if(doc.direction==='pay'||doc.invoiceType==='purchase')return status!=='returned';
+  if(doc.direction==='pay'||doc.invoiceType==='purchase')return !['returned','recalled','voided'].includes(status);
   return status==='paid'||status==='passed';
  }
  function recomputeInvoice(invoice,documents,checks=[]){
