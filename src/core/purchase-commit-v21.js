@@ -113,7 +113,7 @@
                       stores.checks.put({...check,id:checkId,paymentDocumentId:paymentRequest.result});
                       if(template.checkbookId!=null&&template.checkLeafNumber!=null){
                         const bookReq=stores.checkbooks.get(Number(template.checkbookId));
-                        bookReq.onsuccess=()=>{const book=bookReq.result;if(!book){receiptRequest.transaction.abort();return;}let found=false;const leaves=(book.leaves||[]).map(leaf=>{if(String(leaf.number)===String(template.checkLeafNumber)&&leaf.status==='available'){found=true;return{...leaf,status:'used',checkId};}return leaf;});if(!found){receiptRequest.transaction.abort();return;}stores.checkbooks.put({...book,leaves});};
+                        bookReq.onsuccess=()=>{const book=bookReq.result;if(!book){receiptRequest.transaction.abort();return;}let found=false;const leaves=(book.leaves||[]).map(leaf=>{if(String(leaf.number)===String(template.checkLeafNumber)&&leaf.status==='available'){found=true;return{...leaf,status:'used',checkId,history:[...(leaf.history||[]),{action:'issued',checkId,at:Date.now()}]};}return leaf;});if(!found){receiptRequest.transaction.abort();return;}stores.checkbooks.put({...book,leaves});};
                       }
                     };
                   };
