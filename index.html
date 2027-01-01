@@ -2315,8 +2315,23 @@
     }
     async function markCheckLeafUsed(bookId,number,checkId){
       const b=checkbooks.find(x=>Number(x.id)===Number(bookId));if(!b)return;
-      const leaves=(b.leaves||[]).map(l=>String(l.number)===String(number)?{...l,status:'used',checkId:Number(checkId)}:l);
+      const stamp=Date.now();
+      const leaves=(b.leaves||[]).map(l=>String(l.number)===String(number)?{...l,status:'used',checkId:Number(checkId),history:[...(l.history||[]),{action:'issued',checkId:Number(checkId),at:stamp}]}:l);
       await put('checkbooks',{...b,leaves});
+    }
+    async function releaseCheckLeafForReuse(checkId){
+      const check=checks.find(x=>Number(x.id)===Number(checkId));
+      if(!check||check.status!=='recalled'||check.checkbookId==null)return toast('فقط برگ چک عودت‌شده قابل آزادسازی است');
+      if(!confirm('آیا اصل چک به شما برگشته و مطمئن هستید قابل استفاده مجدد است؟ سابقه صدور قبلی حفظ می‌شود.'))return;
+      const book=checkbooks.find(b=>Number(b.id)===Number(check.checkbookId));if(!book)return toast('دسته‌چک مرتبط پیدا نشد');
+      let found=false;const stamp=Date.now();
+      const leaves=(book.leaves||[]).map(l=>{
+        if(String(l.number)!==String(check.checkLeafNumber||check.number))return l;
+        if(l.status!=='used'||Number(l.checkId)!==Number(check.id))return l;
+        found=true;const next={...l,status:'available',history:[...(l.history||[]),{action:'released-for-reuse',checkId:Number(check.id),at:stamp}]};delete next.checkId;return next;
+      });
+      if(!found)return toast('وضعیت برگ با این چک تطابق ندارد؛ برای جلوگیری از استفاده تکراری آزاد نشد');
+      try{await put('checkbooks',{...book,leaves});await loadAll();renderCheckbooks();renderChecks();toast('برگ آزاد شد؛ سابقه چک قبلی محفوظ است و اکنون قابل انتخاب است');}catch(e){console.error(e);toast('آزادسازی برگ انجام نشد');}
     }
 
     // ========== Checks ==========
@@ -2374,7 +2389,7 @@
         const da=parseJalaliDate(a.dueDate)||Number.MAX_SAFE_INTEGER,dbb=parseJalaliDate(b.dueDate)||Number.MAX_SAFE_INTEGER;
         return da-dbb||Number(a.date||0)-Number(b.date||0);
       }).filter(x=>!q||[x.number,x.partyName,x.note,bankAccountLabel(bankAccounts.find(a=>Number(a.id)===Number(x.bankAccountId)))].join(' ').toLowerCase().includes(q));
-      const card=x=>{const a=bankAccounts.find(y=>Number(y.id)===Number(x.bankAccountId));const invoice=x.invoiceId??x.sourceInvoiceId;const sourceInvoice=invoice==null?null:invoices.find(i=>Number(i.id)===Number(invoice));const personal=x.scope==='personal'||(invoice==null&&!x.paymentDocumentId);return `<div class="card" style="padding:12px 14px"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${formatMoney(x.amount)}</b><div class="text-muted text-sm">${escapeCategoryHtml(x.number||'بدون شماره')} · ${escapeCategoryHtml(bankAccountLabel(a))}</div><div class="text-sm">${personal?'چک مستقل / شخصی':'چک مربوط به فاکتور / مغازه'} · ${escapeCategoryHtml(x.partyName||'بدون دریافت‌کننده')}</div><div class="text-muted text-sm">صدور: ${dateValueToJalali(x.issueDate)||'—'} · سررسید: ${dateValueToJalali(x.dueDate)||'بدون سررسید'}</div>${invoice!=null?'<div class="text-sm">فاکتور مرتبط: '+escapeCategoryHtml(String(sourceInvoice?.invoiceNumber||invoice))+(sourceInvoice?.voided?' · فاکتور باطل‌شده':'')+'</div>':''}${x.note?'<div class="text-sm">'+escapeCategoryHtml(x.note)+'</div>':''}</div><span class="badge ${x.voided?'badge-gray':(x.status==='paid'||x.status==='passed')?'badge-green':x.status==='returned'?'badge-red':'badge-yellow'}">${x.voided?'بایگانی‌شده':(x.status==='paid'||x.status==='passed')?'پاس‌شده':x.status==='returned'?'برگشتی':'در انتظار'}</span></div>${x.statusDate?'<div class="text-sm">تاریخ وضعیت: '+dateValueToJalali(x.statusDate)+'</div>':''}${x.voided?'<div class="text-sm text-muted">علت بایگانی: '+escapeCategoryHtml(x.voidReason||'')+'</div>':'<div class="flex mt-2"><button class="btn btn-outline btn-sm" onclick="setCheckStatus('+x.id+',\'passed\')">پاس‌شده</button><button class="btn btn-outline btn-sm" onclick="setCheckStatus('+x.id+',\'returned\')">برگشتی</button><button class="btn btn-danger btn-sm" onclick="deleteCheck('+x.id+')">حذف</button></div>'}</div>`;};
+      const card=x=>{const a=bankAccounts.find(y=>Number(y.id)===Number(x.bankAccountId));const invoice=x.invoiceId??x.sourceInvoiceId;const sourceInvoice=invoice==null?null:invoices.find(i=>Number(i.id)===Number(invoice));const personal=x.scope==='personal'||(invoice==null&&!x.paymentDocumentId);const status=x.voided?'archived':(x.status||'pending');const labels={pending:'در انتظار',paid:'پاس شد',passed:'پاس شد',returned:'برگشت',recalled:'عودت',voided:'باطل‌شده',archived:'بایگانی‌شده'};const colors={pending:'#64748b',paid:'#15803d',passed:'#15803d',returned:'#dc2626',recalled:'#d97706',voided:'#475569',archived:'#475569'};return `<div class="card" style="padding:12px 14px"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${formatMoney(x.amount)}</b><div class="text-muted text-sm">${escapeCategoryHtml(x.number||'بدون شماره')} · ${escapeCategoryHtml(bankAccountLabel(a))}</div><div class="text-sm">${personal?'چک مستقل / شخصی':'چک مربوط به فاکتور / مغازه'} · ${escapeCategoryHtml(x.partyName||'بدون دریافت‌کننده')}</div><div class="text-muted text-sm">صدور: ${dateValueToJalali(x.issueDate)||'—'} · سررسید: ${dateValueToJalali(x.dueDate)||'بدون سررسید'}</div>${invoice!=null?'<div class="text-sm">فاکتور مرتبط: '+escapeCategoryHtml(String(sourceInvoice?.invoiceNumber||invoice))+(sourceInvoice?.voided?' · فاکتور باطل‌شده':'')+'</div>':''}${x.note?'<div class="text-sm">'+escapeCategoryHtml(x.note)+'</div>':''}</div><span class="text-sm" style="color:${colors[status]||colors.pending};font-weight:600;white-space:nowrap">${labels[status]||labels.pending}</span></div>${x.statusDate?'<div class="text-sm">تاریخ وضعیت: '+dateValueToJalali(x.statusDate)+'</div>':''}<div class="flex mt-2"><button class="btn btn-outline btn-sm" onclick="${personal?'openPersonalCheckModal':'openCheckModal'}(${x.id})">ویرایش</button><select class="form-control" style="max-width:150px" aria-label="وضعیت چک" onchange="setCheckStatus(${x.id},this.value)"><option value="pending" ${status==='pending'?'selected':''}>در انتظار</option><option value="passed" ${status==='passed'||status==='paid'?'selected':''}>پاس شد</option><option value="returned" ${status==='returned'?'selected':''}>برگشت</option><option value="recalled" ${status==='recalled'?'selected':''}>عودت</option><option value="voided" ${status==='voided'?'selected':''}>باطل‌شده</option></select>${status==='recalled'&&x.checkbookId!=null?'<button class="btn btn-outline btn-sm" onclick="releaseCheckLeafForReuse('+x.id+')">آزادسازی برگ</button>':''}</div></div>`;};
       el.innerHTML=rows.length?rows.map(card).join(''):'<div class="empty-state">چکی ثبت نشده است</div>';
     }
     function openPersonalCheckModal(id=null){
@@ -2396,17 +2411,19 @@
       try{const op='personal-check-'+(crypto.randomUUID?crypto.randomUUID():Date.now()+'-'+Math.random().toString(36).slice(2));const saved=await window.HesabManCheckCommit.commitCheckV21(db,id,data,null,op);if(selected)await markCheckLeafUsed(selected.book.id,selected.leaf.number,saved.checkId);await loadAll();closeModal();renderChecks();toast('چک شخصی ذخیره شد؛ در گردش مالی مغازه اثری ندارد');}catch(error){console.error('Personal check save failed',error);toast('ذخیره چک شخصی انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
     async function setCheckStatus(id,status,refreshInvoiceId=null){
-      const c=checks.find(x=>Number(x.id)===Number(id)); if(!c)return;
-      const linkedPayment=paymentDocuments.find(d=>Number(d.checkId)===Number(id)||(c.paymentDocumentId!=null&&Number(d.id)===Number(c.paymentDocumentId)));
-      const supplierIssued=linkedPayment?.direction==='pay'||linkedPayment?.invoiceType==='purchase';
-      const d=prompt('تاریخ شمسی '+(status==='paid'||status==='passed'?'پاس شدن':'برگشت')+' (مثلاً ۱۴۰۵/۰۸/۲۱)',jalaliParts(Date.now()));
-      if(d===null)return; if(!parseJalaliDate(d))return toast('تاریخ شمسی معتبر وارد کنید');
+      const allowed=['pending','passed','returned','recalled','voided'];if(!allowed.includes(status))return toast('وضعیت چک معتبر نیست');
+      const c=checks.find(x=>Number(x.id)===Number(id));if(!c)return;
+      if(status==='voided'&&!confirm('آیا مطمئن هستید این برگ چک باطل شده و دیگر استفاده نمی‌شود؟'))return;
+      const labels={pending:'در انتظار',passed:'پاس شدن',returned:'برگشت بانکی',recalled:'عودت',voided:'ابطال'};
+      let d='';if(status!=='pending'){d=prompt('تاریخ شمسی '+labels[status]+' (مثلاً ۱۴۰۵/۰۸/۲۱)',jalaliParts(Date.now()));if(d===null)return;if(!parseJalaliDate(d))return toast('تاریخ شمسی معتبر وارد کنید');}
       try{
         const operationId='check-status-'+id+'-'+status+'-'+Date.now()+'-'+Math.random().toString(36).slice(2);
         await window.HesabManFinancialLedger.setCheckStatusAtomic(db,Number(id),status,d,operationId);
-        await loadAll();renderChecks();renderPayments();renderParties();renderReports();
+        if(status==='voided'&&c.checkbookId!=null){const b=checkbooks.find(x=>Number(x.id)===Number(c.checkbookId));if(b){const leaves=(b.leaves||[]).map(l=>String(l.number)===String(c.checkLeafNumber||c.number)?{...l,status:'void',history:[...(l.history||[]),{action:'voided',checkId:Number(id),at:Date.now()}]}:l);await put('checkbooks',{...b,leaves});}}
+        await loadAll();renderChecks();renderCheckbooks();renderPayments();renderParties();renderReports();
         if(refreshInvoiceId!=null)viewInvoice(Number(refreshInvoiceId));
-        toast(c.scope==='personal'?'وضعیت چک شخصی ثبت شد؛ هیچ اثری بر حساب مغازه ندارد':status==='returned'&&supplierIssued?'برگشت چک ثبت شد؛ مبلغ به بدهی تأمین‌کننده برگشت و حساب‌ها به‌روز شد':status==='passed'&&supplierIssued?'پاس‌شدن چک فقط به‌عنوان وضعیت ثبت شد؛ مبلغ و مانده تأمین‌کننده تغییری نکرد':'وضعیت چک و مانده‌های مرتبط به‌روز شد');
+        const msg=status==='returned'?'برگشت بانکی ثبت شد و اثر پرداخت چک در حساب فاکتور اصلاح شد':status==='recalled'?'عودت چک ثبت شد؛ برگ تا زمان تأیید شما آزاد نمی‌شود':status==='voided'?'چک باطل شد و برگ آن دیگر قابل انتخاب نیست':'وضعیت چک ثبت شد';
+        toast(c.scope==='personal'?msg+'؛ در گردش مالی مغازه اثری ندارد':msg);
       }catch(error){console.error('Atomic check status failed',error);toast('ثبت وضعیت چک انجام نشد؛ اطلاعات قبلی حفظ شد');}
     }
     async function deleteCheck(id){
