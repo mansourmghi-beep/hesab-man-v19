@@ -39,7 +39,7 @@
       const unitCost = Number(line.costPrice ?? line.price ?? 0) * purchaseCostFactor;
       if (!Number.isFinite(unitCost) || unitCost < 0) return Promise.reject(new Error('Invalid purchase unit cost'));
     }
-    const names = ['products','invoices','stockMovements','inventoryCostLayers','operationReceipts','paymentDocuments','checks','syncQueue'];
+    const names = ['products','invoices','stockMovements','inventoryCostLayers','operationReceipts','paymentDocuments','checks','checkbooks','syncQueue'];
     const result = { invoiceId: null, duplicate: false };
     return runAtomic(db, names, stores => {
       const receiptRequest = stores.operationReceipts.get(operationId);
@@ -98,18 +98,24 @@
               });
               for(const template of(paymentTemplates||[])){
                 const payment={...template,invoiceId,invoiceType:'purchase',direction:'pay',partyId:invoice.partyId||null,
-                  partyName:invoice.partyName||'',date:template.date||invoice.date,
+                  partyName:invoice.partyName||'',date:template.date||invoice.date,bankAccountId:template.bankAccountId??null,
                   balance:Math.max(0,Number(invoice.total||0)-Math.min(Number(invoice.total||0),Number(invoice.paidAmount||0)))};
                 if(template.method==='check'){
                   const check={amount:Number(template.amount||0),partyId:invoice.partyId||null,partyName:invoice.partyName||'',
                     number:String(template.checkNum||template.number||''),issueDate:template.issueDate||template.jalaliDate||'',
                     dueDate:template.checkDue||template.dueDate||'',date:Number(template.date||invoice.date||Date.now()),
-                    note:template.note||'',status:'pending',statusDate:'',direction:'pay',invoiceId,invoiceType:'purchase'};
+                    note:template.note||'',status:'pending',statusDate:'',direction:'pay',invoiceId,invoiceType:'purchase',bankAccountId:template.bankAccountId??null,checkbookId:template.checkbookId??null,checkLeafNumber:template.checkLeafNumber??null};
                   const checkRequest=stores.checks.add(check);
                   checkRequest.onsuccess=()=>{
                     const checkId=checkRequest.result,linkedPayment={...payment,checkId,checkStatus:'pending'};
                     const paymentRequest=stores.paymentDocuments.add(linkedPayment);
-                    paymentRequest.onsuccess=()=>stores.checks.put({...check,id:checkId,paymentDocumentId:paymentRequest.result});
+                    paymentRequest.onsuccess=()=>{
+                      stores.checks.put({...check,id:checkId,paymentDocumentId:paymentRequest.result});
+                      if(template.checkbookId!=null&&template.checkLeafNumber!=null){
+                        const bookReq=stores.checkbooks.get(Number(template.checkbookId));
+                        bookReq.onsuccess=()=>{const book=bookReq.result;if(!book){receiptRequest.transaction.abort();return;}let found=false;const leaves=(book.leaves||[]).map(leaf=>{if(String(leaf.number)===String(template.checkLeafNumber)&&leaf.status==='available'){found=true;return{...leaf,status:'used',checkId};}return leaf;});if(!found){receiptRequest.transaction.abort();return;}stores.checkbooks.put({...book,leaves});};
+                      }
+                    };
                   };
                 }else stores.paymentDocuments.add(payment);
               }
