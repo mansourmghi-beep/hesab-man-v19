@@ -2341,7 +2341,7 @@
       showModal(`<h3>${old?'ویرایش چک':'ثبت چک'}</h3>
         <div class="form-row"><label>مبلغ</label><input id="chk-amount" type="number" value="${old?.amount||''}"></div>
         <div class="form-row"><label>طرف حساب</label><select id="chk-party"><option value="">—</option>${partyOptions}</select></div>
-        <div class="form-row"><label>شماره چک</label><input id="chk-number" value="${escapeCategoryHtml(old?.number||'')}"></div>
+        <div class="form-row"><label>شماره چک</label><input id="chk-number" value="${escapeCategoryHtml(old?.number||'')}" ${old?.checkbookId!=null?'readonly':''}></div>${old?.checkbookId!=null?'<div class="text-muted text-sm">شماره برگ از دسته‌چک ثبت شده و برای جلوگیری از مغایرت قابل تغییر نیست.</div>':''}
         <div class="form-row"><label>تاریخ صدور (شمسی)</label><input id="chk-issue" type="text" placeholder="۱۴۰۵/۰۸/۲۸" value="${dateValueToJalali(old?.issueDate)||jalaliToday()}"></div>
         <div class="form-row"><label>تاریخ سررسید (شمسی)</label><input id="chk-due" type="text" placeholder="۱۴۰۵/۰۹/۲۸" value="${dateValueToJalali(old?.dueDate)||''}"></div>
         <div class="form-row"><label>توضیحات</label><input id="chk-note" value="${escapeCategoryHtml(old?.note||'')}"></div>
