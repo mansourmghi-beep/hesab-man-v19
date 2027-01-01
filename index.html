@@ -1316,6 +1316,7 @@
       if (name === 'purchase') { renderPurchaseProducts(); updatePurchaseCartBar(); }
       if (name === 'parties') renderParties();
       if (name === 'checks') renderChecks();
+      if (name === 'bankAccounts') renderBankAccounts();
       if (name === 'payments') renderPayments();
       if (name === 'staff') { renderStaff(); renderStaffExpenses(); }
       if (name === 'invoices') setInvoiceTab('sale');
@@ -2239,6 +2240,83 @@
       } catch(error) { console.error(error);toast('طرف‌حساب حذف نشد؛ احتمالاً فاکتور یا سند مالی مرتبط دارد'); }
     }
 
+
+    // ========== Bank accounts and checkbooks (v22) ==========
+    function bankAccountLabel(account){
+      if(!account)return 'حساب مشخص نشده / قدیمی';
+      return [account.title,account.bankName].filter(Boolean).join(' · ')||'حساب بانکی بدون عنوان';
+    }
+    function activeBankAccounts(){return bankAccounts.filter(a=>a.active!==false);}
+    function currentBankAccounts(){return activeBankAccounts().filter(a=>a.isCurrent);}
+    function renderBankAccounts(){
+      const el=document.getElementById('bankAccountsList');if(!el)return;
+      el.innerHTML=bankAccounts.length?bankAccounts.map(a=>`<div class="card" style="padding:12px 14px"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b>${escapeCategoryHtml(bankAccountLabel(a))}</b><span class="badge ${a.active===false?'badge-gray':a.isCurrent?'badge-green':'badge-yellow'}">${a.active===false?'غیرفعال':a.isCurrent?'جاری / مجاز به صدور چک':'عادی'}</span></div><div class="text-muted text-sm">${[a.owner&&('صاحب حساب: '+a.owner),a.cardNumber&&('کارت: '+a.cardNumber),a.accountNumber&&('حساب: '+a.accountNumber),a.iban&&('شبا: '+a.iban)].filter(Boolean).map(escapeCategoryHtml).join(' · ')||'اطلاعات تکمیلی ثبت نشده'}</div>${a.note?'<div class="text-sm">'+escapeCategoryHtml(a.note)+'</div>':''}<div class="flex mt-2"><button class="btn btn-outline btn-sm" onclick="openBankAccountModal(${a.id})">ویرایش</button><button class="btn btn-outline btn-sm" onclick="toggleBankAccountCurrent(${a.id})">${a.isCurrent?'تبدیل به عادی':'تبدیل به جاری'}</button><button class="btn btn-outline btn-sm" onclick="toggleBankAccountActive(${a.id})">${a.active===false?'فعال‌سازی':'غیرفعال‌سازی'}</button></div></div>`).join(''):'<div class="empty-state">هنوز حساب بانکی تعریف نشده است</div>';
+      const cb=document.getElementById('checkbooksList');if(cb)renderCheckbooks();
+    }
+    function openBankAccountModal(id=null){
+      const old=id==null?null:bankAccounts.find(a=>Number(a.id)===Number(id));if(id!=null&&!old)return;
+      showModal(`<h3>${old?'ویرایش حساب بانکی':'افزودن حساب بانکی'}</h3>
+        <label>نام بانک (اختیاری)</label><input id="ba-bank" value="${escapeCategoryHtml(old?.bankName||'')}">
+        <label>عنوان دلخواه حساب (اختیاری)</label><input id="ba-title" value="${escapeCategoryHtml(old?.title||'')}" placeholder="مثلاً ملت فروشگاه">
+        <label>نام صاحب حساب (اختیاری)</label><input id="ba-owner" value="${escapeCategoryHtml(old?.owner||'')}">
+        <label>شماره کارت (اختیاری)</label><input id="ba-card" value="${escapeCategoryHtml(old?.cardNumber||'')}">
+        <label>شماره حساب (اختیاری)</label><input id="ba-number" value="${escapeCategoryHtml(old?.accountNumber||'')}">
+        <label>شماره شبا (اختیاری)</label><input id="ba-iban" value="${escapeCategoryHtml(old?.iban||'')}">
+        <label>توضیحات (اختیاری)</label><textarea id="ba-note">${escapeCategoryHtml(old?.note||'')}</textarea>
+        <div class="flex"><button class="btn btn-primary flex-1" onclick="saveBankAccount(${id==null?'null':Number(id)})">ذخیره</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
+    }
+    async function saveBankAccount(id=null){
+      const old=id==null?null:bankAccounts.find(a=>Number(a.id)===Number(id));if(id!=null&&!old)return;
+      const data={...(old||{}),bankName:document.getElementById('ba-bank').value.trim(),title:document.getElementById('ba-title').value.trim(),owner:document.getElementById('ba-owner').value.trim(),cardNumber:document.getElementById('ba-card').value.trim(),accountNumber:document.getElementById('ba-number').value.trim(),iban:document.getElementById('ba-iban').value.trim(),note:document.getElementById('ba-note').value.trim(),active:old?.active!==false,isCurrent:!!old?.isCurrent};
+      if(!data.title&&!data.bankName&&!data.cardNumber&&!data.accountNumber&&!data.iban)return toast('حداقل یک مشخصه برای شناسایی حساب وارد کنید');
+      try{if(old)await put('bankAccounts',{...data,id:old.id});else await add('bankAccounts',data);await loadAll();closeModal();renderBankAccounts();toast('حساب بانکی ذخیره شد');}catch(e){console.error(e);toast('ذخیره حساب بانکی انجام نشد');}
+    }
+    async function toggleBankAccountCurrent(id){
+      const target=bankAccounts.find(a=>Number(a.id)===Number(id));if(!target||target.active===false)return toast('ابتدا حساب را فعال کنید');
+      if(!target.isCurrent&&currentBankAccounts().length>=2)return toast('حداکثر دو حساب جاری می‌توانند هم‌زمان فعال باشند؛ ابتدا یکی را عادی کنید');
+      try{await put('bankAccounts',{...target,isCurrent:!target.isCurrent});await loadAll();renderBankAccounts();toast(target.isCurrent?'حساب به حالت عادی تغییر کرد':'حساب جاری شد و مجاز به صدور چک است');}catch(e){console.error(e);toast('تغییر نوع حساب انجام نشد');}
+    }
+    async function toggleBankAccountActive(id){
+      const target=bankAccounts.find(a=>Number(a.id)===Number(id));if(!target)return;
+      if(target.active!==false&&target.isCurrent&&checkbooks.some(b=>Number(b.accountId)===Number(id)&&b.leaves?.some(l=>l.status==='available')))return toast('این حساب دسته‌چک با برگ‌های قابل استفاده دارد؛ ابتدا برگ‌های باقی‌مانده را تعیین تکلیف کنید');
+      try{await put('bankAccounts',{...target,active:target.active===false,isCurrent:target.active===false?target.isCurrent:false});await loadAll();renderBankAccounts();toast('وضعیت حساب تغییر کرد');}catch(e){console.error(e);toast('تغییر وضعیت حساب انجام نشد');}
+    }
+    function renderCheckbooks(){
+      const el=document.getElementById('checkbooksList');if(!el)return;
+      el.innerHTML=checkbooks.length?checkbooks.map(b=>{const a=bankAccounts.find(x=>Number(x.id)===Number(b.accountId));const available=(b.leaves||[]).filter(x=>x.status==='available').length,used=(b.leaves||[]).filter(x=>x.status==='used').length,voided=(b.leaves||[]).filter(x=>x.status==='void').length;return `<div class="card" style="padding:12px 14px"><b>${escapeCategoryHtml(b.title||'دسته‌چک')}</b><div class="text-muted text-sm">${escapeCategoryHtml(bankAccountLabel(a))} · ${b.count} برگ</div><div class="text-sm">باقی‌مانده: ${available} · استفاده‌شده: ${used} · باطل: ${voided}</div><button class="btn btn-outline btn-sm mt-2" onclick="viewCheckbook(${b.id})">مشاهده برگ‌ها</button></div>`;}).join(''):'<div class="empty-state">هنوز دسته‌چکی تعریف نشده است</div>';
+    }
+    function openCheckbookModal(){
+      const currents=currentBankAccounts();if(!currents.length)return toast('ابتدا یک حساب بانکی را جاری کنید');
+      showModal(`<h3>تعریف دسته‌چک جدید</h3><label>حساب جاری</label><select id="cb-account">${currents.map(a=>'<option value="'+a.id+'">'+escapeCategoryHtml(bankAccountLabel(a))+'</option>').join('')}</select><label>عنوان دسته‌چک (اختیاری)</label><input id="cb-title" placeholder="مثلاً دسته‌چک اول"><label>تعداد برگ</label><input id="cb-count" type="number" min="1" max="200" value="50"><label>شماره اولین برگ</label><input id="cb-first" inputmode="numeric" placeholder="مثلاً ۱۲۳۴۵۶"><div class="text-muted text-sm mb-2">شماره‌ها به‌ترتیب و با حفظ تعداد رقم شماره اول ساخته می‌شوند.</div><div class="flex"><button class="btn btn-primary flex-1" onclick="saveCheckbook()">ساخت دسته‌چک</button><button class="btn btn-outline" onclick="closeModal()">انصراف</button></div>`);
+    }
+    async function saveCheckbook(){
+      const accountId=Number(document.getElementById('cb-account').value),count=Number(document.getElementById('cb-count').value),first=String(document.getElementById('cb-first').value||'').trim(),account=bankAccounts.find(a=>Number(a.id)===accountId);
+      if(!account||!account.isCurrent||account.active===false)return toast('حساب جاری معتبر انتخاب کنید');
+      if(!Number.isInteger(count)||count<1||count>200)return toast('تعداد برگ باید بین ۱ تا ۲۰۰ باشد');
+      if(!/^\d+$/.test(first))return toast('شماره اولین برگ باید فقط شامل رقم باشد');
+      const start=Number(first);if(!Number.isSafeInteger(start)||start+count-1>Number.MAX_SAFE_INTEGER)return toast('محدوده شماره برگ معتبر نیست');
+      const width=first.length,leaves=Array.from({length:count},(_,i)=>({number:String(start+i).padStart(width,'0'),status:'available'}));
+      if(checkbooks.some(b=>Number(b.accountId)===accountId&&(b.leaves||[]).some(l=>leaves.some(n=>n.number===n.number&&String(l.number)===n.number))))return toast('بخشی از شماره‌های این دسته‌چک قبلاً تعریف شده است');
+      try{await add('checkbooks',{accountId,title:document.getElementById('cb-title').value.trim(),count,firstNumber:first,leaves,createdAt:Date.now()});await loadAll();closeModal();renderCheckbooks();toast('دسته‌چک و شماره برگ‌ها ساخته شد');}catch(e){console.error(e);toast('ساخت دسته‌چک انجام نشد');}
+    }
+    function viewCheckbook(id){
+      const b=checkbooks.find(x=>Number(x.id)===Number(id));if(!b)return;
+      const a=bankAccounts.find(x=>Number(x.id)===Number(b.accountId));
+      const rows=(b.leaves||[]).map(l=>`<div class="list-item"><span>${escapeCategoryHtml(l.number)}</span><span class="badge ${l.status==='used'?'badge-green':l.status==='void'?'badge-red':'badge-yellow'}">${l.status==='used'?'استفاده‌شده':l.status==='void'?'باطل‌شده':'قابل استفاده'}</span></div>`).join('');
+      showModal(`<h3>${escapeCategoryHtml(b.title||'دسته‌چک')} · ${escapeCategoryHtml(bankAccountLabel(a))}</h3>${rows}<button class="btn btn-outline btn-block" onclick="closeModal()">بستن</button>`);
+    }
+    function availableCheckLeaves(){
+      return checkbooks.flatMap(b=>(b.leaves||[]).filter(l=>l.status==='available').map(l=>({book:b,leaf:l,account:bankAccounts.find(a=>Number(a.id)===Number(b.accountId))}))).filter(x=>x.account&&x.account.active!==false&&x.account.isCurrent);
+    }
+    function checkLeafOptions(selectedId=null){
+      return availableCheckLeaves().map(x=>'<option value="'+x.book.id+':'+escapeCategoryHtml(x.leaf.number)+'" '+(selectedId===x.book.id+':'+x.leaf.number?'selected':'')+'>'+escapeCategoryHtml(x.leaf.number)+' · '+escapeCategoryHtml(bankAccountLabel(x.account))+'</option>').join('');
+    }
+    async function markCheckLeafUsed(bookId,number,checkId){
+      const b=checkbooks.find(x=>Number(x.id)===Number(bookId));if(!b)return;
+      const leaves=(b.leaves||[]).map(l=>String(l.number)===String(number)?{...l,status:'used',checkId:Number(checkId)}:l);
+      await put('checkbooks',{...b,leaves});
+    }
+
     // ========== Checks ==========
     function openCheckModal(id) {
       const old=id?checks.find(x=>x.id===id):null;
@@ -2287,13 +2365,15 @@
       await window.HesabManCheckCommit.commitCheckV21(db,Number(check.id),replacement,party,operationId);
     }
     function renderChecks() {
-      const storeEl=document.getElementById('checksList'),personalEl=document.getElementById('personalChecksList');
+      const el=document.getElementById('checksList');if(!el)return;
+      const q=(document.getElementById('issuedCheckSearch')?.value||'').trim().toLowerCase();
       const isFromVoidedPurchase=x=>{const sid=x.sourceInvoiceId??x.invoiceId;if(sid==null)return false;const source=invoices.find(i=>Number(i.id)===Number(sid));return !!(source?.voided&&source.type==='purchase');};
-      const card=x=>`<div class="card" style="padding:12px 16px"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${formatMoney(x.amount)}</b><div class="text-muted text-sm">${x.scope==='personal'?'شخصی / مستقل':(x.partyName||'—')} · شماره: ${escapeCategoryHtml(x.number||'—')}</div><div class="text-muted text-sm">صدور: ${dateValueToJalali(x.issueDate)||'—'} · سررسید: ${dateValueToJalali(x.dueDate)||'—'}</div><div class="text-muted text-sm">${escapeCategoryHtml(x.note||'')}</div></div><span class="badge ${x.voided?'badge-gray':(x.status==='paid'||x.status==='passed')?'badge-green':x.status==='returned'?'badge-red':'badge-yellow'}">${x.voided?'بایگانی‌شده':(x.status==='paid'||x.status==='passed')?'پاس‌شده':x.status==='returned'?'برگشتی':'در انتظار'}</span></div>${x.statusDate?`<div class="text-sm">تاریخ وضعیت: ${dateValueToJalali(x.statusDate)}</div>`:''}${x.voided?`<div class="text-sm text-muted">علت بایگانی: ${escapeCategoryHtml(x.voidReason||'')}</div>`:`<div class="flex mt-2"><button class="btn btn-outline btn-sm" onclick="${x.scope==='personal'?'openPersonalCheckModal':'openCheckModal'}(${x.id})">ویرایش</button><button class="btn btn-outline btn-sm" onclick="setCheckStatus(${x.id},'passed')">پاس‌شده</button><button class="btn btn-outline btn-sm" onclick="setCheckStatus(${x.id},'returned')">برگشتی</button><button class="btn btn-danger btn-sm" onclick="deleteCheck(${x.id})">حذف</button></div>`}</div>`;
-      const store=checks.filter(x=>x.scope!=='personal'&&!isFromVoidedPurchase(x)).sort((x,y)=>Number(y.date||0)-Number(x.date||0));
-      const personal=checks.filter(x=>x.scope==='personal').sort((x,y)=>Number(y.date||0)-Number(x.date||0));
-      if(storeEl)storeEl.innerHTML=store.length?store.map(card).join(''):'<div class="empty-state">چک مربوط به مغازه ثبت نشده است</div>';
-      if(personalEl)personalEl.innerHTML=personal.length?personal.map(card).join(''):'<div class="empty-state">چک شخصی ثبت نشده است</div>';
+      const rows=checks.filter(x=>!isFromVoidedPurchase(x)).sort((a,b)=>{
+        const da=parseJalaliDate(a.dueDate)||Number.MAX_SAFE_INTEGER,dbb=parseJalaliDate(b.dueDate)||Number.MAX_SAFE_INTEGER;
+        return da-dbb||Number(a.date||0)-Number(b.date||0);
+      }).filter(x=>!q||[x.number,x.partyName,x.note,bankAccountLabel(bankAccounts.find(a=>Number(a.id)===Number(x.bankAccountId)))].join(' ').toLowerCase().includes(q));
+      const card=x=>{const a=bankAccounts.find(y=>Number(y.id)===Number(x.bankAccountId));const invoice=x.invoiceId??x.sourceInvoiceId;const personal=x.scope==='personal'||(invoice==null&&!x.paymentDocumentId);return `<div class="card" style="padding:12px 14px"><div style="display:flex;justify-content:space-between;gap:8px"><div><b>${formatMoney(x.amount)}</b><div class="text-muted text-sm">${escapeCategoryHtml(x.number||'بدون شماره')} · ${escapeCategoryHtml(bankAccountLabel(a))}</div><div class="text-sm">${personal?'چک مستقل / شخصی':'چک مربوط به فاکتور / مغازه'} · ${escapeCategoryHtml(x.partyName||'بدون دریافت‌کننده')}</div><div class="text-muted text-sm">صدور: ${dateValueToJalali(x.issueDate)||'—'} · سررسید: ${dateValueToJalali(x.dueDate)||'بدون سررسید'}</div>${invoice!=null?'<div class="text-sm">فاکتور مرتبط: '+escapeCategoryHtml(String(invoices.find(i=>Number(i.id)===Number(invoice))?.invoiceNumber||invoice))+'</div>':''}${x.note?'<div class="text-sm">'+escapeCategoryHtml(x.note)+'</div>':''}</div><span class="badge ${x.voided?'badge-gray':(x.status==='paid'||x.status==='passed')?'badge-green':x.status==='returned'?'badge-red':'badge-yellow'}">${x.voided?'بایگانی‌شده':(x.status==='paid'||x.status==='passed')?'پاس‌شده':x.status==='returned'?'برگشتی':'در انتظار'}</span></div>${x.statusDate?'<div class="text-sm">تاریخ وضعیت: '+dateValueToJalali(x.statusDate)+'</div>':''}${x.voided?'<div class="text-sm text-muted">علت بایگانی: '+escapeCategoryHtml(x.voidReason||'')+'</div>':'<div class="flex mt-2"><button class="btn btn-outline btn-sm" onclick="setCheckStatus('+x.id+',\'passed\')">پاس‌شده</button><button class="btn btn-outline btn-sm" onclick="setCheckStatus('+x.id+',\'returned\')">برگشتی</button><button class="btn btn-danger btn-sm" onclick="deleteCheck('+x.id+')">حذف</button></div>'}</div>`;};
+      el.innerHTML=rows.length?rows.map(card).join(''):'<div class="empty-state">چکی ثبت نشده است</div>';
     }
     function openPersonalCheckModal(id=null){
       const old=id==null?null:checks.find(x=>Number(x.id)===Number(id)&&x.scope==='personal');if(id!=null&&!old)return toast('چک شخصی پیدا نشد');
