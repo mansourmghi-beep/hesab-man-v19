@@ -104,7 +104,7 @@
     return {
       app: 'HesabMan',
       schemaVersion: 3,
-      databaseVersion: 7,
+      databaseVersion: 8,
       exportedAt: new Date().toISOString(),
       stores
     };
